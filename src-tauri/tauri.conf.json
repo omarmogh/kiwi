@@ -25,6 +25,7 @@
         "skipTaskbar": true,
         "resizable": false,
         "visible": false,
+        "create": false,
         "focus": false,
         "focusable": false
       },
@@ -36,6 +37,7 @@
         "height": 720,
         "resizable": false,
         "visible": false,
+        "create": false,
         "center": true
       },
       {
@@ -50,7 +52,8 @@
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "resizable": false,
-        "visible": false
+        "visible": false,
+        "create": false
       }
     ],
     "security": {

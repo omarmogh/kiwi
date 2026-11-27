@@ -930,6 +930,11 @@ pub fn run() {
                 away: AtomicBool::new(false),
                 pending_snip: Mutex::new(None),
             });
+            // The windows are created only now (create: false in tauri.conf.json):
+            // their pages call commands that need AppState the moment they load.
+            for cfg in app.config().app.windows.clone() {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
+            }
 
             let handle = app.handle().clone();
             let [talk, show_key, chat_key, snip_key] = register_startup_shortcuts(&handle, &settings);

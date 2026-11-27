@@ -1,0 +1,68 @@
+<#
+  Publishes a new Kiwi version to GitHub Releases. Installed copies find it
+  through latest.json and offer "Update and restart" in Settings.
+
+    .\scripts\release.ps1 -Version 0.2.0 -Notes "Say 'Kiwi' to interrupt him."
+
+  Builds locally and signs with the updater key in ~\.kiwi-release (never
+  committed, never uploaded). Needs: gh signed in, Rust, Node.
+#>
+param(
+  [Parameter(Mandatory)][string]$Version,
+  [string]$Notes = "Bug fixes and improvements."
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+$gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
+if (-not $gh) { $gh = "C:\Program Files\GitHub CLI\gh.exe" }
+
+$key = Join-Path $HOME ".kiwi-release\updater.key"
+if (-not (Test-Path $key)) { throw "Updater key not found at $key. Without it, installed copies can't verify updates." }
+
+# 1. Version everywhere (tauri.conf.json, package.json, Cargo.toml).
+$conf = Join-Path $root "src-tauri\tauri.conf.json"
+(Get-Content $conf -Raw) -replace '(?m)^(\s*"version":\s*)"[^"]+"', "`$1`"$Version`"" | Set-Content $conf -NoNewline -Encoding utf8
+$pkg = Join-Path $root "package.json"
+(Get-Content $pkg -Raw) -replace '(?m)^(\s*"version":\s*)"[^"]+"', "`$1`"$Version`"" | Set-Content $pkg -NoNewline -Encoding utf8
+$cargo = Join-Path $root "src-tauri\Cargo.toml"
+(Get-Content $cargo -Raw) -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$Version`"" | Set-Content $cargo -NoNewline -Encoding utf8
+
+# 2. Signed build.
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $key -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npm run tauri build
+if ($LASTEXITCODE) { throw "Build failed." }
+Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY
+
+$nsis = Join-Path $root "src-tauri\target\release\bundle\nsis"
+$exe = Get-ChildItem $nsis -Filter "*_${Version}_*-setup.exe" | Select-Object -First 1
+if (-not $exe) { throw "No installer for $Version in $nsis." }
+$sig = Get-Content "$($exe.FullName).sig" -Raw
+
+# 3. latest.json for the in-app updater. GitHub turns spaces in asset names into dots.
+$owner = & $gh api user --jq .login
+$asset = $exe.Name -replace ' ', '.'
+$out = Join-Path $root "release"
+New-Item -ItemType Directory -Force $out | Out-Null
+$latest = [ordered]@{
+  version   = $Version
+  notes     = $Notes
+  pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+  platforms = [ordered]@{
+    "windows-x86_64" = [ordered]@{
+      signature = $sig.Trim()
+      url       = "https://github.com/$owner/kiwi/releases/download/v$Version/$asset"
+    }
+  }
+}
+$latestPath = Join-Path $out "latest.json"
+$latest | ConvertTo-Json -Depth 5 | Set-Content $latestPath -Encoding utf8
+
+# 4. Commit, tag, publish.
+git add -A
+git commit -m "Kiwi $Version" -m $Notes
+git push
+& $gh release create "v$Version" $exe.FullName $latestPath --title "Kiwi $Version" --notes $Notes
+if ($LASTEXITCODE) { throw "Publishing the release failed." }
+Write-Host "Published Kiwi $Version. Installed copies will offer it within a day (or at once from Settings, Check for updates)."

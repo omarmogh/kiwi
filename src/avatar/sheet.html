@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Kiwi sheet</title>
+<style>body{margin:0;background:#2b3a4a;display:flex;flex-wrap:wrap;gap:16px;padding:16px;font:12px system-ui;color:#cde}
+figure{margin:0;text-align:center}canvas{image-rendering:pixelated;width:192px;height:192px;background:#e9eef2;display:block}</style></head>
+<body><script type="module">
+import { bird, restPose, paint, PROPS, perch } from "./sprite.ts";
+const poses = {
+  rest: {}, blink: {eyes:"closed"}, happy:{eyes:"happy", hx:1, hy:1}, up:{eyes:"up"}, down:{eyes:"down", hy:1, hx:1},
+  talk:{beak:"open"}, grumpy:{eyes:"cross"}, flyUp:{wings:"up", feet:"tuck"}, flyDown:{wings:"down", feet:"tuck"},
+  stepA:{feet:"stepA", hy:1}, stepB:{feet:"stepB"}, sleep:{eyes:"closed", fluff:true, hy:1}, 
+};
+for (const [name, o] of Object.entries(poses)) {
+  const c = document.createElement("canvas"); c.width = 24; c.height = 24;
+  paint(c.getContext("2d"), bird({ ...restPose(), ...o }), 0, 0);
+  const f = document.createElement("figure"); f.append(c, name); document.body.append(f);
+}
+const c = document.createElement("canvas"); c.width = 72; c.height = 40; c.style.width="432px"; c.style.height="240px";
+const ctx = c.getContext("2d");
+paint(ctx, perch(16), 2, 40-19);
+let x = 4; for (const k of ["apple","apple1","apple2","apple3","book","book2","ball","heart","z","Z","bang","note"]) { paint(ctx, PROPS[k], 22 + (x%40), 2 + Math.floor(x/40)*10); x += 8; }
+paint(ctx, bird(restPose()), 46, 40-21, true);
+document.body.append(c);
+</script></body></html>

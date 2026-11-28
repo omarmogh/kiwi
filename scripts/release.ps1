@@ -21,12 +21,17 @@ $key = Join-Path $HOME ".kiwi-release\updater.key"
 if (-not (Test-Path $key)) { throw "Updater key not found at $key. Without it, installed copies can't verify updates." }
 
 # 1. Version everywhere (tauri.conf.json, package.json, Cargo.toml).
+# Written as UTF-8 without a BOM: Tauri can't parse a config that starts with one.
+$utf8 = New-Object System.Text.UTF8Encoding $false
+function Set-Version($path, $pattern, $with) {
+  [IO.File]::WriteAllText($path, ([IO.File]::ReadAllText($path) -replace $pattern, $with), $utf8)
+}
 $conf = Join-Path $root "src-tauri\tauri.conf.json"
-(Get-Content $conf -Raw) -replace '(?m)^(\s*"version":\s*)"[^"]+"', "`$1`"$Version`"" | Set-Content $conf -NoNewline -Encoding utf8
+Set-Version $conf '(?m)^(\s*"version":\s*)"[^"]+"' "`$1`"$Version`""
 $pkg = Join-Path $root "package.json"
-(Get-Content $pkg -Raw) -replace '(?m)^(\s*"version":\s*)"[^"]+"', "`$1`"$Version`"" | Set-Content $pkg -NoNewline -Encoding utf8
+Set-Version $pkg '(?m)^(\s*"version":\s*)"[^"]+"' "`$1`"$Version`""
 $cargo = Join-Path $root "src-tauri\Cargo.toml"
-(Get-Content $cargo -Raw) -replace '(?m)^version\s*=\s*"[^"]+"', "version = `"$Version`"" | Set-Content $cargo -NoNewline -Encoding utf8
+Set-Version $cargo '(?m)^version\s*=\s*"[^"]+"' "version = `"$Version`""
 
 # 2. Signed build.
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $key -Raw
@@ -57,7 +62,7 @@ $latest = [ordered]@{
   }
 }
 $latestPath = Join-Path $out "latest.json"
-$latest | ConvertTo-Json -Depth 5 | Set-Content $latestPath -Encoding utf8
+[IO.File]::WriteAllText($latestPath, ($latest | ConvertTo-Json -Depth 5), $utf8)
 
 # 4. Commit, tag, publish.
 git add -A

@@ -100,6 +100,7 @@ const I = {
   box: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 12h18"/></svg>`,
   tomato: `<svg class="ico" viewBox="0 0 24 24"><path fill="#ff6b5a" d="M12 7c5 0 8.5 3 8.5 7S17 21 12 21s-8.5-3-8.5-7S7 7 12 7z"/><path fill="#7bd65f" d="M12 8.5 9 5.5l2.2.6L12 3l.8 3.1 2.2-.6z"/></svg>`,
   cup: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#59c9e8" stroke-width="2" stroke-linecap="round"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>`,
+  chev: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>`,
   watch: `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#f2c14e" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>`,
 };
 
@@ -210,9 +211,51 @@ function segHTML(s: Seg, alone: boolean) {
   return `<div class="seg ${t.paused != null ? "paused" : ""}" ${click}>${ring(timerFrac(t))}<b class="num" data-t="timer-${t.id}">${fmt(timerLeft(t))}</b>${label}${timers.length > 1 ? `<sup>+${timers.length - 1}</sup>` : ""}</div>`;
 }
 
+// At most two things show at once; the rest scroll sideways (wheel, touchpad, or the arrow).
+const PILL_MAX = 2;
+const NAV_W = 24;
+
 function pillHTML() {
   const segs = segments();
-  return `<div class="pill">${segs.map((s) => segHTML(s, segs.length === 1)).join("")}</div>`;
+  const more = segs.length > PILL_MAX;
+  return `<div class="pill ${more ? "more" : ""}"><div class="lane">${segs.map((s) => segHTML(s, segs.length === 1)).join("")}</div>${
+    more ? `<button class="nav" data-nav title="More">${I.chev}</button>` : ""
+  }</div>`;
+}
+
+/** Width of the pill: the widest two neighbouring segments, plus the arrow when there are more. */
+function pillWidth(pill: HTMLElement) {
+  const segs = [...pill.querySelectorAll<HTMLElement>(".seg")].map((e) => e.getBoundingClientRect().width);
+  if (segs.length <= PILL_MAX) return Math.ceil(pill.scrollWidth) + 2;
+  let best = 0;
+  for (let i = 0; i + PILL_MAX <= segs.length; i++) best = Math.max(best, segs.slice(i, i + PILL_MAX).reduce((a, b) => a + b + 2, 0));
+  return Math.ceil(best) + 12 + NAV_W;
+}
+
+function lane() {
+  return isl.querySelector<HTMLElement>(".lane");
+}
+
+/** Keep the arrow pointing the way there is more to see. */
+function syncNav(e?: Event) {
+  const l = lane();
+  const nav = isl.querySelector<HTMLElement>(".nav");
+  if (!l || !nav) return;
+  const atEnd = l.scrollLeft + l.clientWidth >= l.scrollWidth - 4;
+  nav.classList.toggle("back", atEnd);
+  isl.querySelector(".pill")?.classList.toggle("scrolled", l.scrollLeft > 4);
+  if (e) laneAt = l.scrollLeft;
+}
+let laneAt = 0;
+
+function stepLane() {
+  const l = lane();
+  if (!l) return;
+  const atEnd = l.scrollLeft + l.clientWidth >= l.scrollWidth - 4;
+  if (atEnd) return l.scrollTo({ left: 0, behavior: "smooth" });
+  // Jump to the first segment that isn't fully in view.
+  const next = [...l.querySelectorAll<HTMLElement>(".seg")].find((e) => e.offsetLeft + e.offsetWidth > l.scrollLeft + l.clientWidth + 2);
+  l.scrollTo({ left: next ? next.offsetLeft : l.scrollWidth, behavior: "smooth" });
 }
 
 // ---------------------------------------------------------------- views
@@ -391,7 +434,7 @@ function render() {
     if (view.kind === "pill") {
       html = pillHTML();
       measure.innerHTML = html;
-      w = Math.ceil((measure.firstElementChild as HTMLElement).scrollWidth) + 2;
+      w = pillWidth(measure.firstElementChild as HTMLElement);
       h = PILL_H;
     } else if (view.kind === "peek") {
       html = peekHTML(view);
@@ -413,6 +456,22 @@ function render() {
     shownH = h;
     sendHit([w, h]);
     requestAnimationFrame(fitMarquees);
+    const l = lane();
+    if (l) {
+      // Keep where you'd scrolled to across rebuilds (again once the resize settles).
+      const at = laneAt;
+      l.scrollLeft = at;
+      setTimeout(() => lane() === l && ((l.scrollLeft = at), syncNav()), 450);
+      l.addEventListener("scroll", syncNav, { passive: true });
+      // A mouse wheel scrolls up/down; turn that into sideways.
+      l.addEventListener("wheel", (e) => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          l.scrollBy({ left: e.deltaY, behavior: "smooth" });
+        }
+      }, { passive: false });
+      syncNav();
+    } else laneAt = 0;
     if (view.kind === "open" && view.what === "watch") fastClock();
   }
   tickText();
@@ -516,6 +575,7 @@ isl.addEventListener("mouseleave", () => {
 // ---------------------------------------------------------------- clicks
 
 isl.addEventListener("click", async (e) => {
+  if ((e.target as HTMLElement).closest("[data-nav]")) return stepLane();
   const el = (e.target as HTMLElement).closest<HTMLElement>("[data-open],[data-act],[data-t-act],[data-p-act],[data-w-act],[data-m],[data-pick]");
   if (!el) return;
   e.stopPropagation();

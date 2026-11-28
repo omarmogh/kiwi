@@ -73,6 +73,8 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.t === "state") onState(m as State);
     else if (m.t === "alarm") onAlarm(m.text);
+    else if (m.t === "voice") onVoice(m.s);
+    else if (m.t === "line" && m.text) toast("🦜", "Kiwi", m.text, pageIx);
   };
   es.onerror = () => {
     setOnline(false);
@@ -390,6 +392,14 @@ function setOnline(ok: boolean) {
   el.classList.toggle("ok", ok);
 }
 
+// ---------------------------------------------------------------- voice (talking to him from the phone)
+
+const VOICE: Record<string, string> = { listening: "Listening…", thinking: "Thinking…", speaking: "Talking" };
+function onVoice(s: string) {
+  scene.setVoice(s);
+  if (VOICE[s] && s !== "speaking") toast(s === "listening" ? "🎙️" : "💭", VOICE[s], "Tap Kiwi again to stop", pageIx);
+}
+
 // ---------------------------------------------------------------- toast
 
 let toastTimer = 0;
@@ -644,6 +654,11 @@ const scene = new Scene($<HTMLCanvasElement>("#scene"), {
   nest: () => $("#nest").getBoundingClientRect(),
   chirp,
   arrived: () => {},
+  tap: () => cmd("talk"),
+  hold: () => {
+    cmd("chat");
+    toast("💬", "Chat opened", "on your laptop", pageIx);
+  },
   bed: (on) => $('[data-toy="sleep"]').classList.toggle("on", on),
 });
 if (import.meta.env.DEV) (window as any).__scene = scene;

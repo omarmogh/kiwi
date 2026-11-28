@@ -39,7 +39,8 @@ pub fn place(app: &AppHandle) {
     let on = state.settings.lock().unwrap().island;
     let main = crate::main_window(app);
     let shown = state.shown.load(Ordering::SeqCst) && main.as_ref().is_some_and(|m| m.is_visible().unwrap_or(false));
-    if w < 1.0 || h < 1.0 || !on || !shown {
+    // While Kiwi is over on the phone, the phone shows all of it.
+    if w < 1.0 || h < 1.0 || !on || !shown || crate::phone::away() {
         let _ = win.hide();
         return;
     }

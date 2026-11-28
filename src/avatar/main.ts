@@ -1768,7 +1768,7 @@ async function connectTauri() {
   await listen("kiwi://hide", () => flyAway());
   await listen("kiwi://hidden", () => vanish());
   await listen("kiwi://summon", () => {
-    fromPhone();
+    if (onPhone) return; // talking to him from the phone: he stays there
     if (!visible) appear();
     startFocus();
   });

@@ -34,6 +34,10 @@ pub fn watch(app: &AppHandle) {
 }
 
 fn newer(app: &AppHandle) -> Option<String> {
+    // Kiwi Dev (the private phone build) never updates, so public releases can't replace it.
+    if app.config().identifier.ends_with(".dev") {
+        return None;
+    }
     let updater = app.updater().ok()?;
     match tauri::async_runtime::block_on(updater.check()) {
         Ok(Some(u)) => Some(u.version),

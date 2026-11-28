@@ -19,6 +19,9 @@ type Opts = {
   chirp: (vol?: number) => void;
   arrived: () => void;
   bed?: (on: boolean) => void;
+  /** Tapped him: talk on the laptop. Held him: open the chat there. */
+  tap?: () => void;
+  hold?: () => void;
 };
 /** One thing he's doing; returns true when finished. `t` is seconds since it began. */
 type Step = (dt: number, t: number) => boolean;
@@ -537,7 +540,19 @@ export class Scene {
       this.kick();
       return;
     }
-    if (this.onBird(p)) return this.pet();
+    if (this.onBird(p)) {
+      // Tap = talk, hold = chat (both on the laptop). Hearts either way.
+      clearTimeout(this.holdT);
+      this.held = false;
+      this.pressing = true;
+      this.holdT = window.setTimeout(() => {
+        this.held = true;
+        this.pressing = false;
+        this.o.hold?.();
+        this.happy(1.2);
+      }, 550);
+      return this.pet();
+    }
     // A tap on the floor: he looks, and wanders over.
     const n = this.n;
     if (this.here && !this.asleep && !this.plan.length && p.x > n.l && p.x < n.r && p.y > n.t) {
@@ -560,7 +575,21 @@ export class Scene {
     b.pt = e.timeStamp;
     this.kick();
   }
+  private holdT = 0;
+  private held = false;
+  private pressing = false;
+  private voice = "idle";
+  /** The laptop voice state, so he moves his beak while he talks. */
+  setVoice(s: string) {
+    this.voice = s;
+    this.kick();
+  }
   private up(_e: PointerEvent) {
+    if (this.pressing) {
+      clearTimeout(this.holdT);
+      this.pressing = false;
+      if (!this.held) this.o.tap?.();
+    }
     const b = this.ballO;
     if (!b?.held) return;
     b.held = false;
@@ -618,6 +647,8 @@ export class Scene {
         this.lastBusy = now;
       } else this.idle(now);
       if (now < this.happyUntil && !this.asleep && this.pose.eyes === "open") this.pose.eyes = "happy";
+      if (this.voice === "speaking" && !this.asleep) this.pose.beak = Math.floor(now / 180) % 2 ? "open" : "shut";
+      else if (this.voice === "listening" && !this.asleep) this.pose.hx = -1;
     }
 
     // Things.

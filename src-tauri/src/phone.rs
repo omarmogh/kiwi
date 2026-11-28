@@ -71,6 +71,15 @@ pub fn init(app: &AppHandle, enabled: bool) {
             .unwrap_or_default();
         send_all(&json!({ "t": "alarm", "text": text }).to_string());
     });
+    // His voice: what he is doing and saying, so the phone can show it.
+    app.listen_any("kiwi://state", |e| {
+        let s = serde_json::from_str::<String>(e.payload()).unwrap_or_default();
+        send_all(&json!({ "t": "voice", "s": s }).to_string());
+    });
+    app.listen_any("kiwi://line", |e| {
+        let text = serde_json::from_str::<(String, f64)>(e.payload()).map(|l| l.0).unwrap_or_default();
+        send_all(&json!({ "t": "line", "text": text }).to_string());
+    });
     // A slow heartbeat: brings Kiwi home if his phone went away.
     thread::spawn(|| loop {
         thread::sleep(Duration::from_secs(15));
@@ -211,6 +220,11 @@ fn clients() -> usize {
 
 /// Moves Kiwi. To the phone: the laptop flies him off first and calls
 /// `phone_arrived`. To the laptop: the phone flew him off already.
+/// Kiwi is on the phone right now.
+pub fn away() -> bool {
+    *WHERE.lock().unwrap() == "phone"
+}
+
 fn hop(to: &str) {
     let Some(app) = APP.get() else { return };
     if to == "phone" {
@@ -220,6 +234,7 @@ fn hop(to: &str) {
         let _ = app.emit_to("main", "kiwi://hop", "phone");
     } else {
         *WHERE.lock().unwrap() = "laptop";
+        crate::island::place(app);
         let _ = app.emit_to("main", "kiwi://hop", "laptop");
         push();
     }
@@ -381,6 +396,9 @@ fn run(cmd: Cmd) -> Result<Value, String> {
         }
         "timerCancel" => crate::agenda::agenda_remove(a["id"].as_u64().ok_or("which timer?")?),
         "hop" => hop(if s("to") == "phone" { "phone" } else { "laptop" }),
+        // Tap him on the phone: talk; hold him: the chat box opens on the laptop.
+        "talk" => crate::toggle_talk(APP.get().ok_or("not ready")?),
+        "chat" => crate::chat::open(APP.get().ok_or("not ready")?, false),
         "ping" => {}
         _ => return Err("unknown".into()),
     }
@@ -393,7 +411,10 @@ fn run(cmd: Cmd) -> Result<Value, String> {
 #[derive(Serialize)]
 pub struct Info {
     on: bool,
+    /// By the laptop name (`name.local`): keeps working when its Wi-Fi address changes.
     url: Option<String>,
+    /// By the current address, for networks where `.local` names don't work.
+    ip_url: Option<String>,
     error: Option<String>,
     phones: usize,
     #[serde(rename = "where")]
@@ -408,12 +429,19 @@ fn lan_ip() -> Option<String> {
     (!ip.is_loopback() && !ip.is_unspecified()).then(|| ip.to_string())
 }
 
+/// This computer's name, as phones find it on the local network (Bonjour / mDNS).
+fn host_name() -> Option<String> {
+    let n = std::env::var("COMPUTERNAME").ok()?.to_lowercase();
+    (!n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then_some(n)
+}
+
 #[tauri::command]
 pub fn phone_info() -> Info {
     let on = RUNNING.load(Ordering::SeqCst);
     Info {
         on,
-        url: on
+        url: on.then(|| host_name()).flatten().map(|h| format!("http://{h}.local:{PORT}/#k={}", *TOKEN.lock().unwrap())),
+        ip_url: on
             .then(lan_ip)
             .flatten()
             .map(|ip| format!("http://{ip}:{PORT}/#k={}", *TOKEN.lock().unwrap())),
@@ -446,6 +474,9 @@ pub fn phone_hop(to: String) -> Result<(), String> {
 #[tauri::command]
 pub fn phone_arrived() {
     *WHERE.lock().unwrap() = "phone";
+    if let Some(app) = APP.get() {
+        crate::island::place(app);
+    }
     push();
     if clients() == 0 {
         hop("laptop");

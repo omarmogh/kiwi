@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import qrcode from "qrcode-generator";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
-type Info = { on: boolean; url: string | null; error: string | null; phones: number; where: string };
+type Info = { on: boolean; url: string | null; ip_url: string | null; error: string | null; phones: number; where: string };
 
 async function call<T>(cmd: string, args?: Record<string, unknown>) {
   const { invoke } = await import("@tauri-apps/api/core");
@@ -13,6 +13,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>) {
 export function PhonePairing({ enabled }: { enabled: boolean }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [err, setErr] = useState("");
+  const [byIp, setByIp] = useState(false);
 
   useEffect(() => {
     if (!inTauri || !enabled) return setInfo(null);
@@ -30,10 +31,11 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
   if (err) return <p className="note warn">{err}</p>;
   if (!info) return <p className="note">Starting…</p>;
   if (info.error) return <p className="note warn">{info.error}</p>;
-  if (!info.url) return <p className="note warn">No Wi-Fi network found. Connect this laptop to Wi-Fi, then reopen Settings.</p>;
+  const link = (byIp ? info.ip_url : info.url) ?? info.ip_url ?? info.url;
+  if (!link) return <p className="note warn">No Wi-Fi network found. Connect this laptop to Wi-Fi, then reopen Settings.</p>;
 
   const qr = qrcode(0, "M");
-  qr.addData(info.url);
+  qr.addData(link);
   qr.make();
   const svg = qr.createSvgTag({ cellSize: 4, margin: 3, scalable: true });
 
@@ -65,7 +67,10 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
           <li>On the stand, set iPhone Settings → Display &amp; Brightness → Auto-Lock → Never (and plug it in).</li>
         </ol>
         <p className="note">
-          Link: <code>{info.url.replace(/#.*/, "")}</code> · works only on your home network, and only with this code.{" "}
+          Link: <code>{link.replace(/#.*/, "")}</code> · only on the same network, and only with this code. Pair once: the link keeps working when the Wi-Fi address changes.{" "}
+          {info.url && info.ip_url && (
+            <button className="link" onClick={() => setByIp(!byIp)}>{byIp ? "Use the laptop name" : "Link won't open? Use the address instead"}</button>
+          )}{" "}
           <button className="link" onClick={renew}>New pairing code</button>
         </p>
       </div>

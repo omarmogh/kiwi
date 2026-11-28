@@ -61,7 +61,7 @@ app.innerHTML = `
       <canvas class="icon" width="24" height="24" data-tauri-drag-region></canvas>
       <b data-tauri-drag-region>Kiwi</b>
       <select class="model" title="Model"></select>
-      <button class="ic agenda-btn" title="Timers, reminders and tasks">${icon("agenda")}<span class="badge"></span></button>
+      <button class="ic agenda-btn" title="Toolbox (Pomodoro, timers, tasks...)">${icon("tools")}<span class="badge"></span></button>
       <button class="ic snip" title="Snip part of the screen">${icon("snip")}</button>
       <button class="ic new" title="New chat">${icon("new")}</button>
       <button class="ic close" title="Close (Esc)">${icon("close")}</button>
@@ -98,6 +98,7 @@ function icon(name: string): string {
     attach: '<path d="M4 16l4.5-4.5 3 3L15 11l5 5"/><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="9" r="1.6"/>',
     send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
     stop: '<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',
+    tools: '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V5.5h6V8M3.5 13h17"/>',
     agenda: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3h5"/>',
     timer: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M9.5 3h5"/>',
     reminder: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4"/>',
@@ -507,7 +508,9 @@ async function loadAgenda() {
   drawAgenda();
 }
 
-function toggleAgenda(show = agendaEl.hidden) {
+// The old in-chat agenda list (kept for its badge; the button opens the toolbox now).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function toggleAgenda(show = agendaEl.hidden) {
   agendaEl.hidden = !show;
   agendaBtn.classList.toggle("on", show);
   clearInterval(agendaTick);
@@ -519,7 +522,7 @@ function toggleAgenda(show = agendaEl.hidden) {
   }
 }
 
-agendaBtn.addEventListener("click", () => toggleAgenda());
+agendaBtn.addEventListener("click", () => void invoke("open_toolbox"));
 agendaList.addEventListener("click", (e) => {
   const t = (e.target as HTMLElement).closest("button");
   if (!t) return;

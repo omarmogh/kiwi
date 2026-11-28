@@ -38,6 +38,8 @@ export interface Settings {
   toolsHotkey: string;
   /** The live island next to him. */
   island: boolean;
+  /** Serves the phone holder page on this Wi-Fi. */
+  phone: boolean;
   /** Chat window model: "auto", a provider id, or "offline". */
   chatModel: string;
   /** A little dance when a new song starts. */
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: Settings = {
   snipHotkey: "Ctrl+Alt+S",
   toolsHotkey: "Ctrl+Alt+T",
   island: true,
+  phone: false,
   chatModel: "auto",
   musicDance: true,
   wakeInterrupt: true,

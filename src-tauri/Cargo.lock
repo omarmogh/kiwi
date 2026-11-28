@@ -2486,6 +2486,7 @@ dependencies = [
  "base64 0.22.1",
  "cpal",
  "epub",
+ "getrandom 0.2.17",
  "keyring",
  "pdfium-render",
  "png",

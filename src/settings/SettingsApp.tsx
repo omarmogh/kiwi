@@ -14,6 +14,7 @@ import {
 } from "../shared/settings";
 import { HotkeyInput } from "./HotkeyInput";
 import { ModelDownload, Updates } from "./Updates";
+import { PhonePairing } from "./Phone";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -487,6 +488,16 @@ export function SettingsApp() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section>
+        <h2>Phone holder</h2>
+        <label className="check">
+          <input type="checkbox" checked={draft.phone} onChange={(e) => set("phone", e.target.checked)} />
+          <span>Use my phone as Kiwi’s stand: always-on widgets that control this laptop, and Kiwi can hop over to it</span>
+        </label>
+        <p className="note">Only phones on your own Wi-Fi with the pairing code can connect. Nothing goes through the internet.</p>
+        <PhonePairing enabled={saved.phone} />
       </section>
 
       <Updates />

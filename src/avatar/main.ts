@@ -990,6 +990,9 @@ let speechLevel: number | null = null;
 let thinkTimer = 0;
 let deskLife = true;
 let bubbleOn = true;
+let phoneOn = false;
+/** He is over on the phone holder (the window stays, empty and click-through). */
+let onPhone = false;
 
 function placeGem() {
   const on = focused || voiceState === "speaking";
@@ -1533,6 +1536,7 @@ function menuItems(): MenuItem[] {
     { label: chatBox ? "Close the chat box" : "Chat box", act: () => invoke(chatBox ? "chat_close" : "open_chat") },
     { label: `Speech bubble: ${bubbleOn ? "on" : "off"}`, act: () => invoke("set_speech_bubble", { on: !bubbleOn }) },
     { label: "Toolbox", act: () => invoke("open_toolbox") },
+    ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
     null,
     { label: "Settings", act: () => invoke("open_settings") },
     { label: "Hide Kiwi", act: () => invoke("hide_kiwi") },
@@ -1648,6 +1652,32 @@ function flyAway() {
   }, () => {});
 }
 
+/** Flies up and off the screen, then shows up on the phone. */
+function toPhone() {
+  if (onPhone) return;
+  onPhone = true;
+  if (!visible) return void invoke("phone_arrived");
+  run(async () => {
+    say("Off to your phone!", 2);
+    await wait(600);
+    kiwi.face = 1;
+    for (let i = 0; i < 14; i++) {
+      kiwi.x += 1.5;
+      kiwi.y -= 3;
+      setPose({ wings: i % 2 ? "up" : "down", feet: "tuck" });
+      await wait(55);
+    }
+    vanish();
+    await invoke("phone_arrived");
+  }, () => {});
+}
+/** Something needs him here (chat, voice, Show Kiwi): call him back from the phone. */
+function fromPhone() {
+  if (!onPhone) return;
+  onPhone = false;
+  void invoke("phone_hop", { to: "laptop" });
+}
+
 function vanish() {
   visible = false;
   cancel();
@@ -1690,6 +1720,7 @@ type ShellSettings = {
   alertVolume?: number;
   fxVolume?: number;
   clickModifier?: string;
+  phone?: boolean;
 };
 let lastVolumes: [number, number] | null = null;
 let sampleTimer = 0;
@@ -1709,6 +1740,7 @@ function applySettings(st: ShellSettings) {
   lastVolumes = [av, fv];
   bubbleOn = st.speechBubble;
   deskLife = st.deskLife;
+  phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
   if (!bubbleOn) {
     bubbleDone();
@@ -1724,10 +1756,19 @@ async function connectTauri() {
   const st = await invoke<ShellSettings>("get_settings");
   if (st) applySettings(st);
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
-  await listen("kiwi://shown", () => appear());
+  await listen("kiwi://shown", () => {
+    fromPhone();
+    appear();
+  });
+  await listen<string>("kiwi://hop", (e) => {
+    if (e.payload === "phone") return toPhone();
+    onPhone = false;
+    if (!visible) appear();
+  });
   await listen("kiwi://hide", () => flyAway());
   await listen("kiwi://hidden", () => vanish());
   await listen("kiwi://summon", () => {
+    fromPhone();
     if (!visible) appear();
     startFocus();
   });

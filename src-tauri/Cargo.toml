@@ -36,6 +36,8 @@ tauri-plugin-dialog = "2"
 # Screen snips: clipboard bitmap to PNG data URL for the chat window.
 png = "0.18"
 base64 = "0.22"
+# Pairing code for the phone holder.
+getrandom = "0.2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 

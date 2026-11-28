@@ -13,6 +13,7 @@ mod focus;
 mod island;
 mod library;
 mod music;
+mod phone;
 mod snip;
 mod store;
 mod sys;
@@ -113,6 +114,8 @@ pub struct Settings {
     pub tools_hotkey: String,
     /// The live island next to him (timers, Pomodoro, the song playing).
     pub island: bool,
+    /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
+    pub phone: bool,
 }
 
 impl Default for Settings {
@@ -150,6 +153,7 @@ impl Default for Settings {
             voice_volume: 100,
             tools_hotkey: "Ctrl+Alt+T".into(),
             island: true,
+            phone: false,
         }
     }
 }
@@ -776,6 +780,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     write_settings(&state.path, &new)?;
     let _ = app.emit("kiwi://settings", &new);
     island::place(&app);
+    phone::set_enabled(new.phone);
     Ok(new)
 }
 
@@ -1039,6 +1044,7 @@ pub fn run() {
             focus::init(&handle);
             agent::init(&handle);
             updates::watch(&handle);
+            phone::init(&handle, settings.phone);
             if settings.shown {
                 show(&handle);
             }
@@ -1112,6 +1118,10 @@ pub fn run() {
             music::music_open_app,
             island::island_fit,
             island::island_hit,
+            phone::phone_info,
+            phone::phone_new_code,
+            phone::phone_hop,
+            phone::phone_arrived,
             store::store_get,
             store::store_set,
             open_toolbox,

@@ -117,3 +117,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 h3 { margin: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 label small.ok { color: var(--accent); font-size: 11px; }
 label > small.note { display: block; margin-top: 4px; font-size: 11px; }
+.phone { display: grid; grid-template-columns: 168px 1fr; gap: 14px; align-items: start; }
+.phone .qr { background: #fff; border-radius: 10px; padding: 4px; line-height: 0; }
+.phone .qr svg { width: 100%; height: auto; }
+.phone ol { padding-left: 18px; margin: 6px 0; display: grid; gap: 3px; }
+.phone code { font-size: 11px; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; }

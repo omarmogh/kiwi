@@ -96,7 +96,8 @@ export class Scene {
     this.ctx.imageSmoothingEnabled = false;
     const n = this.art(this.o.nest());
     this.n = n;
-    this.floor = Math.floor(n.b) - 3;
+    // Never below the visible screen (iOS can report a taller layout than it shows).
+    this.floor = Math.min(Math.floor(n.b), Math.floor(vh / this.S)) - 3;
     this.perchX = Math.round(n.l + (n.r - n.l) * 0.74) - 8;
     this.perchTop = this.floor - PERCH_H;
     if (!this.plan.length) {
@@ -126,13 +127,15 @@ export class Scene {
   setHere(on: boolean) {
     if (on && !this.here) {
       if (performance.now() - this.leftAt < 5000) return; // a stale state from before he left
+      this.resize(); // measure now, the layout may have changed since load
       this.here = true;
       this.asleep = false;
       this.hang = null;
       this.x = this.W + 2;
       this.y = -2;
       this.plan = [];
-      this.add(this.fly(this.home(), this.floor), this.once(() => {
+      this.add(this.go(this.home(), this.floor), this.once(() => {
+        this.y = this.floor;
         this.happy(1.5);
         this.o.chirp();
         this.o.arrived();

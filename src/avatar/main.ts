@@ -932,10 +932,11 @@ async function sitUpStraight() {
 
 // ---------------------------------------------------------------- alarms
 
-type Alarm = { id: number; kind: "timer" | "reminder" | "task"; text: string; late: boolean };
+type Alarm = { id: number; kind: "timer" | "reminder" | "task" | "focus"; text: string; late: boolean };
 
 function alarmLine(a: Alarm) {
   const label = a.text && a.text !== "Timer" ? a.text : "";
+  if (a.kind === "focus") return a.text;
   const line =
     a.kind === "timer" ? (label ? `Time's up: ${label}!` : "Time's up!") : a.kind === "reminder" ? `Reminder: ${a.text}` : `Task due: ${a.text}`;
   return a.late ? `While I was away... ${line}` : line;
@@ -960,14 +961,19 @@ async function ringAlarm(line: string) {
 
 let alarmQueue: string[] = [];
 let alarmTimer = 0;
+let gentle = false;
 function onAlarm(a: Alarm) {
   alarmQueue.push(alarmLine(a));
+  if (a.kind === "focus") gentle = true;
   // Several at once (missed while closed): one ring, one bubble.
   clearTimeout(alarmTimer);
   alarmTimer = window.setTimeout(() => {
     const line = alarmQueue.join(" ");
     alarmQueue = [];
-    sfx.alarm();
+    // Pomodoro phase changes get a softer sound than a timer.
+    if (gentle) sfx.trill();
+    else sfx.alarm();
+    gentle = false;
     if (focused || voiceState !== "idle" || !visible) say(line, 10, true);
     else run(() => ringAlarm(line));
   }, 250);
@@ -1526,6 +1532,7 @@ function menuItems(): MenuItem[] {
     { label: focused ? "End the chat" : "Talk to me", act: () => invoke("talk") },
     { label: chatBox ? "Close the chat box" : "Chat box", act: () => invoke(chatBox ? "chat_close" : "open_chat") },
     { label: `Speech bubble: ${bubbleOn ? "on" : "off"}`, act: () => invoke("set_speech_bubble", { on: !bubbleOn }) },
+    { label: "Toolbox", act: () => invoke("open_toolbox") },
     null,
     { label: "Settings", act: () => invoke("open_settings") },
     { label: "Hide Kiwi", act: () => invoke("hide_kiwi") },

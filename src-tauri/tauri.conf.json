@@ -54,6 +54,36 @@
         "resizable": false,
         "visible": false,
         "create": false
+      },
+      {
+        "label": "island",
+        "title": "Kiwi island",
+        "url": "index.html#island",
+        "width": 200,
+        "height": 48,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "create": false,
+        "focus": false,
+        "focusable": false
+      },
+      {
+        "label": "tools",
+        "title": "Kiwi Toolbox",
+        "url": "index.html#tools",
+        "width": 440,
+        "height": 660,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "resizable": false,
+        "visible": false,
+        "create": false
       }
     ],
     "security": {

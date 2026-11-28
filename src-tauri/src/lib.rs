@@ -9,9 +9,12 @@ mod agenda;
 mod agent;
 mod brain;
 mod chat;
+mod focus;
+mod island;
 mod library;
 mod music;
 mod snip;
+mod store;
 mod sys;
 mod updates;
 mod voice;
@@ -106,6 +109,10 @@ pub struct Settings {
     pub fx_volume: u32,
     /// Volume of his voice (online or on-device), 0-100.
     pub voice_volume: u32,
+    /// Open / close the toolbox (Pomodoro, flashcards, calculators...).
+    pub tools_hotkey: String,
+    /// The live island next to him (timers, Pomodoro, the song playing).
+    pub island: bool,
 }
 
 impl Default for Settings {
@@ -141,6 +148,8 @@ impl Default for Settings {
             alert_volume: 70,
             fx_volume: 35,
             voice_volume: 100,
+            tools_hotkey: "Ctrl+Alt+T".into(),
+            island: true,
         }
     }
 }
@@ -148,7 +157,7 @@ impl Default for Settings {
 struct AppState {
     settings: Mutex<Settings>,
     /// Currently registered shortcuts, in ACTIONS order.
-    shortcuts: Mutex<[Option<Shortcut>; 4]>,
+    shortcuts: Mutex<[Option<Shortcut>; 5]>,
     path: PathBuf,
     /// Bumped on every summon/dismiss so a stale fallback timer can't hide a
     /// window the user just summoned again.
@@ -268,10 +277,10 @@ fn parse_shortcut(label: &str, text: &str) -> Result<Shortcut, String> {
 }
 
 /// What each shortcut does, in the order they're stored.
-const ACTIONS: [&str; 4] = ["Talk", "Show / hide", "Chat", "Screen snip"];
+const ACTIONS: [&str; 5] = ["Talk", "Show / hide", "Chat", "Screen snip", "Toolbox"];
 
-fn hotkeys(s: &Settings) -> [&str; 4] {
-    [&s.summon_hotkey, &s.show_hotkey, &s.chat_hotkey, &s.snip_hotkey]
+fn hotkeys(s: &Settings) -> [&str; 5] {
+    [&s.summon_hotkey, &s.show_hotkey, &s.chat_hotkey, &s.snip_hotkey, &s.tools_hotkey]
 }
 
 /// Swap the registered shortcuts for the ones in `s`. The chat and snip
@@ -279,7 +288,7 @@ fn hotkeys(s: &Settings) -> [&str; 4] {
 /// The state lock is never held while talking to the OS, so the shortcut
 /// handler (which also takes the lock) can't deadlock with this.
 fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
-    let mut wanted: [Option<Shortcut>; 4] = [None; 4];
+    let mut wanted: [Option<Shortcut>; 5] = [None; 5];
     for (i, text) in hotkeys(s).into_iter().enumerate() {
         if text.is_empty() && i >= 2 {
             continue;
@@ -313,19 +322,20 @@ fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
 /// Startup: register each independently, so one shortcut that another app
 /// holds can't leave Kiwi without the others. Each tries the saved key, then
 /// the default, then a few spares. Returns what actually worked.
-fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 4] {
+fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 5] {
     let gs = app.global_shortcut();
     let d = Settings::default();
-    let spares: [[&str; 2]; 4] = [
+    let spares: [[&str; 2]; 5] = [
         ["Ctrl+Alt+P", "Ctrl+Shift+Space"],
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
         ["Ctrl+Alt+M", "Ctrl+Shift+K"],
         ["Ctrl+Alt+X", "Ctrl+Shift+X"],
+        ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
     ];
     let (mine, defaults) = (hotkeys(s), hotkeys(&d));
-    let mut taken: [Option<Shortcut>; 4] = [None; 4];
-    let mut names: [Option<String>; 4] = Default::default();
-    for i in 0..4 {
+    let mut taken: [Option<Shortcut>; 5] = [None; 5];
+    let mut names: [Option<String>; 5] = Default::default();
+    for i in 0..5 {
         if mine[i].is_empty() && i >= 2 {
             names[i] = Some(String::new()); // turned off
             continue;
@@ -356,6 +366,7 @@ fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
         Some(1) => toggle_shown(app),
         Some(2) => chat::toggle(app),
         Some(3) => snip::start(app),
+        Some(4) => toggle_tools(app),
         _ => {}
     }
 }
@@ -376,6 +387,7 @@ pub(crate) fn show(app: &AppHandle) {
         let _ = w.show();
         let _ = app.emit("kiwi://shown", ());
     }
+    island::place(app);
     state.settings.lock().unwrap().shown = true;
     persist(app);
 }
@@ -446,6 +458,7 @@ fn hide_now(app: &AppHandle) {
     if let Some(w) = main_window(app) {
         let _ = w.hide();
     }
+    island::place(app);
     let _ = app.emit("kiwi://hidden", ());
     state.settings.lock().unwrap().shown = false;
     persist(app);
@@ -456,45 +469,52 @@ fn hide_now(app: &AppHandle) {
 /// few times a second (only while he's shown) and flips the window's
 /// click-through flag when the cursor crosses onto or off him.
 fn watch_cursor(app: AppHandle) {
+    // The parrot, and the island next to him (its pill or open widget).
+    const LABELS: [&str; 2] = ["main", "island"];
     thread::spawn(move || {
-        let mut ignoring: Option<bool> = None;
-        let mut geometry: Option<(f64, f64, f64, f64, f64)> = None; // x, y, w, h, scale
+        let mut ignoring: [Option<bool>; 2] = [None; 2];
+        let mut geometry: [Option<(f64, f64, f64, f64, f64)>; 2] = [None; 2]; // x, y, w, h, scale
         let mut tick = 0u32;
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
-                ignoring = None;
-                geometry = None;
+                ignoring = [None; 2];
+                geometry = [None; 2];
                 thread::sleep(Duration::from_millis(400));
                 continue;
             }
-            let Some(w) = main_window(&app) else { return };
-            if geometry.is_none() || tick % 10 == 0 {
-                if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.outer_size(), w.scale_factor()) {
-                    geometry = Some((p.x as f64, p.y as f64, sz.width as f64, sz.height as f64, sf));
-                }
-            }
-            tick = tick.wrapping_add(1);
-            let (Some((wx, wy, ww, wh, sf)), Ok(c)) = (geometry, app.cursor_position()) else {
+            let Ok(c) = app.cursor_position() else {
                 thread::sleep(Duration::from_millis(250));
                 continue;
             };
-            let (x, y) = ((c.x - wx) / sf, (c.y - wy) / sf);
-            let inside = c.x >= wx && c.y >= wy && c.x < wx + ww && c.y < wy + wh;
-            let over = inside
-                && state
-                    .hit
-                    .lock()
-                    .unwrap()
-                    .iter()
-                    .any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
-            if ignoring != Some(!over) && w.set_ignore_cursor_events(!over).is_ok() {
-                ignoring = Some(!over);
+            let mut near = false;
+            for (i, label) in LABELS.iter().enumerate() {
+                let Some(w) = app.get_webview_window(label) else { continue };
+                if i > 0 && !w.is_visible().unwrap_or(false) {
+                    ignoring[i] = None;
+                    geometry[i] = None;
+                    continue;
+                }
+                // The island moves with him, so it's re-read more often.
+                if geometry[i].is_none() || tick % if i == 0 { 10 } else { 4 } == 0 {
+                    if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.outer_size(), w.scale_factor()) {
+                        geometry[i] = Some((p.x as f64, p.y as f64, sz.width as f64, sz.height as f64, sf));
+                    }
+                }
+                let Some((wx, wy, ww, wh, sf)) = geometry[i] else { continue };
+                let (x, y) = ((c.x - wx) / sf, (c.y - wy) / sf);
+                let inside = c.x >= wx && c.y >= wy && c.x < wx + ww && c.y < wy + wh;
+                let rects = if i == 0 { state.hit.lock().unwrap().clone() } else { island::hit() };
+                let over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+                if ignoring[i] != Some(!over) && w.set_ignore_cursor_events(!over).is_ok() {
+                    ignoring[i] = Some(!over);
+                }
+                // Quick near a window, lazy elsewhere.
+                let m = 80.0;
+                near |= c.x > wx - m && c.y > wy - m && c.x < wx + ww + m && c.y < wy + wh + m;
             }
-            // Quick near the window, lazy elsewhere.
-            let m = 80.0;
-            let near = c.x > wx - m && c.y > wy - m && c.x < wx + ww + m && c.y < wy + wh + m;
-            thread::sleep(Duration::from_millis(if near { 70 } else { 250 }));
+            tick = tick.wrapping_add(1);
+            thread::sleep(Duration::from_millis(if near { 60 } else { 250 }));
         }
     });
 }
@@ -586,6 +606,35 @@ fn reset_position(app: &AppHandle) {
     persist(app);
 }
 
+/// Opens the toolbox (Pomodoro, flashcards, calculators...), at a tab if given.
+pub(crate) fn open_tools(app: &AppHandle, tab: Option<&str>) {
+    let Some(w) = app.get_webview_window("tools") else { return };
+    if !w.is_visible().unwrap_or(false) {
+        // Next to Kiwi's screen, centred.
+        if let Some(m) = main_window(app).and_then(|m| m.current_monitor().ok().flatten()) {
+            if let Ok(sz) = w.outer_size() {
+                let a = m.work_area();
+                let x = a.position.x + (a.size.width as i32 - sz.width as i32) / 2;
+                let y = a.position.y + (a.size.height as i32 - sz.height as i32) / 2;
+                let _ = w.set_position(PhysicalPosition::new(x, y));
+            }
+        }
+    }
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    let _ = app.emit_to("tools", "tools://open", tab.unwrap_or(""));
+}
+
+fn toggle_tools(app: &AppHandle) {
+    match app.get_webview_window("tools") {
+        Some(w) if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) => {
+            let _ = w.hide();
+        }
+        _ => open_tools(app, None),
+    }
+}
+
 fn open_settings_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("settings") {
         let _ = w.show();
@@ -601,11 +650,12 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Show / hide Kiwi", true, None::<&str>)?;
     let chat = MenuItem::with_id(app, "chat", "Chat with Kiwi", true, None::<&str>)?;
     let snip = MenuItem::with_id(app, "snip", "Snip the screen and ask", true, None::<&str>)?;
+    let tools = MenuItem::with_id(app, "tools", "Toolbox", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let reset = MenuItem::with_id(app, "reset", "Reset position", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Kiwi", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&talk, &chat, &snip, &toggle, &settings, &reset, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&talk, &chat, &snip, &tools, &toggle, &settings, &reset, &sep, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("kiwi")
         .tooltip("Kiwi")
@@ -616,6 +666,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "toggle" => toggle_shown(app),
             "chat" => chat::open(app, false),
             "snip" => snip::start(app),
+            "tools" => open_tools(app, None),
             "settings" => open_settings_window(app),
             "reset" => reset_position(app),
             "quit" => {
@@ -667,6 +718,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.show_hotkey = new.show_hotkey.trim().to_string();
     new.chat_hotkey = new.chat_hotkey.trim().to_string();
     new.snip_hotkey = new.snip_hotkey.trim().to_string();
+    new.tools_hotkey = new.tools_hotkey.trim().to_string();
     new.water_minutes = new.water_minutes.min(240);
     new.posture_minutes = new.posture_minutes.min(240);
     if !["auto", "offline"].contains(&new.chat_model.as_str()) && brain::provider(&new.chat_model).is_none() {
@@ -723,6 +775,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     state.voice.configure(voice_config(&new));
     write_settings(&state.path, &new)?;
     let _ = app.emit("kiwi://settings", &new);
+    island::place(&app);
     Ok(new)
 }
 
@@ -769,8 +822,19 @@ fn talk(app: AppHandle) {
 /// Where the bird is, so clicks land on him and pass through elsewhere.
 #[tauri::command]
 fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
-    if let Some(state) = app.try_state::<AppState>() {
-        *state.hit.lock().unwrap() = rects;
+    let Some(state) = app.try_state::<AppState>() else { return };
+    let moved = {
+        let mut hit = state.hit.lock().unwrap();
+        let moved = match (hit.first(), rects.first()) {
+            (Some(a), Some(b)) => (0..4).any(|i| (a[i] - b[i]).abs() > 1.5),
+            (a, b) => a.is_some() != b.is_some(),
+        };
+        *hit = rects;
+        moved
+    };
+    // The island follows the bird within his window too.
+    if moved {
+        island::place(&app);
     }
 }
 
@@ -878,6 +942,18 @@ fn api_keys_saved() -> Vec<String> {
 }
 
 #[tauri::command]
+fn open_toolbox(app: AppHandle, tab: Option<String>) {
+    open_tools(&app, tab.as_deref());
+}
+
+#[tauri::command]
+fn close_toolbox(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("tools") {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
 fn open_chat(app: AppHandle) {
     chat::open(&app, false);
 }
@@ -920,7 +996,7 @@ pub fn run() {
             let voice = voice::Voice::spawn(app.handle().clone(), models_dir, voice_config(&settings));
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
-                shortcuts: Mutex::new([None; 4]),
+                shortcuts: Mutex::new([None; 5]),
                 path,
                 dismiss_gen: AtomicU64::new(0),
                 voice,
@@ -937,7 +1013,7 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
-            let [talk, show_key, chat_key, snip_key] = register_startup_shortcuts(&handle, &settings);
+            let [talk, show_key, chat_key, snip_key, tools_key] = register_startup_shortcuts(&handle, &settings);
             {
                 let state = handle.state::<AppState>();
                 let mut guard = state.settings.lock().unwrap();
@@ -947,6 +1023,7 @@ pub fn run() {
                     (&mut s.show_hotkey, show_key),
                     (&mut s.chat_hotkey, chat_key),
                     (&mut s.snip_hotkey, snip_key),
+                    (&mut s.tools_hotkey, tools_key),
                 ] {
                     if let Some(k) = got {
                         *slot = k;
@@ -959,6 +1036,7 @@ pub fn run() {
             watch_cursor(handle.clone());
             music::watch(handle.clone());
             agenda::init(&handle);
+            focus::init(&handle);
             agent::init(&handle);
             updates::watch(&handle);
             if settings.shown {
@@ -968,20 +1046,21 @@ pub fn run() {
         })
         .on_window_event(|window, event| match event {
             WindowEvent::Moved(pos) if window.label() == "main" => {
+                island::place(window.app_handle());
                 if let Some(state) = window.try_state::<AppState>() {
-                    if state.away.load(Ordering::SeqCst) {
-                        return;
+                    if !state.away.load(Ordering::SeqCst) {
+                        state.settings.lock().unwrap().position = Some((pos.x, pos.y));
                     }
-                    state.settings.lock().unwrap().position = Some((pos.x, pos.y));
                 }
             }
+            WindowEvent::Resized(_) if window.label() == "main" => island::place(window.app_handle()),
             WindowEvent::Moved(_) if window.label() == "chat" => chat::moved(window.app_handle()),
             WindowEvent::CloseRequested { api, .. } if window.label() == "chat" => {
                 api.prevent_close();
                 chat::close(window.app_handle());
             }
-            // Closing settings just hides it, so reopening is instant.
-            WindowEvent::CloseRequested { api, .. } if window.label() == "settings" => {
+            // Closing settings or the toolbox just hides it, so reopening is instant.
+            WindowEvent::CloseRequested { api, .. } if matches!(window.label(), "settings" | "tools") => {
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -1020,7 +1099,23 @@ pub fn run() {
             agenda::agenda_done,
             agenda::agenda_remove,
             agenda::agenda_add_task,
-            chat::chat_models
+            chat::chat_models,
+            agenda::agenda_start_timer,
+            agenda::agenda_timer,
+            agenda::agenda_add,
+            focus::focus_state,
+            focus::focus_pomo,
+            focus::focus_watch,
+            focus::focus_prefs,
+            music::music_now,
+            music::music_control,
+            music::music_open_app,
+            island::island_fit,
+            island::island_hit,
+            store::store_get,
+            store::store_set,
+            open_toolbox,
+            close_toolbox
         ])
         .run(tauri::generate_context!())
         .expect("error while running Kiwi");

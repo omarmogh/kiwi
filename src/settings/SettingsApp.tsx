@@ -143,6 +143,10 @@ export function SettingsApp() {
           <span>Snip the screen and ask</span>
           <HotkeyInput value={draft.snipHotkey} onChange={(v) => set("snipHotkey", v)} />
         </label>
+        <label>
+          <span>Toolbox (Pomodoro, flashcards, calculators)</span>
+          <HotkeyInput value={draft.toolsHotkey} onChange={(v) => set("toolsHotkey", v)} />
+        </label>
         <p className="note">
           The snip shortcut opens the Windows snipping overlay: drag a box (or pick freeform in its toolbar), and the
           picture lands in the chat window, ready for your question.
@@ -426,6 +430,10 @@ export function SettingsApp() {
         <label className="check">
           <input type="checkbox" checked={draft.musicDance} onChange={(e) => set("musicDance", e.target.checked)} />
           <span>Dance for a few seconds when a new song starts</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={draft.island} onChange={(e) => set("island", e.target.checked)} />
+          <span>Live island next to him (timers, Pomodoro, the song playing)</span>
         </label>
         <label>
           <span>Remind me to drink water</span>

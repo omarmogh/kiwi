@@ -1,0 +1,264 @@
+import { useState } from "react";
+import { call, fmt, uid, useStore, useTick, type Item } from "./shared";
+
+const X = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+);
+
+// ---------------------------------------------------------------- timers
+
+const PRESETS = [1, 3, 5, 10, 15, 25, 45, 60];
+
+export function Timers({ items }: { items: Item[] }) {
+  const timers = items.filter((i) => i.kind === "timer").sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+  useTick(250, timers.some((t) => t.paused == null));
+  const [h, setH] = useState(0);
+  const [m, setM] = useState(10);
+  const [s, setS] = useState(0);
+  const [label, setLabel] = useState("");
+
+  const start = (secs: number) => {
+    if (secs > 0) call("agenda_start_timer", { secs, label: label.trim() || null });
+    setLabel("");
+  };
+  const act = (id: number, action: string, secs?: number) => call("agenda_timer", { id, action, secs });
+
+  return (
+    <>
+      <h3>Quick start</h3>
+      <div className="chips">
+        {PRESETS.map((p) => (
+          <button key={p} className="chip" onClick={() => start(p * 60)}>{p < 60 ? `${p} min` : "1 hour"}</button>
+        ))}
+      </div>
+
+      <h4>Custom</h4>
+      <div className="row">
+        <NumIn v={h} set={setH} max={23} unit="h" />
+        <NumIn v={m} set={setM} max={59} unit="m" />
+        <NumIn v={s} set={setS} max={59} unit="s" />
+        <input className="grow" placeholder="Label (optional)" value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && start(h * 3600 + m * 60 + s)} />
+        <button className="btn pri" disabled={h * 3600 + m * 60 + s === 0} onClick={() => start(h * 3600 + m * 60 + s)}>Start</button>
+      </div>
+
+      <h4>Running</h4>
+      {timers.length === 0 ? (
+        <div className="empty"><b>No timers</b>Pick one above, or tell Kiwi "set a timer for 10 minutes".</div>
+      ) : (
+        <div className="list">
+          {timers.map((t) => {
+            const left = t.paused ?? (t.due ?? 0) - Date.now();
+            const len = t.length ?? Math.max(left, 1);
+            return (
+              <div className="li" key={t.id} style={{ display: "block" }}>
+                <div className="row">
+                  <div className="grow">
+                    <div className="t">{t.text}</div>
+                    <div className="due">{t.paused != null ? "Paused" : `Rings at ${new Date(t.due ?? 0).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`}</div>
+                  </div>
+                  <b className="num" style={{ fontSize: 20 }}>{fmt(left)}</b>
+                </div>
+                <div className="prog"><i style={{ width: `${(1 - left / len) * 100}%` }} /></div>
+                <div className="row" style={{ marginTop: 7, gap: 5 }}>
+                  <button className="btn" onClick={() => act(t.id, t.paused != null ? "resume" : "pause")}>{t.paused != null ? "▶ Resume" : "❚❚ Pause"}</button>
+                  <button className="btn ghost" onClick={() => act(t.id, "add", -60)}>−1m</button>
+                  <button className="btn ghost" onClick={() => act(t.id, "add", 60)}>+1m</button>
+                  <button className="btn ghost" onClick={() => act(t.id, "add", 300)}>+5m</button>
+                  <button className="btn ghost" title="Restart" onClick={() => act(t.id, "restart")}>↺</button>
+                  <span className="grow" />
+                  <button className="x" title="Cancel" onClick={() => call("agenda_remove", { id: t.id })}><X /></button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
+function NumIn({ v, set, max, unit }: { v: number; set: (n: number) => void; max: number; unit: string }) {
+  return (
+    <label className="row" style={{ gap: 3 }}>
+      <input className="num" style={{ width: 46, textAlign: "center" }} type="number" min={0} max={max} value={v}
+        onChange={(e) => set(Math.max(0, Math.min(max, Math.floor(+e.target.value || 0))))} />
+      <span className="muted">{unit}</span>
+    </label>
+  );
+}
+
+// ---------------------------------------------------------------- tasks
+
+function when(ms: number) {
+  const d = new Date(ms);
+  const today = new Date();
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return `Today ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `Tomorrow ${time}`;
+  return `${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })} ${time}`;
+}
+
+export function Tasks({ items }: { items: Item[] }) {
+  const [text, setText] = useState("");
+  const [due, setDue] = useState("");
+  const [remind, setRemind] = useState(false);
+  const [err, setErr] = useState("");
+  const tasks = items.filter((i) => i.kind === "task");
+  const reminders = items.filter((i) => i.kind === "reminder").sort((a, b) => (a.due ?? 0) - (b.due ?? 0));
+  const open = tasks.filter((t) => !t.done).sort((a, b) => (a.due ?? 9e15) - (b.due ?? 9e15) || a.created - b.created);
+  const done = tasks.filter((t) => t.done);
+  const now = Date.now();
+
+  const add = async () => {
+    setErr("");
+    try {
+      await call("agenda_add", { kind: remind ? "reminder" : "task", text, when: due.trim() || null });
+      setText("");
+      setDue("");
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+
+  return (
+    <>
+      <div className="row">
+        <input className="grow" placeholder={remind ? "Remind me to…" : "Add a task…"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} autoFocus />
+        <button className="btn pri" onClick={add}>Add</button>
+      </div>
+      <div className="row" style={{ marginTop: 6 }}>
+        <input className="grow" placeholder={remind ? "When? e.g. in 20 min, tomorrow at 9" : "Due (optional): friday 5pm"} value={due} onChange={(e) => setDue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <label className="row small" style={{ gap: 5 }}>
+          <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} /> Reminder
+        </label>
+      </div>
+      {err && <p className="small" style={{ color: "var(--err)", margin: "6px 0 0" }}>{err}</p>}
+
+      <h4>To do {open.length > 0 && `· ${open.length}`}</h4>
+      {open.length === 0 ? (
+        <div className="empty"><b>All clear ✨</b>Nothing on your list.</div>
+      ) : (
+        <div className="list">{open.map((t) => <Row key={t.id} t={t} now={now} />)}</div>
+      )}
+
+      {reminders.length > 0 && (
+        <>
+          <h4>Reminders</h4>
+          <div className="list">
+            {reminders.map((r) => (
+              <div className="li" key={r.id}>
+                <span>🔔</span>
+                <div className="grow"><div className="t">{r.text}</div><div className="due">{r.due ? when(r.due) : ""}</div></div>
+                <button className="x" title="Delete" onClick={() => call("agenda_remove", { id: r.id })}><X /></button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {done.length > 0 && (
+        <>
+          <div className="row" style={{ marginTop: 16 }}>
+            <h4 className="grow" style={{ margin: 0 }}>Done · {done.length}</h4>
+            <button className="btn ghost small" onClick={() => done.forEach((d) => call("agenda_remove", { id: d.id }))}>Clear</button>
+          </div>
+          <div className="list" style={{ marginTop: 6 }}>{done.map((t) => <Row key={t.id} t={t} now={now} />)}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+function Row({ t, now }: { t: Item; now: number }) {
+  return (
+    <div className={`li ${t.done ? "done" : ""}`}>
+      <input type="checkbox" checked={t.done} onChange={(e) => call("agenda_done", { id: t.id, done: e.target.checked })} />
+      <div className="grow">
+        <div className="t">{t.text}</div>
+        {t.due && <div className={`due ${!t.done && t.due < now ? "late" : ""}`}>{when(t.due)}</div>}
+      </div>
+      <button className="x" title="Delete" onClick={() => call("agenda_remove", { id: t.id })}><X /></button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- exam countdowns
+
+type Exam = { id: string; name: string; date: string };
+
+function daysTo(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  const target = new Date(y, m - 1, d).getTime();
+  const t = new Date();
+  const today = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  return Math.round((target - today) / 86_400_000);
+}
+
+export function Countdown() {
+  const [exams, setExams] = useStore<Exam[]>("countdowns", []);
+  const [name, setName] = useState("");
+  const [date, setDate] = useState("");
+  useTick(60_000);
+  const list = [...exams].sort((a, b) => a.date.localeCompare(b.date));
+  const next = list.find((e) => daysTo(e.date) >= 0);
+  const add = () => {
+    if (!name.trim() || !date) return;
+    setExams((x) => [...x, { id: uid(), name: name.trim(), date }]);
+    setName("");
+    setDate("");
+  };
+
+  let hero = null;
+  if (next) {
+    const d = daysTo(next.date);
+    const weeks = Math.floor(d / 7);
+    const pomos = Math.round((d * 4 * 60) / 30);
+    hero = (
+      <div className="hero">
+        <div className="d num">{d === 0 ? "🎯" : d}</div>
+        <div className="u">{d === 0 ? "it's today, you've got this" : d === 1 ? "day to go" : "days to go"}</div>
+        <div className="n">{next.name}</div>
+        {d > 0 && (
+          <div className="hm">
+            <div><b className="num">{weeks}</b><span>weeks</span></div>
+            <div><b className="num">{d * 24}</b><span>hours</span></div>
+            <div><b className="num">{pomos}</b><span>pomodoros at 4 h/day</span></div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {hero ?? <div className="empty"><b>No exams yet</b>Add one and Kiwi counts down with you.</div>}
+      <h4>Add</h4>
+      <div className="row">
+        <input className="grow" placeholder="e.g. Cardio block exam" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <button className="btn pri" onClick={add}>Add</button>
+      </div>
+      {list.length > 0 && (
+        <>
+          <h4>All</h4>
+          <div className="list">
+            {list.map((e) => {
+              const d = daysTo(e.date);
+              return (
+                <div className={`li ${d < 0 ? "done" : ""}`} key={e.id}>
+                  <div className="grow">
+                    <div className="t">{e.name}</div>
+                    <div className="due">{new Date(e.date + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
+                  </div>
+                  <span className={`badge ${d < 0 ? "zero" : ""}`}>{d < 0 ? "done" : d === 0 ? "today" : `${d}d`}</span>
+                  <button className="x" title="Delete" onClick={() => setExams((x) => x.filter((y) => y.id !== e.id))}><X /></button>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </>
+  );
+}

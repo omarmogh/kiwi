@@ -9,7 +9,7 @@
 //! picture in a turn, the actions that could hurt (closing apps, opening
 //! files, locking, cancelling) are refused until you ask directly.
 
-use crate::{agenda, library, sys};
+use crate::{agenda, focus, library, music, sys};
 use serde_json::{json, Value};
 use std::{
     io::Write as _,
@@ -1222,6 +1222,16 @@ pub fn prompt_note() -> String {
 
 /// Everyday commands handled without a model. Returns Kiwi's answer, or None
 /// to let a model handle it. `online`: a model is available for the rest.
+fn minutes_words(m: f64) -> String {
+    let m = m.round() as i64;
+    match m {
+        0 => "No minutes".into(),
+        1 => "1 minute".into(),
+        m if m < 60 => format!("{m} minutes"),
+        m => sys::describe_secs(m * 60),
+    }
+}
+
 pub fn quick(text: &str, online: bool) -> Option<String> {
     let a = quick_inner(text, online)?;
     audit("you", text.trim(), &a);
@@ -1251,6 +1261,138 @@ fn quick_inner(text: &str, online: bool) -> Option<String> {
     let words: Vec<&str> = t.split_whitespace().collect();
     let has = |w: &str| words.contains(&w);
     let say = |o: Outcome| Some(o.content.trim_start_matches("Failed: ").to_string());
+
+    // What's playing.
+    if ["what song is this", "what song is playing", "what's this song", "whats this song", "what is this song",
+        "what's playing", "whats playing", "what is playing", "what song is that", "what's the song", "what is the song",
+        "name this song", "who sings this", "who's singing", "who is singing", "what am i listening to"]
+        .iter()
+        .any(|p| t.starts_with(p))
+    {
+        if let Some(app) = APP.get() {
+            let _ = app.emit_to("island", "island://peek", "music");
+        }
+        return Some(match music::now() {
+            Some(n) if !n.artist.is_empty() => format!("That's {} by {}.", n.title, n.artist),
+            Some(n) => format!("That's {}.", n.title),
+            None => "Nothing's playing right now.".into(),
+        });
+    }
+
+    // The toolbox.
+    if (has("toolbox") || has("tools") || t.contains("productivity")) && (has("open") || has("show") || t.starts_with("toolbox")) {
+        if let Some(app) = APP.get() {
+            crate::open_tools(app, None);
+        }
+        return Some("Here's your toolbox.".into());
+    }
+    for (words, tab, line) in [
+        (["flashcards", "flash cards"], "cards", "Here are your flashcards."),
+        (["calculator", "calculators"], "calc", "Here are the calculators."),
+        (["my notes", "quick notes"], "notes", "Here are your notes."),
+    ] {
+        if (has("open") || has("show")) && words.iter().any(|w| t.contains(w)) {
+            if let Some(app) = APP.get() {
+                crate::open_tools(app, Some(tab));
+            }
+            return Some(line.into());
+        }
+    }
+
+    // Pomodoro.
+    let pomo_word = has("pomodoro") || has("pomo") || t.contains("focus session") || t.contains("focus timer") || t.contains("study session");
+    if pomo_word {
+        let v = focus::view();
+        if has("stop") || has("end") || has("cancel") || has("quit") {
+            if v.pomo.is_none() {
+                return Some("There's no Pomodoro running.".into());
+            }
+            let v = focus::pomo("stop", None);
+            return Some(format!("Pomodoro stopped. {} of focus today.", minutes_words(v.today.minutes)));
+        }
+        if has("pause") {
+            focus::pomo("pause", None);
+            return Some("Pomodoro paused.".into());
+        }
+        if has("resume") || has("continue") || has("unpause") {
+            focus::pomo("resume", None);
+            return Some("Back to it.".into());
+        }
+        if has("skip") {
+            focus::pomo("skip", None);
+            return Some("Skipped ahead.".into());
+        }
+        if has("start") || has("begin") || t.starts_with("pomodoro") || has("new") || t.starts_with("do a") || t.starts_with("let's do") {
+            // "start a 50 minute pomodoro" changes the focus length.
+            if let Some((secs, _, _)) = agenda::find_duration(t) {
+                let mut p = v.prefs.clone();
+                p.focus_min = ((secs + 30) / 60).clamp(1, 240) as u32;
+                focus::focus_prefs(p);
+            }
+            let v = focus::pomo("start", None);
+            if let Some(app) = APP.get() {
+                let _ = app.emit_to("island", "island://peek", "focus");
+            }
+            return Some(format!("Pomodoro started: {} minutes of focus. I'll tell you when it's break time.", v.prefs.focus_min));
+        }
+    }
+    if t.contains("how long") && (has("studied") || has("focused") || has("study")) {
+        let v = focus::view();
+        return Some(format!(
+            "{} of focus today{}.",
+            minutes_words(v.today.minutes),
+            if v.streak > 1 { format!(", and a {}-day streak", v.streak) } else { String::new() }
+        ));
+    }
+
+    // Stopwatch (count-up).
+    if has("stopwatch") || t.contains("count up") || t.contains("count-up") || t.contains("countup") {
+        let v = focus::view();
+        let running = v.watch.as_ref().is_some_and(|w| w.paused.is_none());
+        if has("stop") || has("reset") || has("end") || has("clear") {
+            let Some(w) = v.watch else { return Some("The stopwatch isn't running.".into()) };
+            let e = w.paused.unwrap_or(v.now - w.start);
+            focus::watch("reset");
+            return Some(format!("Stopwatch stopped at {}.", sys::describe_secs(e / 1000)));
+        }
+        if has("pause") {
+            focus::watch("pause");
+            return Some("Stopwatch paused.".into());
+        }
+        if has("lap") {
+            focus::watch("lap");
+            return Some("Lap.".into());
+        }
+        if has("resume") || has("continue") {
+            focus::watch("resume");
+            return Some("Stopwatch running again.".into());
+        }
+        if running {
+            let e = v.watch.map(|w| v.now - w.start).unwrap_or(0);
+            return Some(format!("The stopwatch is at {}.", sys::describe_secs(e / 1000)));
+        }
+        focus::watch(if v.watch.is_some() { "resume" } else { "start" });
+        if let Some(app) = APP.get() {
+            let _ = app.emit_to("island", "island://peek", "watch");
+        }
+        return Some("Stopwatch started.".into());
+    }
+
+    // Pause / resume a timer.
+    if has("timer") && (has("pause") || has("resume") || has("unpause") || has("continue")) {
+        let timers = agenda::list(Some("timer"));
+        let action = if has("pause") { "pause" } else { "resume" };
+        let pick: Vec<&agenda::Item> = timers.iter().filter(|i| (action == "pause") == i.paused.is_none()).collect();
+        return Some(match pick.len() {
+            0 => if action == "pause" { "There's no timer running.".into() } else { "There's no paused timer.".into() },
+            _ => {
+                for it in &pick {
+                    agenda::timer(it.id, action, 0);
+                }
+                if action == "pause" { "Timer paused.".into() } else { "Timer running again.".into() }
+            }
+        });
+    }
 
     // Timers.
     if has("timer") && !has("cancel") && !has("stop") && !has("delete") && !t.contains("how long") && !t.starts_with("what") {

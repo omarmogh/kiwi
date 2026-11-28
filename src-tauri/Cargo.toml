@@ -41,7 +41,7 @@ tauri-plugin-process = "2"
 
 # Music detection (what is playing, from the Windows media controls).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Media_Control", "Foundation"] }
+windows = { version = "0.62", features = ["Media_Control", "Foundation", "Storage_Streams"] }
 
 # Small, fast release binary.
 [profile.release]

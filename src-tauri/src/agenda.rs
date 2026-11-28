@@ -25,6 +25,12 @@ pub struct Item {
     /// A task's due time already rang.
     #[serde(default)]
     pub rang: bool,
+    /// A timer's full length, ms (for its progress ring and restart).
+    #[serde(default)]
+    pub length: Option<i64>,
+    /// A paused timer: ms that were left when it was paused.
+    #[serde(default)]
+    pub paused: Option<i64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -83,7 +89,7 @@ fn tick() {
         let mut touched = false;
         for it in items.iter_mut() {
             let Some(t) = it.due else { continue };
-            if t > now || it.done || it.rang {
+            if t > now || it.done || it.rang || it.paused.is_some() {
                 continue;
             }
             due.push(Alarm { id: it.id, kind: it.kind.clone(), text: it.text.clone(), late: now - t > 90_000 });
@@ -127,6 +133,8 @@ pub fn add(kind: &str, text: &str, due: Option<i64>) -> Item {
         created: sys::now_ms(),
         done: false,
         rang: false,
+        length: (kind == "timer").then(|| due.map(|d| d - sys::now_ms())).flatten(),
+        paused: None,
     };
     items.push(it.clone());
     save(&items);
@@ -160,6 +168,42 @@ pub fn set_done(id: u64, done: bool) -> Option<Item> {
     Some(out)
 }
 
+/// Pause, resume, add time to, or restart a timer.
+pub fn timer(id: u64, action: &str, secs: i64) -> Option<Item> {
+    let now = sys::now_ms();
+    let mut items = ITEMS.lock().unwrap();
+    let it = items.iter_mut().find(|i| i.id == id && i.kind == "timer")?;
+    let left = it.paused.unwrap_or_else(|| it.due.unwrap_or(now) - now).max(0);
+    match action {
+        "pause" if it.paused.is_none() => it.paused = Some(left),
+        "resume" => {
+            if let Some(p) = it.paused.take() {
+                it.due = Some(now + p);
+            }
+        }
+        "add" => {
+            let new_left = (left + secs * 1000).max(1000);
+            let grow = new_left - left;
+            it.length = Some((it.length.unwrap_or(left) + grow).max(new_left));
+            match it.paused.as_mut() {
+                Some(p) => *p = new_left,
+                None => it.due = Some(now + new_left),
+            }
+        }
+        "restart" => {
+            let len = it.length.unwrap_or(left);
+            it.paused = None;
+            it.due = Some(now + len);
+        }
+        _ => {}
+    }
+    let out = it.clone();
+    save(&items);
+    drop(items);
+    changed();
+    Some(out)
+}
+
 pub fn remove(id: u64) -> Option<Item> {
     let mut items = ITEMS.lock().unwrap();
     let i = items.iter().position(|i| i.id == id)?;
@@ -176,7 +220,10 @@ pub fn describe(it: &Item) -> String {
     match (it.kind.as_str(), it.due) {
         ("timer", Some(t)) => {
             let name = if it.text.is_empty() || it.text == "Timer" { String::new() } else { format!(" ({})", it.text) };
-            format!("#{} timer{name}: {} left", it.id, left(t))
+            match it.paused {
+                Some(p) => format!("#{} timer{name}: paused with {} left", it.id, sys::describe_secs((p / 1000).max(0))),
+                None => format!("#{} timer{name}: {} left", it.id, left(t)),
+            }
         }
         ("reminder", Some(t)) => format!("#{} reminder at {}: {}", it.id, sys::describe_when(t), it.text),
         (_, Some(t)) => format!("#{} task{} due {}: {}", it.id, if it.done { " (done)" } else { "" }, sys::describe_when(t), it.text),
@@ -402,6 +449,35 @@ pub fn agenda_done(id: u64, done: bool) {
 #[tauri::command]
 pub fn agenda_remove(id: u64) {
     remove(id);
+}
+
+/// A timer from the island or the toolbox.
+#[tauri::command]
+pub fn agenda_start_timer(secs: i64, label: Option<String>) -> Item {
+    let label = label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "Timer".into());
+    add("timer", &label, Some(sys::now_ms() + secs.max(1) * 1000))
+}
+
+/// pause / resume / add (secs, may be negative) / restart.
+#[tauri::command]
+pub fn agenda_timer(id: u64, action: String, secs: Option<i64>) -> Option<Item> {
+    timer(id, &action, secs.unwrap_or(0))
+}
+
+/// A task with an optional due time in words ("tomorrow at 9").
+#[tauri::command]
+pub fn agenda_add(kind: String, text: String, when: Option<String>) -> Result<Item, String> {
+    if text.trim().is_empty() {
+        return Err("Write what it is first.".into());
+    }
+    let due = match when.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
+        Some(w) => Some(parse_when(w).ok_or_else(|| format!("I couldn't read \"{w}\" as a time."))?),
+        None => None,
+    };
+    if kind == "reminder" && due.is_none() {
+        return Err("A reminder needs a time.".into());
+    }
+    Ok(add(if kind == "reminder" { "reminder" } else { "task" }, &text, due))
 }
 
 #[tauri::command]

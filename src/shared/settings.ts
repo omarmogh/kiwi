@@ -34,6 +34,10 @@ export interface Settings {
   chatHotkey: string;
   /** Snip part of the screen and ask about it ("" = off). */
   snipHotkey: string;
+  /** Opens the toolbox (Pomodoro, flashcards, calculators...). */
+  toolsHotkey: string;
+  /** The live island next to him. */
+  island: boolean;
   /** Chat window model: "auto", a provider id, or "offline". */
   chatModel: string;
   /** A little dance when a new song starts. */
@@ -145,6 +149,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSwitch: true,
   chatHotkey: "Ctrl+Alt+C",
   snipHotkey: "Ctrl+Alt+S",
+  toolsHotkey: "Ctrl+Alt+T",
+  island: true,
   chatModel: "auto",
   musicDance: true,
   wakeInterrupt: true,

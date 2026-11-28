@@ -1,4 +1,4 @@
-// One HTML entry, three windows. Each window loads only the code it needs:
+// One HTML entry, five windows. Each window loads only the code it needs:
 // the parrot window never loads React, the settings window never loads the parrot.
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -7,7 +7,7 @@ async function boot() {
   if (inTauri) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     label = getCurrentWindow().label;
-  } else if (location.hash === "#settings" || location.hash === "#chat") {
+  } else if (["#settings", "#chat", "#island", "#tools"].includes(location.hash)) {
     label = location.hash.slice(1);
   }
 
@@ -15,6 +15,10 @@ async function boot() {
     await import("./settings/main");
   } else if (label === "chat") {
     await import("./chat/main");
+  } else if (label === "island") {
+    await import("./island/main");
+  } else if (label === "tools") {
+    await import("./tools/main");
   } else {
     await import("./avatar/main");
   }

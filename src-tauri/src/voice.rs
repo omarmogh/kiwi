@@ -709,6 +709,7 @@ impl Engine {
             .map(|p| p.display().to_string())
             .collect();
         if !missing.is_empty() {
+            eprintln!("voice: missing {}", missing.join(", "));
             self.set_status(|s| {
                 s.loading = false;
                 s.ready = false;

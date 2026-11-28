@@ -40,11 +40,11 @@ const store = {
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch {} },
 };
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("k");
-if (fromHash) {
-  store.set(KEY, fromHash);
-  history.replaceState(null, "", location.pathname);
-}
+if (fromHash) store.set(KEY, fromHash);
 const key = fromHash || store.get(KEY) || "";
+// Keep the code in the address: iOS gives a home-screen app its own storage,
+// so the saved link itself has to carry the pairing.
+if (key && !fromHash) history.replaceState(null, "", `${location.pathname}#k=${key}`);
 
 let st: State | null = null;
 let skew = 0; // laptop clock minus phone clock

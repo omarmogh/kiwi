@@ -1123,6 +1123,12 @@ pub fn tools() -> Value {
         f("open_path", "Open a file or folder by its full path with its default app.", json!({ "path": {"type":"string"} }), &["path"]),
         f("system_info", "Local time, battery, and the open windows.", json!({}), &[]),
         f("lock_pc", "Lock the laptop (only when the student asks).", json!({}), &[]),
+        f("study_map", "Open a study map: one screen with the topic's core idea in the middle and sections around it \
+           (signs & symptoms, management...), with pictures. Use when the student asks to map, lay out, break down or visualise a topic.",
+          json!({ "topic": {"type":"string"} }), &["topic"]),
+        f("change_map", "Change the study map that's open on screen, in the student's words: e.g. 'more detail in the top right section', \
+           'make management high-yield', 'shorter signs and symptoms', 'add a section on differentials'. Use whenever they talk about the map or a section of it.",
+          json!({ "instruction": {"type":"string"} }), &["instruction"]),
     ])
 }
 
@@ -1138,6 +1144,8 @@ pub fn doing(name: &str, a: &Value) -> String {
         "search_files" => format!("Looking for \"{}\"…", s("name")),
         "play_music" => format!("Finding \"{}\"…", short(&s("query"), 40)),
         "search_library" => "Looking in your books…".into(),
+        "study_map" => format!("Mapping {}…", short(&s("topic"), 40)),
+        "change_map" => "Updating the map…".into(),
         "open_book" => format!("Opening {}…", if s("book").is_empty() { "the book".to_string() } else { s("book") }),
         _ => "On it…".into(),
     }
@@ -1183,6 +1191,17 @@ fn run_tool(name: &str, a: &Value, careful: bool) -> Outcome {
         "search_library" => search_library(&s("query"), &s("book")),
         "open_book" => open_book(&s("book"), &s("topic"), a["page"].as_i64().or_else(|| a["page"].as_str().and_then(|p| p.trim().parse().ok()))),
         "open_website" => open_website(&s("url")),
+        "study_map" => match APP.get() {
+            Some(app) => {
+                crate::board::open(app, Some(&s("topic")));
+                done(format!("Opened a study map of {}; it takes a few seconds to fill in.", s("topic")), format!("Mapping {}", short(&s("topic"), 40)))
+            }
+            None => failed("the app isn't ready"),
+        },
+        "change_map" => match APP.get() {
+            Some(app) if crate::board::change(app, &s("instruction")) => done("Passed it to the map; it updates on screen.", "Updating the map"),
+            _ => failed("no study map is open"),
+        },
         "web_search" => web_search(&s("query")),
         "read_webpage" => read_webpage(&s("url")),
         "weather" => weather(&s("place")),

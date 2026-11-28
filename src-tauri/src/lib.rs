@@ -7,6 +7,7 @@
 
 mod agenda;
 mod agent;
+mod board;
 mod brain;
 mod chat;
 mod focus;
@@ -1016,6 +1017,7 @@ pub fn run() {
             for cfg in app.config().app.windows.clone() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
+            board::setup(app.handle());
 
             let handle = app.handle().clone();
             let [talk, show_key, chat_key, snip_key, tools_key] = register_startup_shortcuts(&handle, &settings);
@@ -1073,6 +1075,14 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            board::open_board,
+            board::board_make,
+            board::board_change,
+            board::board_image,
+            board::board_save,
+            board::board_list,
+            board::board_load,
+            board::board_delete,
             get_settings,
             save_settings,
             hide_main,

@@ -84,6 +84,18 @@
         "resizable": false,
         "visible": false,
         "create": false
+      },
+      {
+        "label": "board",
+        "title": "Kiwi Study Map",
+        "url": "index.html#board",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 520,
+        "minHeight": 420,
+        "center": true,
+        "visible": false,
+        "create": false
       }
     ],
     "security": {

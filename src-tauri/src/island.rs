@@ -5,7 +5,10 @@
 //! side facing the middle of the screen, and the widgets grow upward.
 
 use crate::AppState;
-use std::sync::{atomic::Ordering, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 /// The page's size, logical pixels (0 = nothing to show).
@@ -13,6 +16,14 @@ static SIZE: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
 /// Clickable areas inside it (the pill or the open widget); clicks pass
 /// through the rest of the window.
 static HIT: Mutex<Vec<[f64; 4]>> = Mutex::new(Vec::new());
+
+/// A preview or widget is out (not just the pill), so a click elsewhere folds it.
+pub static OPEN: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn island_open(open: bool) {
+    OPEN.store(open, Ordering::SeqCst);
+}
 
 pub fn hit() -> Vec<[f64; 4]> {
     HIT.lock().unwrap().clone()

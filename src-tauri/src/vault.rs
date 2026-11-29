@@ -39,7 +39,7 @@ fn clean_id(id: &str) -> Option<&str> {
 }
 
 /// Keeps a snip and shows it in the toolbox's Vault tab.
-pub fn add(app: &AppHandle, png: &[u8]) {
+pub fn add(app: &AppHandle, png: &[u8], tags: &[String]) {
     let _g = LOCK.lock().unwrap();
     let Ok(d) = dir(app) else { return };
     let at = crate::sys::now_ms();
@@ -49,7 +49,8 @@ pub fn add(app: &AppHandle, png: &[u8]) {
         return;
     }
     let mut all = read(&d);
-    all.push(Snip { id: id.clone(), at, tags: Vec::new(), note: String::new() });
+    let tags = tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+    all.push(Snip { id: id.clone(), at, tags, note: String::new() });
     let _ = write(&d, &all);
     crate::open_tools(app, Some("vault"));
     let _ = app.emit("vault://added", id);

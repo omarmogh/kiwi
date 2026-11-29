@@ -71,15 +71,6 @@ pub fn init(app: &AppHandle, enabled: bool) {
             .unwrap_or_default();
         send_all(&json!({ "t": "alarm", "text": text }).to_string());
     });
-    // His voice: what he is doing and saying, so the phone can show it.
-    app.listen_any("kiwi://state", |e| {
-        let s = serde_json::from_str::<String>(e.payload()).unwrap_or_default();
-        send_all(&json!({ "t": "voice", "s": s }).to_string());
-    });
-    app.listen_any("kiwi://line", |e| {
-        let text = serde_json::from_str::<(String, f64)>(e.payload()).map(|l| l.0).unwrap_or_default();
-        send_all(&json!({ "t": "line", "text": text }).to_string());
-    });
     // A slow heartbeat: brings Kiwi home if his phone went away.
     thread::spawn(|| loop {
         thread::sleep(Duration::from_secs(15));
@@ -396,9 +387,9 @@ fn run(cmd: Cmd) -> Result<Value, String> {
         }
         "timerCancel" => crate::agenda::agenda_remove(a["id"].as_u64().ok_or("which timer?")?),
         "hop" => hop(if s("to") == "phone" { "phone" } else { "laptop" }),
-        // Tap him on the phone: talk; hold him: the chat box opens on the laptop.
-        "talk" => crate::toggle_talk(APP.get().ok_or("not ready")?),
-        "chat" => crate::chat::open(APP.get().ok_or("not ready")?, false),
+        // Tap him on the phone: Spotlight on the laptop; hold him: the toolbox.
+        "talk" => crate::spotlight::open_perched(APP.get().ok_or("not ready")?),
+        "chat" => crate::open_tools(APP.get().ok_or("not ready")?, None),
         "ping" => {}
         _ => return Err("unknown".into()),
     }

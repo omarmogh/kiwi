@@ -41,21 +41,6 @@
         "center": true
       },
       {
-        "label": "chat",
-        "title": "Chat with Kiwi",
-        "url": "index.html#chat",
-        "width": 360,
-        "height": 500,
-        "transparent": true,
-        "decorations": false,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "skipTaskbar": true,
-        "resizable": false,
-        "visible": false,
-        "create": false
-      },
-      {
         "label": "spotlight",
         "title": "Kiwi Spotlight",
         "url": "index.html#spotlight",
@@ -101,14 +86,17 @@
         "create": false
       },
       {
-        "label": "board",
-        "title": "Kiwi Study Map",
-        "url": "index.html#board",
-        "width": 1280,
-        "height": 820,
-        "minWidth": 520,
-        "minHeight": 420,
-        "center": true,
+        "label": "snipbar",
+        "title": "Kiwi snip",
+        "url": "index.html#snipbar",
+        "width": 316,
+        "height": 84,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
         "visible": false,
         "create": false
       }

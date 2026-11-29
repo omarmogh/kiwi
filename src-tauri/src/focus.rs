@@ -98,6 +98,11 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
+/// A Pomodoro focus phase is running (not paused, not a break).
+pub fn in_focus() -> bool {
+    STATE.lock().unwrap().as_ref().and_then(|s| s.pomo.as_ref()).is_some_and(|p| p.phase == "focus" && p.paused.is_none())
+}
+
 pub fn init(app: &AppHandle) {
     let mut st = State::default();
     if let Ok(dir) = app.path().app_config_dir() {

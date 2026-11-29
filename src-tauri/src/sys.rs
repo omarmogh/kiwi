@@ -95,7 +95,7 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 
-pub use imp::{assoc_exe, battery, close_windows, cursor, foreground_exe, idle_ms, key, lock, shell_open, windows_list};
+pub use imp::{assoc_exe, battery, close_windows, ctrl_down, mouse_down, cursor, foreground_exe, foreground_rect, foreground_title, idle_ms, key, lock, shell_open, windows_list};
 
 /// Virtual keys for media and volume.
 pub mod vk {
@@ -173,6 +173,9 @@ mod imp {
         fn GetLastInputInfo(info: *mut LastInput) -> i32;
         fn GetCursorPos(p: *mut [i32; 2]) -> i32;
         fn GetForegroundWindow() -> isize;
+        fn GetAsyncKeyState(vk: i32) -> i16;
+        fn GetWindowRect(h: isize, r: *mut [i32; 4]) -> i32;
+        fn IsIconic(h: isize) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -210,6 +213,35 @@ mod imp {
         unsafe { GetWindowThreadProcessId(h, &mut pid) };
         exe_name(pid)
     }
+    /// Title of the window you're working in.
+    pub fn foreground_title() -> String {
+        let h = unsafe { GetForegroundWindow() };
+        if h == 0 {
+            return String::new();
+        }
+        text(|b, n| unsafe { GetWindowTextW(h, b, n) })
+    }
+
+    /// Screen rectangle (x, y, w, h) of the window you're working in.
+    pub fn foreground_rect() -> Option<(i32, i32, i32, i32)> {
+        let h = unsafe { GetForegroundWindow() };
+        let mut r = [0i32; 4];
+        if h == 0 || unsafe { IsIconic(h) } != 0 || unsafe { GetWindowRect(h, &mut r) } == 0 {
+            return None;
+        }
+        Some((r[0], r[1], r[2] - r[0], r[3] - r[1]))
+    }
+
+    /// Either Ctrl key held right now.
+    pub fn ctrl_down() -> bool {
+        (unsafe { GetAsyncKeyState(0x11) } as u16 & 0x8000) != 0
+    }
+
+    /// Left or right mouse button held.
+    pub fn mouse_down() -> bool {
+        [0x01, 0x02].iter().any(|&k| (unsafe { GetAsyncKeyState(k) } as u16 & 0x8000) != 0)
+    }
+
     #[link(name = "shlwapi")]
     extern "system" {
         fn AssocQueryStringW(flags: u32, what: u32, assoc: *const u16, extra: *const u16, out: *mut u16, len: *mut u32) -> i32;
@@ -387,6 +419,18 @@ mod imp {
     }
     pub fn foreground_exe() -> String {
         String::new()
+    }
+    pub fn foreground_title() -> String {
+        String::new()
+    }
+    pub fn ctrl_down() -> bool {
+        false
+    }
+    pub fn mouse_down() -> bool {
+        false
+    }
+    pub fn foreground_rect() -> Option<(i32, i32, i32, i32)> {
+        None
     }
 }
 

@@ -2,12 +2,14 @@
  * Kiwi Spotlight: one box for apps, files, your textbooks, browser history
  * and Google suggestions, plus instant answers (maths, units, bedside
  * formulas). Plain DOM, no AI. Each lane answers on its own, so fast ones
- * show at once and a slow one never holds the rest up.
+ * show at once and a slow one never holds the rest up. Starting with ">"
+ * (or "/") lists Kiwi's own commands instead (see commands.ts).
  */
 import "@fontsource/pixelify-sans/latin-500.css";
 import "./spotlight.css";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { action, answer, type Action, type Answer } from "./answers";
+import { commandQuery, commands } from "./commands";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -23,8 +25,9 @@ type Row =
   | { type: "answer"; a: Answer }
   | { type: "action"; a: Action }
   | { type: "search"; q: string };
-type Lane = "answer" | "apps" | "web" | "books" | "files" | "browser";
+type Lane = "commands" | "answer" | "apps" | "web" | "books" | "files" | "browser";
 const LANES: [Lane, string][] = [
+  ["commands", "Kiwi commands"],
   ["answer", "Quick answer"],
   ["apps", "Apps"],
   ["files", "Files"],
@@ -39,7 +42,7 @@ document.body.innerHTML = `
   <div class="sp">
     <form class="bar">
       <canvas class="kiwi" width="24" height="24"></canvas>
-      <input class="q" placeholder="Search apps, files, books, the web…" spellcheck="false" autocomplete="off" />
+      <input class="q" placeholder="Search apps, files, books, the web… or > for commands" spellcheck="false" autocomplete="off" />
       <button type="button" class="clear" title="Clear (Esc)" aria-label="Clear">×</button>
       <span class="kbd">Alt Space</span>
     </form>
@@ -71,6 +74,13 @@ function search(q: string) {
   sel = 0;
   clearTimeout(webTimer);
   if (!t) return render();
+  const cq = commandQuery(t);
+  if (/^weather$/i.test(cq ?? t)) weather(g);
+  if (cq != null) {
+    const timer = action(cq);
+    lanes.commands = [...(timer ? [timer] : []), ...commands(cq)].map((a) => ({ type: "action" as const, a }));
+    return render();
+  }
   const a = action(t);
   const ans = answer(t);
   lanes.answer = [...(a ? [{ type: "action" as const, a }] : []), ...(ans ? [{ type: "answer" as const, a: ans }] : [])];
@@ -96,6 +106,24 @@ function search(q: string) {
       render();
     }, () => {});
   }, 110);
+}
+
+type Weather = { city: string; temp: number; high: number; low: number; icon: string; text: string };
+
+/** "weather": today's weather for the city in Settings, when online. */
+async function weather(g: number) {
+  if (!inTauri) return;
+  const st = await call<{ weatherCity?: string }>("get_settings").catch(() => null);
+  const w = await call<Weather | null>("weather_now", { city: st?.weatherCity ?? "" }).catch((e) => String(e));
+  if (g !== gen) return;
+  const a: Answer =
+    w == null
+      ? { title: "Set your city first", sub: "Settings → Weather", copy: "" }
+      : typeof w === "string"
+        ? { title: "No weather right now", sub: w, copy: "" }
+        : { title: `${w.icon} ${Math.round(w.temp)}° ${w.text}`, sub: `${w.city} · ${Math.round(w.low)}° to ${Math.round(w.high)}° today`, copy: `${Math.round(w.temp)}°` };
+  lanes.answer = [{ type: "answer", a }, ...(lanes.answer ?? [])];
+  render();
 }
 
 // ---------------------------------------------------------------- icons

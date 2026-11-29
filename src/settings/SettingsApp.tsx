@@ -95,7 +95,7 @@ export function SettingsApp() {
         </label>
         <p className="note">
           After a snip, pick what to do with it: copy its text, search it with Google Lens, save it to the vault
-          (tagged with the app you snipped from), or pin it on top of everything.
+          (tagged with the app you snipped from), pin it on top of everything, or edit it in Studio.
         </p>
       </section>
 
@@ -122,6 +122,15 @@ export function SettingsApp() {
             }}
           />
         </label>
+      </section>
+
+      <section>
+        <h2>Weather</h2>
+        <label>
+          <span>City (shown in the toolbox and Spotlight when online; leave empty to hide)</span>
+          <input type="text" value={draft.weatherCity} spellCheck={false} placeholder="e.g. Amman" onChange={(e) => set("weatherCity", e.target.value)} />
+        </label>
+        <p className="note">From Open-Meteo: free, no account. Only the city name is sent.</p>
       </section>
 
       <section>

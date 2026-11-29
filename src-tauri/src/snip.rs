@@ -143,7 +143,7 @@ pub fn snip_preview() -> Option<Preview> {
     let p = p.as_ref()?;
     // A small thumbnail is plenty for the bar.
     let (w, h, rgb) = shrink_to(p.w, p.h, &p.rgb, 200);
-    let png = encode(w, h, &rgb)?;
+    let png = png_rgb(w, h, &rgb)?;
     Some(Preview { url: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)), app: p.app.clone() })
 }
 
@@ -198,9 +198,14 @@ pub async fn snip_act(app: AppHandle, action: String, tags: Option<Vec<String>>)
                 Ok("Saved to the vault".into())
             }
             "pin" => {
-                let png = encode(w, h, &rgb).ok_or("Couldn't encode the snip.")?;
+                let png = png_rgb(w, h, &rgb).ok_or("Couldn't encode the snip.")?;
                 crate::pin::open(&a, w, h, &png)?;
                 Ok("Pinned".into())
+            }
+            "edit" => {
+                let png = png_rgb(w, h, &rgb).ok_or("Couldn't encode the snip.")?;
+                crate::studio::send(&a, png);
+                Ok("Opened in Studio".into())
             }
             _ => Err("Unknown action.".into()),
         }
@@ -332,11 +337,11 @@ fn png_data_url(w: usize, h: usize, rgb: &[u8]) -> Option<String> {
 
 pub(crate) fn png_bytes(w: usize, h: usize, rgb: &[u8]) -> Option<Vec<u8>> {
     let (w, h, rgb) = shrink(w, h, rgb);
-    encode(w, h, &rgb)
+    png_rgb(w, h, &rgb)
 }
 
 /// PNG at full size.
-fn encode(w: usize, h: usize, rgb: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn png_rgb(w: usize, h: usize, rgb: &[u8]) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     {
         let mut enc = png::Encoder::new(&mut bytes, w as u32, h as u32);

@@ -41,6 +41,8 @@ export interface Settings {
   distractionNudge: boolean;
   /** App names / title words that count as distractions. */
   distractions: string[];
+  /** City for the weather chip; empty hides it. */
+  weatherCity: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -67,4 +69,5 @@ export const DEFAULT_SETTINGS: Settings = {
   lecturePause: true,
   distractionNudge: true,
   distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"],
+  weatherCity: "",
 };

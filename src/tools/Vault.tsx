@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { call, inTauri } from "./shared";
+import type { Incoming } from "./Studio";
 
 type Snip = { id: string; at: number; tags: string[]; note: string };
 
@@ -20,8 +21,10 @@ function Thumb({ id, onClick }: { id: string; onClick?: () => void }) {
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 
+const image = async (id: string) => imgs.get(id) ?? call<string>("vault_image", { id });
+
 /** Snip Vault: snips kept with tags for review before exams. No AI involved. */
-export function Vault() {
+export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
   const [all, setAll] = useState<Snip[]>([]);
   const [tag, setTag] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -33,10 +36,7 @@ export function Vault() {
   useEffect(() => {
     load();
     let off: (() => void) | undefined;
-    listen<string>("vault://added", (e) => {
-      load();
-      setOpen(e.payload);
-    }).then((u) => (off = u));
+    listen("vault://added", load).then((u) => (off = u));
     return () => off?.();
   }, []);
 
@@ -62,6 +62,11 @@ export function Vault() {
           <button className="btn ghost" disabled={ix <= 0} onClick={() => setOpen(all[ix - 1].id)}>‹</button>
           <button className="btn ghost" disabled={ix >= all.length - 1} onClick={() => setOpen(all[ix + 1].id)}>›</button>
           <button className="btn ghost danger" onClick={() => { call("vault_delete", { id: snip.id }).then(load); setOpen(null); }}>Delete</button>
+        </div>
+        <div className="row">
+          <button className="btn" title="Float it on top of everything" onClick={() => call("vault_pin", { id: snip.id })}>📌 Pin</button>
+          <button className="btn" title="Frame it with a gradient, corners and shadow" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: false, name: snip.tags[0] }))}>✨ Beautify</button>
+          <button className="btn" title="Make a plain background transparent" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: true, name: snip.tags[0] }))}>✂ Cut out</button>
         </div>
         <div className="sp" />
         <div className="vault-big"><Thumb id={snip.id} /></div>

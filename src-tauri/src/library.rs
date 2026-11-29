@@ -153,7 +153,6 @@ fn indexer(app: AppHandle, db: PathBuf, pdfium_dir: PathBuf, rx: mpsc::Receiver<
         Ok(c) => c,
         Err(e) => return eprintln!("library: can't open {} ({e})", db.display()),
     };
-    let mut pdfium: Option<Pdfium> = None;
     for id in rx {
         let Ok((path, title)) = conn.query_row("SELECT path, title FROM books WHERE id = ?1", [id], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
@@ -168,7 +167,7 @@ fn indexer(app: AppHandle, db: PathBuf, pdfium_dir: PathBuf, rx: mpsc::Receiver<
             let _ = app.emit("kiwi://library", ());
         };
         let mut job = Job { conn: &conn, notify: &notify, id, passages: 0 };
-        let result = job.index(Path::new(&path), &mut pdfium, &pdfium_dir);
+        let result = job.index(Path::new(&path), &pdfium_dir);
         let status = match result {
             Ok(_) if job.passages == 0 => "no text found (a scanned PDF needs OCR first)".to_string(),
             Ok(_) => "ready".to_string(),
@@ -188,19 +187,11 @@ struct Job<'a> {
 }
 
 impl Job<'_> {
-    fn index(&mut self, path: &Path, pdfium: &mut Option<Pdfium>, pdfium_dir: &Path) -> Result<(), String> {
+    fn index(&mut self, path: &Path, pdfium_dir: &Path) -> Result<(), String> {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         match ext.as_str() {
             "pdf" => {
-                if pdfium.is_none() {
-                    let lib = Pdfium::pdfium_platform_library_name_at_path(pdfium_dir);
-                    let bindings = Pdfium::bind_to_library(&lib)
-                        .map_err(|e| format!("pdfium.dll not loaded ({e}); run scripts/fetch-models.ps1"))?;
-                    *pdfium = Some(Pdfium::new(bindings));
-                }
-                let doc = pdfium
-                    .as_ref()
-                    .unwrap()
+                let doc = crate::pdf::engine(pdfium_dir)?
                     .load_pdf_from_file(path, None)
                     .map_err(|e| format!("can't open PDF ({e})"))?;
                 let pages = doc.pages();
@@ -492,27 +483,6 @@ pub fn search(text: &str, k: usize) -> Vec<Hit> {
         .collect()
 }
 
-/// Passages as a note for the model, or None when nothing matched.
-pub fn note(hits: &[Hit]) -> Option<String> {
-    if hits.is_empty() {
-        return None;
-    }
-    let mut s = String::from(
-        "Passages from the student's own reference books that match what they just said. \
-         Base your answer on them when they are relevant, and when you rely on one, mention the book \
-         and page the way you would say it aloud (for example: your Guyton says on page 412 that ...), \
-         never \"p.\" and never brackets. If the student's claim contradicts a passage, the passage wins. \
-         Ignore passages that are off topic.\n",
-    );
-    let books = list().unwrap_or_default();
-    for (i, h) in hits.iter().enumerate() {
-        let page = books.iter().find(|b| b.title == h.title).map(|b| printed_page(b.id, h.page)).unwrap_or(h.page);
-        let source = if h.page > 0 { format!("{}, page {page}", short_title(&h.title)) } else { short_title(&h.title) };
-        s.push_str(&format!("[{}] {source}: {}\n", i + 1, h.text));
-    }
-    Some(s)
-}
-
 // ---------------------------------------------------------------- finding a topic
 
 /// Lowercase words, single-spaced ("Cystic  Fibrosis!" -> "cystic fibrosis").
@@ -599,150 +569,12 @@ pub fn short_title(title: &str) -> String {
     t.replace('_', " ").to_string()
 }
 
-/// PDF page for a page number printed in the book.
-pub fn pdf_page(book: i64, printed: i64) -> i64 {
-    printed + page_offset(book)
-}
-
 /// Page number printed in the book for a PDF page.
 pub fn printed_page(book: i64, pdf: i64) -> i64 {
     let o = page_offset(book);
     if o > 0 && pdf > o { pdf - o } else { pdf }
 }
 
-/// Where a topic is explained in a book.
-#[derive(Debug, Clone)]
-pub struct Spot {
-    pub book: Book,
-    /// PDF page (1-based).
-    pub page: i64,
-    /// The page number printed in the book, when it differs.
-    pub printed: Option<i64>,
-    /// A few words from the page around the topic.
-    pub text: String,
-}
-
-fn digit_share(t: &str) -> f32 {
-    let n = t.chars().count().max(1);
-    t.chars().filter(|c| c.is_ascii_digit()).count() as f32 / n as f32
-}
-
-/// Page numbers listed right after `topic` in a book's index text
-/// ("Cystic fibrosis, 58" -> [58]).
-fn index_pages(text: &str, topic: &str) -> Vec<i64> {
-    let low = text.to_lowercase();
-    let mut out = Vec::new();
-    let mut from = 0;
-    while let Some(i) = low[from..].find(topic) {
-        let at = from + i + topic.len();
-        from = at;
-        let rest = &low[at..];
-        let trimmed = rest.trim_start_matches([',', ' ', '\u{a0}']);
-        if rest.len() - trimmed.len() > 3 {
-            continue;
-        }
-        let digits: String = trimmed.chars().take_while(|c| c.is_ascii_digit()).collect();
-        if let Ok(n) = digits.parse::<i64>() {
-            if (1..5000).contains(&n) {
-                out.push(n);
-            }
-        }
-    }
-    out
-}
-
-/// The page that explains `topic`: from the book's own index when it has one
-/// (most reliable), otherwise the page that talks about it most.
-pub fn locate(topic: &str, book: Option<&Book>) -> Option<Spot> {
-    let t = norm(topic);
-    if t.len() < 2 || DB.get().is_none() {
-        return None;
-    }
-    let books: Vec<Book> = match book {
-        Some(b) => vec![b.clone()],
-        None => list().ok()?.into_iter().filter(|b| b.passages > 0).collect(),
-    };
-    let phrase = format!("\"{t}\"");
-    let mut best: Option<(i64, Spot)> = None;
-    for b in books {
-        let rows: Vec<(i64, String)> = with_conn(|c| {
-            let mut st = c.prepare_cached(
-                "SELECT page, text FROM passages WHERE passages MATCH ?1 AND book = ?2 ORDER BY bm25(passages) LIMIT 400",
-            )?;
-            let rows = st.query_map(params![phrase, b.id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
-            rows
-        })
-        .unwrap_or_default();
-        if rows.is_empty() {
-            continue;
-        }
-        let total = b.pages.max(1);
-        let is_index = |page: i64, text: &str| page * 10 > total * 8 && digit_share(text) > 0.06;
-        let on_page = |page: i64| rows.iter().any(|(p, x)| *p == page && x.to_lowercase().contains(&t));
-        let snippet = |page: i64| {
-            rows.iter()
-                .filter(|(p, _)| *p == page)
-                .find_map(|(_, x)| {
-                    let low = x.to_lowercase();
-                    let i = low.find(&t)?;
-                    // Same length in lowercase for these texts; fall back to the start.
-                    let start = x.char_indices().map(|(k, _)| k).filter(|k| *k <= i).rev().nth(40).unwrap_or(0);
-                    Some(x.get(start..).unwrap_or(x).chars().take(220).collect::<String>())
-                })
-                .unwrap_or_default()
-        };
-
-        // 1. The book's index: the page it lists most often for the topic.
-        let mut counts: Vec<(i64, usize)> = Vec::new();
-        for (p, x) in &rows {
-            if is_index(*p, x) {
-                for n in index_pages(x, &t) {
-                    match counts.iter_mut().find(|(k, _)| *k == n) {
-                        Some(e) => e.1 += 1,
-                        None => counts.push((n, 1)),
-                    }
-                }
-            }
-        }
-        counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-        let offset = page_offset(b.id);
-        let from_index = counts.first().map(|&(printed, _)| {
-            let guess = printed + offset;
-            // Land on the page that really mentions it, if the guess is a page off.
-            let page = [0, 1, -1, 2, -2, 3].iter().map(|d| guess + d).find(|p| on_page(*p)).unwrap_or(guess);
-            (1000, page.clamp(1, total))
-        });
-
-        // 2. Otherwise: the page that mentions it most, a heading counting extra.
-        let found = from_index.or_else(|| {
-            let mut score: Vec<(i64, i64)> = Vec::new();
-            for (p, x) in &rows {
-                if is_index(*p, x) || *p * 100 < total * 3 {
-                    continue; // the index and the contents pages
-                }
-                let low = x.to_lowercase();
-                let mut sc = low.matches(&t).count() as i64;
-                if low.trim_start_matches(|c: char| c.is_ascii_digit() || c.is_whitespace()).starts_with(&t) {
-                    sc += 3;
-                }
-                match score.iter_mut().find(|(k, _)| *k == *p) {
-                    Some(e) => e.1 += sc,
-                    None => score.push((*p, sc)),
-                }
-            }
-            score.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0))).map(|(p, sc)| (sc, p))
-        });
-        if let Some((sc, page)) = found {
-            if best.as_ref().map_or(true, |(s, _)| sc > *s) {
-                let printed = (offset > 0 && page > offset).then_some(page - offset);
-                best = Some((sc, Spot { book: b.clone(), page, printed, text: snippet(page) }));
-            }
-        }
-    }
-    best.map(|(_, s)| s)
-}
-
-/// Test helper: a library holding the given (title, page, text) passages.
 // ---------------------------------------------------------------- opening books
 
 fn file_url(path: &str) -> String {
@@ -783,16 +615,6 @@ pub fn open_pdf_at(path: &str, page: i64) -> bool {
 }
 
 #[cfg(test)]
-pub fn test_db(path: &Path, rows: &[(&str, i64, &str)]) {
-    let _ = DB.set(path.to_path_buf());
-    let c = open(path).unwrap();
-    for (i, (title, page, text)) in rows.iter().enumerate() {
-        c.execute("INSERT OR IGNORE INTO books(id, path, title, status) VALUES (?1, ?2, ?3, 'ready')", params![i as i64 + 1, format!("t{i}"), title]).unwrap();
-        c.execute("INSERT INTO passages(text, book, page) VALUES (?1, ?2, ?3)", params![text, i as i64 + 1, page]).unwrap();
-    }
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -806,10 +628,9 @@ mod tests {
         conn.execute_batch("CREATE TABLE books(id INTEGER PRIMARY KEY, path TEXT, title TEXT, pages INTEGER DEFAULT 0, passages INTEGER DEFAULT 0, status TEXT);
             INSERT INTO books(id, path, title, status) VALUES (1, 'x', 'x', 'indexing');
             CREATE VIRTUAL TABLE passages USING fts5(text, book UNINDEXED, page UNINDEXED, tokenize = 'porter unicode61 remove_diacritics 2');").unwrap();
-        let mut pdfium = None;
         let t = std::time::Instant::now();
         let mut job = Job { conn: &conn, notify: &|| {}, id: 1, passages: 0 };
-        job.index(&pdf, &mut pdfium, &models).unwrap();
+        job.index(&pdf, &models).unwrap();
         let pages: i64 = conn.query_row("SELECT pages FROM books", [], |r| r.get(0)).unwrap();
         println!("{pages} pages, {} passages in {:.2}s", job.passages, t.elapsed().as_secs_f32());
         let q = std::time::Instant::now();
@@ -871,8 +692,6 @@ mod tests {
         let hits = search("which part of the eye does most refraction, the cornea or the lens?", 2);
         assert_eq!(hits[0].page, 10);
         assert!(search("tell me a joke", 3).is_empty());
-        let n = note(&hits).unwrap();
-        assert!(n.contains("[1] Eye Book, page 10: The cornea"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

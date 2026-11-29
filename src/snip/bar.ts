@@ -1,7 +1,8 @@
 /**
- * The snip action bar: shows up by a fresh snip with four choices.
+ * The snip action bar: shows up by a fresh snip with five choices.
  * Copy text (Windows OCR) · Google Lens · Save to vault (tagged with the app
- * you snipped from) · Pin on top. Esc or a click elsewhere closes it.
+ * you snipped from) · Pin on top · Edit in Studio (frame it, cut the
+ * background out). Esc or a click elsewhere closes it.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -12,12 +13,14 @@ const ICONS = {
   lens: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3"/></svg>',
   vault: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>',
   pin: '<svg viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16zM14 7l3 3"/></svg>',
 };
 const LABELS: Record<keyof typeof ICONS, string> = {
   text: "Copy text",
   lens: "Search with Google Lens",
   vault: "Save to vault",
   pin: "Pin on top",
+  edit: "Edit in Studio",
 };
 
 document.body.innerHTML = `
@@ -78,7 +81,7 @@ addEventListener("keydown", (e) => {
     if (e.key === "Enter") act("vault");
     return;
   }
-  const k = { c: "text", t: "text", l: "lens", g: "lens", s: "vault", v: "vault", p: "pin" }[e.key.toLowerCase()];
+  const k = { c: "text", t: "text", l: "lens", g: "lens", s: "vault", v: "vault", p: "pin", e: "edit" }[e.key.toLowerCase()];
   if (k && !e.ctrlKey) act(k);
 });
 

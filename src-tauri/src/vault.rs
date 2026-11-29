@@ -38,22 +38,50 @@ fn clean_id(id: &str) -> Option<&str> {
     (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric())).then_some(id)
 }
 
-/// Keeps a snip and shows it in the toolbox's Vault tab.
-pub fn add(app: &AppHandle, png: &[u8], tags: &[String]) {
+/// Keeps a PNG in the vault without showing anything; returns its id.
+pub fn store(app: &AppHandle, png: &[u8], tags: &[String]) -> Result<String, String> {
     let _g = LOCK.lock().unwrap();
-    let Ok(d) = dir(app) else { return };
-    let at = crate::sys::now_ms();
-    let id = format!("{at}");
-    if let Err(e) = fs::write(d.join(format!("{id}.png")), png) {
-        eprintln!("vault: couldn't save the snip ({e})");
-        return;
-    }
+    let d = dir(app)?;
     let mut all = read(&d);
+    // Ids are millisecond stamps; bump past any taken one (batch exports are fast).
+    let mut at = crate::sys::now_ms();
+    while all.iter().any(|s| s.id == at.to_string()) {
+        at += 1;
+    }
+    let id = at.to_string();
+    fs::write(d.join(format!("{id}.png")), png).map_err(|e| format!("couldn't save the picture ({e})"))?;
     let tags = tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
     all.push(Snip { id: id.clone(), at, tags, note: String::new() });
-    let _ = write(&d, &all);
+    write(&d, &all)?;
+    Ok(id)
+}
+
+/// Shows the Vault tab and tells it something new arrived.
+pub fn added(app: &AppHandle) {
     crate::open_tools(app, Some("vault"));
-    let _ = app.emit("vault://added", id);
+    let _ = app.emit("vault://added", ());
+}
+
+/// Keeps a snip and shows it in the toolbox's Vault tab.
+pub fn add(app: &AppHandle, png: &[u8], tags: &[String]) {
+    match store(app, png, tags) {
+        Ok(_) => added(app),
+        Err(e) => eprintln!("vault: {e}"),
+    }
+}
+
+/// The stored PNG's bytes.
+pub fn png(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
+    let id = clean_id(id).ok_or("bad id")?;
+    fs::read(dir(app)?.join(format!("{id}.png"))).map_err(|e| e.to_string())
+}
+
+/// Pins a vault picture to the screen.
+#[tauri::command]
+pub fn vault_pin(app: AppHandle, id: String) -> Result<(), String> {
+    let png = png(&app, &id)?;
+    let (w, h) = crate::studio::png_size(&png).ok_or("not a PNG")?;
+    crate::pin::open(&app, w, h, &png)
 }
 
 #[tauri::command]
@@ -74,8 +102,7 @@ pub fn vault_list(app: AppHandle) -> Result<Vec<Snip>, String> {
 #[tauri::command]
 pub fn vault_image(app: AppHandle, id: String) -> Result<String, String> {
     use base64::Engine;
-    let id = clean_id(&id).ok_or("bad id")?;
-    let b = fs::read(dir(&app)?.join(format!("{id}.png"))).map_err(|e| e.to_string())?;
+    let b = png(&app, &id)?;
     Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))
 }
 

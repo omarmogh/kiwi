@@ -19,6 +19,9 @@ mod apps;
 mod spotlight;
 mod vault;
 mod store;
+mod pdf;
+mod studio;
+mod weather;
 mod sys;
 mod updates;
 
@@ -97,6 +100,8 @@ pub struct Settings {
     pub distraction_nudge: bool,
     /// Words in a window title or app name that count as distractions.
     pub distractions: Vec<String>,
+    /// City for the weather chip; empty hides it (no location lookup).
+    pub weather_city: String,
 }
 
 impl Default for Settings {
@@ -127,6 +132,7 @@ impl Default for Settings {
             distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"]
                 .map(String::from)
                 .to_vec(),
+            weather_city: String::new(),
         }
     }
 }
@@ -554,20 +560,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip("Kiwi")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "spotlight" => spotlight::toggle(app),
-            "toggle" => toggle_shown(app),
-            "snip" => snip::start(app),
-            "unpin" => pin::close_all(app),
-            "tools" => open_tools(app, None),
-            "settings" => open_settings_window(app),
-            "reset" => reset_position(app),
-            "quit" => {
-                persist(app);
-                app.exit(0);
-            }
-            _ => {}
-        })
+        .on_menu_event(|app, event| menu_action(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -678,6 +671,29 @@ fn come_home(app: AppHandle) {
         let s = state.settings.lock().unwrap().clone();
         place_main(&app, &s);
     }
+}
+
+/// The tray menu's actions, also run by Spotlight's "> " commands.
+fn menu_action(app: &AppHandle, id: &str) {
+    match id {
+        "spotlight" => spotlight::toggle(app),
+        "toggle" => toggle_shown(app),
+        "snip" => snip::start(app),
+        "unpin" => pin::close_all(app),
+        "tools" => open_tools(app, None),
+        "settings" => open_settings_window(app),
+        "reset" => reset_position(app),
+        "quit" => {
+            persist(app);
+            app.exit(0);
+        }
+        _ => {}
+    }
+}
+
+#[tauri::command]
+fn kiwi_action(app: AppHandle, id: String) {
+    menu_action(&app, &id);
 }
 
 #[tauri::command]
@@ -887,6 +903,15 @@ pub fn run() {
             vault::vault_update,
             vault::vault_delete,
             vault::vault_folder,
+            vault::vault_pin,
+            studio::studio_take,
+            studio::studio_pin,
+            studio::studio_vault,
+            studio::studio_save,
+            pdf::pdf_pick,
+            pdf::pdf_info,
+            pdf::pdf_run,
+            weather::weather_now,
             get_settings,
             save_settings,
             hide_main,
@@ -898,6 +923,7 @@ pub fn run() {
             set_speech_bubble,
             open_settings,
             snip_screen,
+            kiwi_action,
             library_list,
             library_add,
             library_remove,

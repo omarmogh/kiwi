@@ -125,7 +125,10 @@ let top = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const fit = Math.min(innerWidth / SW, innerHeight / SH);
-  const dev = Math.max(2, Math.floor(fit * dpr + 0.01));
+  let dev = Math.max(1, Math.floor(fit * dpr + 0.01));
+  // Never taller or wider than the window, or his head gets cut off.
+  while (dev > 1 && (SH * dev) / dpr > innerHeight + 0.5) dev--;
+  while (dev > 1 && (SW * dev) / dpr > innerWidth + 0.5) dev--;
   s = dev / dpr;
   left = Math.round((innerWidth - SW * s) / 2);
   top = Math.round(innerHeight - SH * s);
@@ -137,6 +140,20 @@ function resize() {
   dirty();
 }
 addEventListener("resize", resize);
+// The window can be resized from Rust (or move to a screen with another
+// scale) without a resize event reaching the page; watch for both.
+new ResizeObserver(() => resize()).observe(document.documentElement);
+function watchDpr() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      resize();
+      watchDpr();
+    },
+    { once: true },
+  );
+}
+watchDpr();
 
 let frame = 0;
 function dirty() {
@@ -169,7 +186,8 @@ function paintScene() {
   if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
   if (!kiwi.hidden && isNight()) {
     const h = headTop();
-    paint(ctx, PROPS.cap, Math.round(h.x - 3.5), Math.round(h.y) - 4, flip);
+    // headTop sits a touch toward the beak; the cap centres on the crown.
+    paint(ctx, PROPS.cap, Math.round(h.x - 3.5 - kiwi.face * 1.5), Math.round(h.y) - 4, flip);
   }
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);

@@ -15,7 +15,6 @@ use std::{
     io::Write as _,
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
-    thread,
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
@@ -38,9 +37,6 @@ fn failed(content: impl Into<String>) -> Outcome {
 
 // ---------------------------------------------------------------- start menu apps
 
-/// (display name, AppUserModelID) from the Start menu.
-static APPS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
-
 static APP: OnceLock<AppHandle> = OnceLock::new();
 /// Every action Kiwi takes is written here (app config folder, actions.log).
 static LOG: OnceLock<PathBuf> = OnceLock::new();
@@ -51,11 +47,6 @@ pub fn init(app: &AppHandle) {
         let _ = std::fs::create_dir_all(&dir);
         let _ = LOG.set(dir.join("actions.log"));
     }
-    thread::spawn(|| {
-        let apps = load_apps();
-        eprintln!("agent: {} start menu apps", apps.len());
-        *APPS.lock().unwrap() = apps;
-    });
 }
 
 /// Tells the parrot what he's doing ("executing" while tools run).
@@ -154,23 +145,6 @@ fn powershell(script: &str) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn load_apps() -> Vec<(String, String)> {
-    let Some(text) = powershell(
-        "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress",
-    ) else {
-        return Vec::new();
-    };
-    let v: Value = serde_json::from_str(text.trim()).unwrap_or(Value::Null);
-    let list = match v {
-        Value::Array(a) => a,
-        o @ Value::Object(_) => vec![o],
-        _ => Vec::new(),
-    };
-    list.iter()
-        .filter_map(|a| Some((a["Name"].as_str()?.to_string(), a["AppID"].as_str()?.to_string())))
-        .collect()
-}
-
 fn norm(s: &str) -> String {
     let s: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
     s.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -234,7 +208,7 @@ fn find_app(query: &str) -> Option<(String, String)> {
         return None;
     }
     let q = APP_ALIASES.iter().find(|(a, _)| *a == q).map(|(_, r)| r.to_string()).unwrap_or(q);
-    let apps = APPS.lock().unwrap();
+    let apps = crate::apps::list();
     let mut best: Option<(i32, usize, &(String, String))> = None;
     for a in apps.iter() {
         let n = norm(&a.0);
@@ -260,7 +234,7 @@ fn find_app(query: &str) -> Option<(String, String)> {
     }
     if let Some((s, _, a)) = best {
         if s >= 30 {
-            return Some((a.0.clone(), format!("shell:AppsFolder\\{}", a.1)));
+            return Some((a.0.clone(), crate::apps::target(&a.1)));
         }
     }
     drop(apps);
@@ -819,43 +793,6 @@ fn play_music(query: &str, on: &str) -> Outcome {
 
 // ---------------------------------------------------------------- books
 
-fn file_url(path: &str) -> String {
-    let mut u = String::from("file:///");
-    for c in path.replace('\\', "/").chars() {
-        match c {
-            ' ' => u.push_str("%20"),
-            '#' => u.push_str("%23"),
-            '%' => u.push_str("%25"),
-            c => u.push(c),
-        }
-    }
-    u
-}
-
-/// Opens a PDF at a page in the student's own PDF app when it can be told
-/// a page (Acrobat, SumatraPDF, Edge, Chrome, Firefox...). False: opened
-/// without the page.
-fn open_pdf_at(path: &str, page: i64) -> bool {
-    let exe = sys::assoc_exe(".pdf").unwrap_or_default();
-    let name = Path::new(&exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let args: Option<Vec<String>> = if name.contains("acrobat") || name.contains("acrord") {
-        Some(vec!["/A".into(), format!("page={page}"), path.into()])
-    } else if name.contains("sumatra") {
-        Some(vec!["-page".into(), page.to_string(), path.into()])
-    } else if ["msedge", "chrome", "firefox", "brave", "opera", "vivaldi"].iter().any(|b| name.contains(b)) {
-        Some(vec![format!("{}#page={page}", file_url(path))])
-    } else {
-        None
-    };
-    if let Some(args) = args {
-        if std::process::Command::new(&exe).args(&args).spawn().is_ok() {
-            return true;
-        }
-    }
-    sys::shell_open(path);
-    false
-}
-
 fn page_words(printed: Option<i64>, pdf: i64) -> String {
     match printed {
         Some(p) => format!("page {p}"),
@@ -871,7 +808,7 @@ fn open_book(book: &str, topic: &str, page: Option<i64>) -> Outcome {
     }
     if let (Some(b), Some(p)) = (&b, page) {
         let pdf = library::pdf_page(b.id, p).clamp(1, b.pages.max(1));
-        let at = open_pdf_at(&b.path, pdf);
+        let at = library::open_pdf_at(&b.path, pdf);
         let title = library::short_title(&b.title);
         return done(
             format!("Opened {title} at page {p}{}.", if at { "" } else { " (the PDF app can't jump to a page; tell the student the page)" }),
@@ -888,7 +825,7 @@ fn open_book(book: &str, topic: &str, page: Option<i64>) -> Outcome {
         let where_ = b.as_ref().map(|b| library::short_title(&b.title)).unwrap_or_else(|| "the library".into());
         return failed(format!("couldn't find \"{topic}\" in {where_}"));
     };
-    let at = open_pdf_at(&spot.book.path, spot.page);
+    let at = library::open_pdf_at(&spot.book.path, spot.page);
     let title = library::short_title(&spot.book.title);
     let pw = page_words(spot.printed, spot.page);
     done(

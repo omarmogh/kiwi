@@ -743,6 +743,45 @@ pub fn locate(topic: &str, book: Option<&Book>) -> Option<Spot> {
 }
 
 /// Test helper: a library holding the given (title, page, text) passages.
+// ---------------------------------------------------------------- opening books
+
+fn file_url(path: &str) -> String {
+    let mut u = String::from("file:///");
+    for c in path.replace('\\', "/").chars() {
+        match c {
+            ' ' => u.push_str("%20"),
+            '#' => u.push_str("%23"),
+            '%' => u.push_str("%25"),
+            c => u.push(c),
+        }
+    }
+    u
+}
+
+/// Opens a PDF at a page in the student's own PDF app when it can be told
+/// a page (Acrobat, SumatraPDF, Edge, Chrome, Firefox...). False: opened
+/// without the page.
+pub fn open_pdf_at(path: &str, page: i64) -> bool {
+    let exe = crate::sys::assoc_exe(".pdf").unwrap_or_default();
+    let name = std::path::Path::new(&exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let args: Option<Vec<String>> = if name.contains("acrobat") || name.contains("acrord") {
+        Some(vec!["/A".into(), format!("page={page}"), path.into()])
+    } else if name.contains("sumatra") {
+        Some(vec!["-page".into(), page.to_string(), path.into()])
+    } else if ["msedge", "chrome", "firefox", "brave", "opera", "vivaldi"].iter().any(|b| name.contains(b)) {
+        Some(vec![format!("{}#page={page}", file_url(path))])
+    } else {
+        None
+    };
+    if let Some(args) = args {
+        if std::process::Command::new(&exe).args(&args).spawn().is_ok() {
+            return true;
+        }
+    }
+    crate::sys::shell_open(path);
+    false
+}
+
 #[cfg(test)]
 pub fn test_db(path: &Path, rows: &[(&str, i64, &str)]) {
     let _ = DB.set(path.to_path_buf());

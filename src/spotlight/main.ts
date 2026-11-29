@@ -1,0 +1,317 @@
+/**
+ * Kiwi Spotlight: one box for apps, files, your textbooks, browser history
+ * and Google suggestions, plus instant answers (maths, units, bedside
+ * formulas). Plain DOM, no AI. Each lane answers on its own, so fast ones
+ * show at once and a slow one never holds the rest up.
+ */
+import "@fontsource/pixelify-sans/latin-500.css";
+import "./spotlight.css";
+import { bird, paint, restPose } from "../avatar/sprite";
+import { action, answer, type Action, type Answer } from "./answers";
+
+const inTauri = "__TAURI_INTERNALS__" in window;
+
+async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!inTauri) throw new Error("not in Kiwi");
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(cmd, args);
+}
+
+type Item = { kind: string; title: string; sub: string; target: string; page: number };
+type Row =
+  | { type: "item"; item: Item }
+  | { type: "answer"; a: Answer }
+  | { type: "action"; a: Action }
+  | { type: "search"; q: string };
+type Lane = "answer" | "apps" | "web" | "books" | "files" | "browser";
+const LANES: [Lane, string][] = [
+  ["answer", "Quick answer"],
+  ["apps", "Apps"],
+  ["files", "Files"],
+  ["books", "Your books"],
+  ["browser", "Browser"],
+  ["web", "Search the web"],
+];
+
+// ---------------------------------------------------------------- DOM
+
+document.body.innerHTML = `
+  <div class="sp">
+    <form class="bar">
+      <canvas class="kiwi" width="24" height="24"></canvas>
+      <input class="q" placeholder="Search apps, files, books, the web…" spellcheck="false" autocomplete="off" />
+      <button type="button" class="clear" title="Clear (Esc)" aria-label="Clear">×</button>
+      <span class="kbd">Alt Space</span>
+    </form>
+    <div class="list" role="listbox"></div>
+    <div class="foot"></div>
+  </div>`;
+const $ = <T extends Element>(s: string) => document.querySelector(s) as T;
+const input = $<HTMLInputElement>(".q");
+const list = $<HTMLDivElement>(".list");
+const foot = $<HTMLDivElement>(".foot");
+const card = $<HTMLDivElement>(".sp");
+{
+  const c = $<HTMLCanvasElement>(".kiwi");
+  paint(c.getContext("2d")!, bird(restPose()), 0, 0);
+}
+
+// ---------------------------------------------------------------- state
+
+let gen = 0;
+let lanes: Partial<Record<Lane, Row[]>> = {};
+let rows: Row[] = [];
+let sel = 0;
+let webTimer = 0;
+
+function search(q: string) {
+  const g = ++gen;
+  const t = q.trim();
+  lanes = {};
+  sel = 0;
+  clearTimeout(webTimer);
+  if (!t) return render();
+  const a = action(t);
+  const ans = answer(t);
+  lanes.answer = [...(a ? [{ type: "action" as const, a }] : []), ...(ans ? [{ type: "answer" as const, a: ans }] : [])];
+  lanes.web = [{ type: "search", q: t }];
+  render();
+  const put = (lane: Lane, items: Item[]) => {
+    if (g !== gen) return; // a newer search took over
+    lanes[lane] = items.map((item) => ({ type: "item" as const, item }));
+    if (lane === "web") lanes.web = [{ type: "search", q: t }, ...lanes.web!.slice(1), ...items.filter((i) => i.title.toLowerCase() !== t.toLowerCase()).map((item) => ({ type: "item" as const, item }))];
+    render();
+  };
+  if (!inTauri) return;
+  call<{ apps: Item[]; files: Item[] }>("spotlight_local", { query: t }).then((r) => {
+    put("apps", r.apps);
+    put("files", r.files);
+  }, () => {});
+  call<Item[]>("spotlight_books", { query: t }).then((r) => put("books", r), () => {});
+  call<Item[]>("spotlight_browser", { query: t }).then((r) => put("browser", r), () => {});
+  webTimer = window.setTimeout(() => {
+    call<Item[]>("spotlight_web", { query: t }).then((r) => {
+      if (g !== gen) return;
+      lanes.web = [{ type: "search", q: t }, ...r.filter((i) => i.title.toLowerCase() !== t.toLowerCase()).map((item) => ({ type: "item" as const, item }))];
+      render();
+    }, () => {});
+  }, 110);
+}
+
+// ---------------------------------------------------------------- icons
+
+const EXT: Record<string, [string, string]> = {
+  pdf: ["PDF", "#e5484d"], doc: ["DOC", "#2f6fdf"], docx: ["DOC", "#2f6fdf"], xls: ["XLS", "#1f9d55"], xlsx: ["XLS", "#1f9d55"],
+  csv: ["CSV", "#1f9d55"], ppt: ["PPT", "#e8743b"], pptx: ["PPT", "#e8743b"], png: ["IMG", "#8e5bd8"], jpg: ["IMG", "#8e5bd8"],
+  jpeg: ["IMG", "#8e5bd8"], gif: ["IMG", "#8e5bd8"], webp: ["IMG", "#8e5bd8"], mp4: ["VID", "#d6407a"], mkv: ["VID", "#d6407a"],
+  mp3: ["AUD", "#0fa3a3"], zip: ["ZIP", "#8a7a5c"], rar: ["ZIP", "#8a7a5c"], txt: ["TXT", "#6c7568"], md: ["MD", "#6c7568"],
+  epub: ["BOOK", "#3f9a36"], html: ["WEB", "#e8743b"], exe: ["EXE", "#55606b"], apkg: ["ANKI", "#3b82c4"],
+};
+const SVG = {
+  search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>`,
+  book: `<svg viewBox="0 0 24 24"><path d="M5 4.5h9.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9.5"/></svg>`,
+  app: `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>`,
+  star: `<svg viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg>`,
+  bolt: `<svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>`,
+  eq: `<svg viewBox="0 0 24 24"><path d="M6 9.5h12M6 14.5h12"/></svg>`,
+};
+
+function hue(s: string) {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+function icon(r: Row): string {
+  if (r.type === "answer") return `<i class="ic eq">${SVG.eq}</i>`;
+  if (r.type === "action") return `<i class="ic bolt">${SVG.bolt}</i>`;
+  if (r.type === "search") return `<i class="ic plain">${SVG.search}</i>`;
+  const it = r.item;
+  switch (it.kind) {
+    case "suggest":
+      return `<i class="ic plain">${SVG.search}</i>`;
+    case "app":
+      return `<i class="ic app" style="--h:${hue(it.title)}">${it.title.trim()[0]?.toUpperCase() ?? "?"}</i>`;
+    case "folder":
+      return `<i class="ic folder">${SVG.folder}</i>`;
+    case "book":
+      return `<i class="ic book">${SVG.book}</i>`;
+    case "bookmark":
+      return `<i class="ic site" style="--h:${hue(it.sub)}">${SVG.star}</i>`;
+    case "url": {
+      const d = it.sub.split(" ")[0] ?? "";
+      return `<i class="ic site" style="--h:${hue(d)}">${(d[0] ?? "•").toUpperCase()}</i>`;
+    }
+    default: {
+      const ext = it.title.includes(".") ? it.title.split(".").pop()!.toLowerCase() : "";
+      const [label, color] = EXT[ext] ?? [ext.slice(0, 4).toUpperCase() || "FILE", "#7b8576"];
+      return `<i class="ic file" style="--c:${color}">${label}</i>`;
+    }
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Bolds the parts of `text` that match the query words. */
+function mark(text: string) {
+  const words = input.value.trim().split(/\s+/).filter((w) => w.length > 1).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const e = esc(text);
+  if (!words.length) return e;
+  return e.replace(new RegExp(`(${words.join("|")})`, "gi"), "<b>$1</b>");
+}
+
+function text(r: Row): [string, string] {
+  if (r.type === "answer") return [esc(r.a.title), esc(r.a.sub)];
+  if (r.type === "action") return [esc(r.a.title), esc(r.a.sub)];
+  if (r.type === "search") return [`Search Google for “${esc(r.q)}”`, ""];
+  return [mark(r.item.title), r.item.kind === "suggest" ? "" : mark(r.item.sub)];
+}
+
+// ---------------------------------------------------------------- render
+
+function render() {
+  rows = [];
+  let html = "";
+  for (const [lane, name] of LANES) {
+    const rs = lanes[lane];
+    if (!rs?.length) continue;
+    html += `<div class="sec">${name}</div>`;
+    for (const r of rs) {
+      const i = rows.push(r) - 1;
+      const [t, s] = text(r);
+      const big = r.type === "answer" ? " big" : "";
+      html += `<div class="row${big}${i === sel ? " on" : ""}" data-i="${i}" role="option">${icon(r)}<div class="tx"><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ""}</div><span class="go">${hint(r)}</span></div>`;
+    }
+  }
+  if (input.value.trim() && !rows.length) html = `<div class="none">Nothing yet…</div>`;
+  list.innerHTML = html;
+  mx = my = -1;
+  sel = Math.min(sel, Math.max(0, rows.length - 1));
+  card.classList.toggle("open", !!input.value.trim());
+  footer();
+  fit();
+}
+
+function hint(r: Row) {
+  if (r.type === "answer") return "Copy ↵";
+  if (r.type === "action") return "Run ↵";
+  if (r.type === "item" && r.item.kind === "book") return `Open p.${r.item.page} ↵`;
+  return "↵";
+}
+
+function footer() {
+  const r = rows[sel];
+  const reveal = r?.type === "item" && ["file", "folder"].includes(r.item.kind);
+  foot.innerHTML = r
+    ? `<span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span>${reveal ? `<span><kbd>Ctrl</kbd><kbd>↵</kbd> show in folder</span>` : ""}<span><kbd>Esc</kbd> close</span>${
+        r.type === "item" && ["file", "folder", "url", "bookmark"].includes(r.item.kind) ? `<em>${esc(r.item.target)}</em>` : ""
+      }`
+    : "";
+}
+
+function select(i: number) {
+  if (!rows.length) return;
+  sel = (i + rows.length) % rows.length;
+  list.querySelectorAll(".row").forEach((el) => el.classList.toggle("on", Number((el as HTMLElement).dataset.i) === sel));
+  list.querySelector(".row.on")?.scrollIntoView({ block: "nearest" });
+  footer();
+}
+
+let lastH = 0;
+function fit() {
+  requestAnimationFrame(() => {
+    const h = Math.ceil(card.getBoundingClientRect().height) + 24;
+    if (h !== lastH && inTauri) {
+      lastH = h;
+      call("spotlight_size", { height: h }).catch(() => {});
+    }
+  });
+}
+
+// ---------------------------------------------------------------- run
+
+async function run(r: Row | undefined, reveal = false) {
+  if (!r) return;
+  if (r.type === "answer") {
+    await navigator.clipboard.writeText(r.a.copy).catch(() => {});
+    flash("Copied " + r.a.copy);
+    return;
+  }
+  if (r.type === "action") {
+    await call(r.a.cmd, r.a.args).catch(() => {});
+    hide();
+    return;
+  }
+  const [kind, target, page] = r.type === "search" ? ["search", r.q, 0] : [r.item.kind, r.item.target, r.item.page];
+  await call("spotlight_open", { kind, target, page, reveal }).catch(() => {});
+  reset();
+}
+
+function flash(msg: string) {
+  foot.innerHTML = `<span class="ok">✓ ${esc(msg)}</span>`;
+  setTimeout(footer, 1400);
+}
+
+function reset() {
+  input.value = "";
+  search("");
+}
+
+function hide() {
+  reset();
+  call("spotlight_hide").catch(() => {});
+}
+
+input.addEventListener("input", () => search(input.value));
+input.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
+    e.preventDefault();
+    select(sel + 1);
+  } else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) {
+    e.preventDefault();
+    select(sel - 1);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    run(rows[sel], e.ctrlKey);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if (input.value) reset();
+    else hide();
+  }
+});
+$<HTMLFormElement>(".bar").addEventListener("submit", (e) => e.preventDefault());
+$<HTMLButtonElement>(".clear").addEventListener("click", () => {
+  reset();
+  input.focus();
+});
+let mx = -1, my = -1;
+list.addEventListener("mousemove", (e) => {
+  // Rows re-render under a still cursor; only a real move should select.
+  const still = mx < 0 || (e.screenX === mx && e.screenY === my);
+  mx = e.screenX;
+  my = e.screenY;
+  if (still) return;
+  const el = (e.target as HTMLElement).closest(".row") as HTMLElement | null;
+  if (el && Number(el.dataset.i) !== sel) select(Number(el.dataset.i));
+});
+list.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest(".row") as HTMLElement | null;
+  if (el) run(rows[Number(el.dataset.i)], e.ctrlKey);
+});
+
+async function connect() {
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen("spot://show", () => {
+    reset();
+    setTimeout(() => input.focus(), 30);
+  });
+  const st = await call<{ spotlightHotkey?: string }>("get_settings").catch(() => null);
+  const k = st?.spotlightHotkey;
+  $<HTMLSpanElement>(".kbd").textContent = k ? k.replace(/\+/g, " ") : "";
+}
+
+if (inTauri) connect();
+else document.documentElement.classList.add("demo");
+input.focus();
+render();

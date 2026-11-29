@@ -56,6 +56,21 @@
         "create": false
       },
       {
+        "label": "spotlight",
+        "title": "Kiwi Spotlight",
+        "url": "index.html#spotlight",
+        "width": 680,
+        "height": 72,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "create": false
+      },
+      {
         "label": "island",
         "title": "Kiwi island",
         "url": "index.html#island",

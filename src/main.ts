@@ -7,7 +7,7 @@ async function boot() {
   if (inTauri) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     label = getCurrentWindow().label;
-  } else if (["#settings", "#chat", "#island", "#tools", "#board"].includes(location.hash)) {
+  } else if (["#settings", "#chat", "#island", "#tools", "#board", "#spotlight"].includes(location.hash)) {
     label = location.hash.slice(1);
   }
 
@@ -19,6 +19,8 @@ async function boot() {
     await import("./island/main");
   } else if (label === "tools") {
     await import("./tools/main");
+  } else if (label === "spotlight") {
+    await import("./spotlight/main");
   } else if (label === "board") {
     await import("./board/main");
   } else {

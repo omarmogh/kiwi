@@ -148,6 +148,14 @@ export function SettingsApp() {
           <span>Toolbox (Pomodoro, flashcards, calculators)</span>
           <HotkeyInput value={draft.toolsHotkey} onChange={(v) => set("toolsHotkey", v)} />
         </label>
+        <label>
+          <span>Spotlight (apps, files, books, browser, web)</span>
+          <HotkeyInput value={draft.spotlightHotkey} onChange={(v) => set("spotlightHotkey", v)} />
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={draft.spotlightWeb} onChange={(e) => set("spotlightWeb", e.target.checked)} />
+          <span>Google suggestions in Spotlight (what you type is sent to Google)</span>
+        </label>
         <p className="note">
           The snip shortcut opens the Windows snipping overlay: drag a box (or pick freeform in its toolbar), and the
           picture lands in the chat window, ready for your question.

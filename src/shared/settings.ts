@@ -36,6 +36,10 @@ export interface Settings {
   snipHotkey: string;
   /** Opens the toolbox (Pomodoro, flashcards, calculators...). */
   toolsHotkey: string;
+  /** Opens Spotlight ("" = off). */
+  spotlightHotkey: string;
+  /** Google suggestions in Spotlight (sends what you type to Google). */
+  spotlightWeb: boolean;
   /** The live island next to him. */
   island: boolean;
   /** Serves the phone holder page on this Wi-Fi. */
@@ -154,6 +158,8 @@ export const DEFAULT_SETTINGS: Settings = {
   chatHotkey: "Ctrl+Alt+C",
   snipHotkey: "Ctrl+Alt+S",
   toolsHotkey: "Ctrl+Alt+T",
+  spotlightHotkey: "Alt+Space",
+  spotlightWeb: true,
   island: true,
   phone: false,
   chatModel: "auto",

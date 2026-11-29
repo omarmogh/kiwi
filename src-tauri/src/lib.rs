@@ -17,6 +17,8 @@ mod music;
 mod phone;
 mod snip;
 mod activity;
+mod apps;
+mod spotlight;
 mod vault;
 mod store;
 mod sys;
@@ -115,6 +117,10 @@ pub struct Settings {
     pub voice_volume: u32,
     /// Open / close the toolbox (Pomodoro, flashcards, calculators...).
     pub tools_hotkey: String,
+    /// Opens Spotlight: apps, files, books, browser history, web suggestions.
+    pub spotlight_hotkey: String,
+    /// Google suggestions in Spotlight (sends what you type to Google).
+    pub spotlight_web: bool,
     /// The live island next to him (timers, Pomodoro, the song playing).
     pub island: bool,
     /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
@@ -157,6 +163,8 @@ impl Default for Settings {
             fx_volume: 35,
             voice_volume: 100,
             tools_hotkey: "Ctrl+Alt+T".into(),
+            spotlight_hotkey: "Alt+Space".into(),
+            spotlight_web: true,
             island: true,
             phone: false,
             break_minutes: 90,
@@ -167,7 +175,7 @@ impl Default for Settings {
 struct AppState {
     settings: Mutex<Settings>,
     /// Currently registered shortcuts, in ACTIONS order.
-    shortcuts: Mutex<[Option<Shortcut>; 5]>,
+    shortcuts: Mutex<[Option<Shortcut>; 6]>,
     path: PathBuf,
     /// Bumped on every summon/dismiss so a stale fallback timer can't hide a
     /// window the user just summoned again.
@@ -287,10 +295,10 @@ fn parse_shortcut(label: &str, text: &str) -> Result<Shortcut, String> {
 }
 
 /// What each shortcut does, in the order they're stored.
-const ACTIONS: [&str; 5] = ["Talk", "Show / hide", "Chat", "Screen snip", "Toolbox"];
+const ACTIONS: [&str; 6] = ["Talk", "Show / hide", "Chat", "Screen snip", "Toolbox", "Spotlight"];
 
-fn hotkeys(s: &Settings) -> [&str; 5] {
-    [&s.summon_hotkey, &s.show_hotkey, &s.chat_hotkey, &s.snip_hotkey, &s.tools_hotkey]
+fn hotkeys(s: &Settings) -> [&str; 6] {
+    [&s.summon_hotkey, &s.show_hotkey, &s.chat_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey]
 }
 
 /// Swap the registered shortcuts for the ones in `s`. The chat and snip
@@ -298,7 +306,7 @@ fn hotkeys(s: &Settings) -> [&str; 5] {
 /// The state lock is never held while talking to the OS, so the shortcut
 /// handler (which also takes the lock) can't deadlock with this.
 fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
-    let mut wanted: [Option<Shortcut>; 5] = [None; 5];
+    let mut wanted: [Option<Shortcut>; 6] = [None; 6];
     for (i, text) in hotkeys(s).into_iter().enumerate() {
         if text.is_empty() && i >= 2 {
             continue;
@@ -332,20 +340,21 @@ fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
 /// Startup: register each independently, so one shortcut that another app
 /// holds can't leave Kiwi without the others. Each tries the saved key, then
 /// the default, then a few spares. Returns what actually worked.
-fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 5] {
+fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 6] {
     let gs = app.global_shortcut();
     let d = Settings::default();
-    let spares: [[&str; 2]; 5] = [
+    let spares: [[&str; 2]; 6] = [
         ["Ctrl+Alt+P", "Ctrl+Shift+Space"],
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
         ["Ctrl+Alt+M", "Ctrl+Shift+K"],
         ["Ctrl+Alt+X", "Ctrl+Shift+X"],
         ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
+        ["Ctrl+Alt+F", "Ctrl+Alt+G"],
     ];
     let (mine, defaults) = (hotkeys(s), hotkeys(&d));
-    let mut taken: [Option<Shortcut>; 5] = [None; 5];
-    let mut names: [Option<String>; 5] = Default::default();
-    for i in 0..5 {
+    let mut taken: [Option<Shortcut>; 6] = [None; 6];
+    let mut names: [Option<String>; 6] = Default::default();
+    for i in 0..6 {
         if mine[i].is_empty() && i >= 2 {
             names[i] = Some(String::new()); // turned off
             continue;
@@ -377,6 +386,7 @@ fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
         Some(2) => chat::toggle(app),
         Some(3) => snip::start(app),
         Some(4) => toggle_tools(app),
+        Some(5) => spotlight::toggle(app),
         _ => {}
     }
 }
@@ -731,6 +741,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.chat_hotkey = new.chat_hotkey.trim().to_string();
     new.snip_hotkey = new.snip_hotkey.trim().to_string();
     new.tools_hotkey = new.tools_hotkey.trim().to_string();
+    new.spotlight_hotkey = new.spotlight_hotkey.trim().to_string();
     new.water_minutes = new.water_minutes.min(240);
     new.posture_minutes = new.posture_minutes.min(240);
     new.break_minutes = new.break_minutes.min(240);
@@ -1010,7 +1021,7 @@ pub fn run() {
             let voice = voice::Voice::spawn(app.handle().clone(), models_dir, voice_config(&settings));
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
-                shortcuts: Mutex::new([None; 5]),
+                shortcuts: Mutex::new([None; 6]),
                 path,
                 dismiss_gen: AtomicU64::new(0),
                 voice,
@@ -1029,7 +1040,7 @@ pub fn run() {
             activity::start(app.handle());
 
             let handle = app.handle().clone();
-            let [talk, show_key, chat_key, snip_key, tools_key] = register_startup_shortcuts(&handle, &settings);
+            let [talk, show_key, chat_key, snip_key, tools_key, spot_key] = register_startup_shortcuts(&handle, &settings);
             {
                 let state = handle.state::<AppState>();
                 let mut guard = state.settings.lock().unwrap();
@@ -1040,6 +1051,7 @@ pub fn run() {
                     (&mut s.chat_hotkey, chat_key),
                     (&mut s.snip_hotkey, snip_key),
                     (&mut s.tools_hotkey, tools_key),
+                    (&mut s.spotlight_hotkey, spot_key),
                 ] {
                     if let Some(k) = got {
                         *slot = k;
@@ -1053,7 +1065,9 @@ pub fn run() {
             music::watch(handle.clone());
             agenda::init(&handle);
             focus::init(&handle);
+            apps::init();
             agent::init(&handle);
+            spotlight::setup(&handle);
             updates::watch(&handle);
             phone::init(&handle, settings.phone);
             if settings.shown {
@@ -1084,6 +1098,13 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            spotlight::spotlight_local,
+            spotlight::spotlight_books,
+            spotlight::spotlight_browser,
+            spotlight::spotlight_web,
+            spotlight::spotlight_open,
+            spotlight::spotlight_hide,
+            spotlight::spotlight_size,
             board::open_board,
             vault::vault_snip,
             vault::vault_list,

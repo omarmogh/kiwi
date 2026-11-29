@@ -1,0 +1,133 @@
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+import { call, inTauri } from "./shared";
+
+type Snip = { id: string; at: number; tags: string[]; note: string };
+
+const imgs = new Map<string, string>();
+
+function Thumb({ id, onClick }: { id: string; onClick?: () => void }) {
+  const [src, setSrc] = useState(imgs.get(id) ?? "");
+  useEffect(() => {
+    if (src || !inTauri) return;
+    call<string>("vault_image", { id }).then((u) => {
+      imgs.set(id, u);
+      setSrc(u);
+    }, () => {});
+  }, [id]);
+  return src ? <img src={src} alt="" onClick={onClick} /> : <div className="ph" onClick={onClick} />;
+}
+
+const day = (ms: number) => new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
+
+/** Snip Vault: snips kept with tags for review before exams. No AI involved. */
+export function Vault() {
+  const [all, setAll] = useState<Snip[]>([]);
+  const [tag, setTag] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+
+  const load = () => {
+    if (inTauri) call<Snip[]>("vault_list").then(setAll, () => {});
+  };
+  useEffect(() => {
+    load();
+    let off: (() => void) | undefined;
+    listen<string>("vault://added", (e) => {
+      load();
+      setOpen(e.payload);
+    }).then((u) => (off = u));
+    return () => off?.();
+  }, []);
+
+  const tags = [...new Set(all.flatMap((s) => s.tags))].sort();
+  const snip = all.find((s) => s.id === open);
+
+  if (snip) {
+    const save = (patch: Partial<Snip>) => {
+      const n = { ...snip, ...patch };
+      setAll((xs) => xs.map((s) => (s.id === n.id ? n : s)));
+      call("vault_update", { id: n.id, tags: n.tags, note: n.note }).catch(() => {});
+    };
+    const addTag = (t: string) => {
+      t = t.trim().toLowerCase();
+      if (t && !snip.tags.includes(t)) save({ tags: [...snip.tags, t] });
+    };
+    const ix = all.indexOf(snip);
+    return (
+      <>
+        <div className="row">
+          <button className="btn ghost" onClick={() => setOpen(null)}>‹ Vault</button>
+          <span className="grow small muted">{day(snip.at)}</span>
+          <button className="btn ghost" disabled={ix <= 0} onClick={() => setOpen(all[ix - 1].id)}>‹</button>
+          <button className="btn ghost" disabled={ix >= all.length - 1} onClick={() => setOpen(all[ix + 1].id)}>›</button>
+          <button className="btn ghost danger" onClick={() => { call("vault_delete", { id: snip.id }).then(load); setOpen(null); }}>Delete</button>
+        </div>
+        <div className="sp" />
+        <div className="vault-big"><Thumb id={snip.id} /></div>
+        <div className="sp" />
+        <div className="chips">
+          {snip.tags.map((t) => (
+            <button key={t} className="chip on" title="Remove tag" onClick={() => save({ tags: snip.tags.filter((x) => x !== t) })}>#{t} ×</button>
+          ))}
+          <input
+            className="grow"
+            style={{ minWidth: 120 }}
+            placeholder="Add tag (cardio, ecg…) + Enter"
+            list="vault-tags"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                addTag(e.currentTarget.value);
+                e.currentTarget.value = "";
+              }
+            }}
+          />
+          <datalist id="vault-tags">{tags.map((t) => <option key={t} value={t} />)}</datalist>
+        </div>
+        <div className="sp" />
+        <textarea className="note" style={{ minHeight: 70 }} placeholder="Note to self: why this matters…" value={snip.note} onChange={(e) => save({ note: e.target.value })} />
+      </>
+    );
+  }
+
+  const ql = q.toLowerCase();
+  const shown = all.filter((s) => (!tag || s.tags.includes(tag)) && (!ql || s.note.toLowerCase().includes(ql) || s.tags.some((t) => t.includes(ql))));
+  return (
+    <>
+      <div className="row">
+        <input className="grow" placeholder="Search tags and notes…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn ghost" title="Open the folder" onClick={() => call("vault_folder")}>📂</button>
+        <button className="btn pri" onClick={() => call("vault_snip")}>✂ Snip</button>
+      </div>
+      {tags.length > 0 && (
+        <>
+          <div className="sp" />
+          <div className="chips">
+            <button className={`chip ${tag ? "" : "on"}`} onClick={() => setTag(null)}>All {all.length}</button>
+            {tags.map((t) => (
+              <button key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>
+                #{t} {all.filter((s) => s.tags.includes(t)).length}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="sp" />
+      {shown.length === 0 ? (
+        <div className="empty">
+          <b>{all.length ? "Nothing matches" : "No snips yet"}</b>
+          {all.length ? "Try another tag." : "Snip a slide, table or diagram and tag it. Review them all before the exam."}
+        </div>
+      ) : (
+        <div className="vault-grid">
+          {shown.map((s) => (
+            <figure key={s.id} onClick={() => setOpen(s.id)}>
+              <Thumb id={s.id} />
+              <figcaption>{s.tags.length ? s.tags.map((t) => `#${t}`).join(" ") : day(s.at)}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

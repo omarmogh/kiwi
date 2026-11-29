@@ -95,7 +95,7 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 
-pub use imp::{assoc_exe, battery, close_windows, key, lock, shell_open, windows_list};
+pub use imp::{assoc_exe, battery, close_windows, cursor, foreground_exe, idle_ms, key, lock, shell_open, windows_list};
 
 /// Virtual keys for media and volume.
 pub mod vk {
@@ -170,6 +170,45 @@ mod imp {
         fn GetClassNameW(h: isize, buf: *mut u16, n: i32) -> i32;
         fn GetWindowThreadProcessId(h: isize, pid: *mut u32) -> u32;
         fn PostMessageW(h: isize, msg: u32, w: usize, l: isize) -> i32;
+        fn GetLastInputInfo(info: *mut LastInput) -> i32;
+        fn GetCursorPos(p: *mut [i32; 2]) -> i32;
+        fn GetForegroundWindow() -> isize;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount() -> u32;
+    }
+    #[repr(C)]
+    struct LastInput {
+        size: u32,
+        time: u32,
+    }
+
+    /// Milliseconds since the last key press or mouse move (any app).
+    pub fn idle_ms() -> u64 {
+        let mut li = LastInput { size: 8, time: 0 };
+        if unsafe { GetLastInputInfo(&mut li) } == 0 {
+            return 0;
+        }
+        unsafe { GetTickCount() }.wrapping_sub(li.time) as u64
+    }
+
+    /// Mouse position (screen px).
+    pub fn cursor() -> (i32, i32) {
+        let mut p = [0i32; 2];
+        unsafe { GetCursorPos(&mut p) };
+        (p[0], p[1])
+    }
+
+    /// Exe name of the window you're working in (lowercase, no .exe).
+    pub fn foreground_exe() -> String {
+        let h = unsafe { GetForegroundWindow() };
+        if h == 0 {
+            return String::new();
+        }
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(h, &mut pid) };
+        exe_name(pid)
     }
     #[link(name = "shlwapi")]
     extern "system" {
@@ -339,6 +378,15 @@ mod imp {
     }
     pub fn close_windows(_: &[Win]) -> usize {
         0
+    }
+    pub fn idle_ms() -> u64 {
+        0
+    }
+    pub fn cursor() -> (i32, i32) {
+        (0, 0)
+    }
+    pub fn foreground_exe() -> String {
+        String::new()
     }
 }
 

@@ -107,6 +107,8 @@ const props = {
   ball: null as null | { x: number },
   phone: null as null | number, // frame while he texts
   glass: null as null | { x: number; level: number },
+  mug: null as null | { x: number },
+  pad: null as null | { x: number; page: number },
 };
 let fx: Fx[] = [];
 /** The stick at a screen edge while he's away on it (art pixels; `off` 1 = tucked away). */
@@ -162,7 +164,13 @@ function paintScene() {
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
   if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
+  if (props.mug) paint(ctx, PROPS.mug, props.mug.x, SH - 5, flip);
+  if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
   if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  if (!kiwi.hidden && isNight()) {
+    const h = headTop();
+    paint(ctx, PROPS.cap, Math.round(h.x - 3.5), Math.round(h.y) - 4, flip);
+  }
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);
   if (props.apple) {
@@ -651,18 +659,176 @@ async function snack() {
 
 const apples: number[] = [];
 
+// ---- time of day: coffee in the morning, a nightcap late at night
+
+function isNight() {
+  const h = new Date().getHours();
+  return h >= 23 || h < 5;
+}
+
+let lastCoffee = 0;
+async function coffee() {
+  lastCoffee = Date.now();
+  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 4, kiwi.face > 0 ? SW - 28 : MAX_X);
+  await walkTo(x);
+  const mx = clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 18 : Math.round(kiwi.x) - 2, 1, SW - 8);
+  props.mug = { x: mx };
+  dirty();
+  const steam = window.setInterval(() => addFx("huff", mx + 2, SH - 9, -0.25, 7), 1600);
+  try {
+    for (let sip = 0; sip < Math.round(rand(3, 5)); sip++) {
+      await wait(rand(4000, 9000));
+      setPose({ beak: "open", hy: 2, hx: 1, eyes: "closed" });
+      sfx.sip();
+      await wait(500);
+      setPose({ eyes: "happy" });
+      await wait(900);
+      setPose({});
+    }
+    await wait(rand(3000, 6000));
+  } finally {
+    clearInterval(steam);
+    props.mug = null;
+    dirty();
+  }
+}
+
+/** The evening's date, so 23:30 and 2 AM count as the same night. */
+function nightKey() {
+  const d = new Date(Date.now() - 12 * 3600000);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function checkLate() {
+  const d = new Date();
+  const h = d.getHours();
+  if (!((h === 23 && d.getMinutes() >= 30) || h < 4)) return;
+  let said = "";
+  try {
+    said = localStorage.getItem("kiwi.lateNight") ?? "";
+  } catch {}
+  if (said === nightKey() || away()) return;
+  try {
+    localStorage.setItem("kiwi.lateNight", nightKey());
+  } catch {}
+  run(yawn);
+}
+
+async function yawn() {
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  setPose({ beak: "open", eyes: "closed", hy: -1, wings: "up" });
+  await wait(1200);
+  setPose({ eyes: "closed", fluff: true });
+  await wait(500);
+  say("Still up? One last chapter?", 4, true);
+  setPose({ eyes: "happy" });
+  await wait(2500);
+  setPose({});
+  await sit(rand(8000, 15000));
+}
+
+// ---- scribbling along while you type notes (Word, Notion, Anki...)
+
+let scribbleOn = false;
+function onScribble(on: boolean) {
+  scribbleOn = on;
+  if (on && deskLife && !away() && !props.pad && !props.glass) run(scribble);
+}
+
+async function scribble() {
+  props.book = null;
+  props.ball = null;
+  if (edge) await returnHome();
+  if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 27 : MAX_X);
+  await walkTo(x);
+  props.pad = { x: clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 19 : Math.round(kiwi.x) - 3, 1, SW - 7), page: 0 };
+  try {
+    let i = 0;
+    let quiet = 0; // keeps going a few seconds after you stop
+    while (quiet < 10) {
+      quiet = scribbleOn ? 0 : quiet + 1;
+      setPose({ eyes: "down", hy: 1 + (i % 2), hx: 1 });
+      if (i % 4 === 0) props.pad.page ^= 1;
+      if (Math.random() < 0.35) addFx("dot", props.pad.x + 2 + Math.round(rand(0, 2)), SH - 6, -0.2, 3);
+      dirty();
+      await wait(rand(220, 340));
+      i++;
+    }
+    setPose({ eyes: "up" });
+    await wait(900);
+  } finally {
+    props.pad = null;
+    dirty();
+  }
+  setPose({});
+}
+
+// ---- deep work: a stand-up nudge after a long stretch, a hop when you're back
+
+let breakMin = 90;
+function onStretch() {
+  if (away()) {
+    window.setTimeout(onStretch, 2 * 60000);
+    return;
+  }
+  run(stretchNudge);
+}
+
+async function stretchNudge() {
+  if (edge) await returnHome();
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  const span = breakMin % 60 === 0 ? `${breakMin / 60} hour${breakMin === 60 ? "" : "s"}` : `${breakMin} minutes`;
+  sfx.nudge();
+  say(`${span} straight! Stand up and stretch for 5?`, 5, true);
+  for (let i = 0; i < 2; i++) {
+    setPose({ wings: "up", hy: -1, eyes: "closed" });
+    await wait(900);
+    setPose({ wings: "down", eyes: "happy" });
+    await wait(500);
+  }
+  setPose({});
+  await sit(rand(8000, 15000));
+}
+
+function onWelcome() {
+  if (!away()) run(welcomeHop);
+}
+
+async function welcomeHop() {
+  if (edge) await returnHome();
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  sfx.trill();
+  say("Welcome back!", 2.5);
+  for (let i = 0; i < 3; i++) {
+    setPose({ eyes: "happy", wings: "up", hy: -1 });
+    kiwi.y -= 3;
+    dirty();
+    await wait(160);
+    kiwi.y += 3;
+    setPose({ eyes: "happy", wings: "fold", hy: 0 });
+    await wait(200);
+  }
+  addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 9);
+  await wait(1200);
+  setPose({});
+}
+
 /** One of his quiet pastimes. Mostly sitting; never anything loud. */
 function chooseActivity(): () => Promise<void> {
   const forced = demoActivity;
   if (forced) return forced;  const hour = new Date().getHours();
   const night = hour >= 23 || hour < 6;
+  const morning = hour >= 6 && hour < 11;
+  const afternoon = hour >= 12 && hour < 18;
   if (props.apple && Math.random() < 0.7) return snack;
   if (!deskLife) return Math.random() < (night ? 0.5 : 0.15) ? nap : () => sit();
   const options: [() => Promise<void>, number][] = [
     [() => sit(), 30],
     [stroll, 12],
     [inTauri ? edgeTrip : perchTime, 14],
-    [study, 14],
+    [study, afternoon ? 26 : 14],
+    [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
     [play, 7],
     [preen, 10],
     [nap, night ? 40 : 9],
@@ -845,13 +1011,22 @@ function setReminders(water: number, posture: number) {
   postureMin = posture;
 }
 
+/** In a conversation, mid-song or otherwise not free for a little reaction. */
+function busy() {
+  return !visible || kiwi.hidden || focused || texting || jamming || typing || voiceState !== "idle" || menuOpen;
+}
+
+/** Free for a desk reaction: also not on the phone or at the chat box. */
+function away() {
+  return busy() || onPhone || !!chatBox;
+}
+
 function checkReminders() {
   const now = Date.now();
   const water = waterDue && now >= waterDue;
   const posture = postureDue && now >= postureDue;
   if (!water && !posture) return;
-  const busy = !visible || kiwi.hidden || focused || texting || jamming || typing || voiceState !== "idle" || menuOpen;
-  if (busy) {
+  if (busy()) {
     // Not while you're talking to him: a couple of minutes later.
     if (water) waterDue = now + 2 * 60000;
     if (posture) postureDue = now + 2 * 60000;
@@ -867,7 +1042,10 @@ function checkReminders() {
     run(sitUpStraight);
   }
 }
-window.setInterval(checkReminders, 30000);
+window.setInterval(() => {
+  checkReminders();
+  checkLate();
+}, 30000);
 
 async function drinkWater() {
   if (edge) await returnHome();
@@ -1536,6 +1714,7 @@ function menuItems(): MenuItem[] {
     { label: chatBox ? "Close the chat box" : "Chat box", act: () => invoke(chatBox ? "chat_close" : "open_chat") },
     { label: `Speech bubble: ${bubbleOn ? "on" : "off"}`, act: () => invoke("set_speech_bubble", { on: !bubbleOn }) },
     { label: "Toolbox", act: () => invoke("open_toolbox") },
+    { label: "Snip to vault", act: () => invoke("vault_snip") },
     ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
     null,
     { label: "Settings", act: () => invoke("open_settings") },
@@ -1721,6 +1900,7 @@ type ShellSettings = {
   fxVolume?: number;
   clickModifier?: string;
   phone?: boolean;
+  breakMinutes?: number;
 };
 let lastVolumes: [number, number] | null = null;
 let sampleTimer = 0;
@@ -1742,6 +1922,7 @@ function applySettings(st: ShellSettings) {
   deskLife = st.deskLife;
   phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
+  breakMin = st.breakMinutes ?? 90;
   if (!bubbleOn) {
     bubbleDone();
     bubble.classList.remove("on");
@@ -1782,6 +1963,9 @@ async function connectTauri() {
   await listen<[string, number]>("kiwi://line", (e) => say(e.payload[0], e.payload[1]));
   await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
   await listen("kiwi://music", () => onMusic());
+  await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
+  await listen("kiwi://stretch", () => onStretch());
+  await listen("kiwi://welcome", () => onWelcome());
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {
@@ -1832,6 +2016,8 @@ function browserDemo() {
   const q = new URLSearchParams(location.search);
   const acts: Record<string, () => Promise<void>> = {
     study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(),
+    coffee, yawn, stretch: stretchNudge, welcome: welcomeHop,
+    scribble: () => ((scribbleOn = true), setTimeout(() => (scribbleOn = false), 6000), scribble()),
   };
   demoActivity = acts[q.get("act") ?? ""] ?? null;
   root.style.width = `${SW * 3 * Number(q.get("scale") ?? 1)}px`;

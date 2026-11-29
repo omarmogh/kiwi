@@ -51,6 +51,8 @@ export interface Settings {
   /** Minutes between reminders; 0 = off. */
   waterMinutes: number;
   postureMinutes: number;
+  /** Minutes of work without a break before a stand-up nudge; 0 = off. */
+  breakMinutes: number;
   /** Alarms, timers and reminders, 0-100. */
   alertVolume: number;
   /** Small cosmetic sounds (chirps, flaps), 0-100. */
@@ -160,6 +162,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clickModifier: "ctrl",
   waterMinutes: 45,
   postureMinutes: 30,
+  breakMinutes: 90,
   alertVolume: 70,
   fxVolume: 35,
   voiceVolume: 100,

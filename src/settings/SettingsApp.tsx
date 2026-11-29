@@ -457,6 +457,16 @@ export function SettingsApp() {
           </select>
         </label>
         <label>
+          <span>Nudge me to stand up after working without a break for</span>
+          <select value={draft.breakMinutes} onChange={(e) => set("breakMinutes", Number(e.target.value))}>
+            {[0, 45, 60, 90, 120].map((m) => (
+              <option key={m} value={m}>
+                {m ? `${m} minutes` : "Off"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           <span>Alarm and reminder volume</span>
           <span className="row">
             <input type="range" min={0} max={100} step={5} value={draft.alertVolume} onChange={(e) => set("alertVolume", Number(e.target.value))} />

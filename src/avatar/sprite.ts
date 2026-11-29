@@ -282,6 +282,13 @@ export const PROPS: Record<string, string[]> = {
   glass2: ["o...o", "o...o", "ozqqo", "oqqqo", "oqqqo", ".ooo."],
   glass1: ["o...o", "o...o", "o...o", "ozqqo", "oqqqo", ".ooo."],
   glass0: ["o...o", "o...o", "o...o", "o...o", "ozzzo", ".ooo."],
+  // Morning coffee.
+  mug: ["ooooo..", "ommmooo", "occco.o", "occcooo", ".ooo..."],
+  // Nightcap, tail to the back (art faces right).
+  cap: ["cc.....", "cbbb...", ".bbbb..", ".bbbbb.", "ccccccc"],
+  // Notepad while he scribbles along with your typing (two frames).
+  pad: ["oooooo", "occcco", "oggcco", "occcco", "oooooo"],
+  pad2: ["oooooo", "ogggco", "oggcco", "ogcgco", "oooooo"],
 };
 
 /** A T-shaped wooden perch, `height` pixels tall. */

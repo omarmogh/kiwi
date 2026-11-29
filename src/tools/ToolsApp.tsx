@@ -9,6 +9,7 @@ import { Notes } from "./Notes";
 import { Calc } from "./Calc";
 import { Convert } from "./Convert";
 import { Sounds } from "./Sounds";
+import { Vault } from "./Vault";
 
 const TABS = [
   ["focus", "🍅", "Focus"],
@@ -21,6 +22,7 @@ const TABS = [
   ["convert", "🔁", "Convert"],
   ["countdown", "📅", "Exams"],
   ["sounds", "🌧️", "Sounds"],
+  ["vault", "🗂️", "Vault"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
@@ -105,6 +107,7 @@ export function ToolsApp() {
             {tab === "convert" && <Convert />}
             {tab === "countdown" && <Countdown />}
             {tab === "sounds" && <Sounds />}
+            {tab === "vault" && <Vault />}
           </div>
         </main>
       </div>

@@ -16,6 +16,11 @@ const WAIT: Duration = Duration::from_secs(90);
 const MAX_SIDE: usize = 1600;
 
 pub fn start(app: &AppHandle) {
+    start_to(app, false);
+}
+
+/// `vault`: keep the snip in the Snip Vault instead of asking about it.
+pub fn start_to(app: &AppHandle, vault: bool) {
     if WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -37,6 +42,13 @@ pub fn start(app: &AppHandle) {
             }
             seen = now;
             // The clipboard changed: a snip, or something else you copied.
+            if vault {
+                if let Some(png) = clipboard::image().and_then(|(w, h, rgb)| png_bytes(w, h, &rgb)) {
+                    crate::vault::add(&app, &png);
+                    break;
+                }
+                continue;
+            }
             if let Some(url) = clipboard::image().and_then(|(w, h, rgb)| png_data_url(w, h, &rgb)) {
                 if let Some(state) = app.try_state::<crate::AppState>() {
                     *state.pending_snip.lock().unwrap() = Some(url);
@@ -84,6 +96,11 @@ fn shrink(w: usize, h: usize, rgb: &[u8]) -> (usize, usize, Vec<u8>) {
 
 fn png_data_url(w: usize, h: usize, rgb: &[u8]) -> Option<String> {
     use base64::Engine;
+    let bytes = png_bytes(w, h, rgb)?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+pub(crate) fn png_bytes(w: usize, h: usize, rgb: &[u8]) -> Option<Vec<u8>> {
     let (w, h, rgb) = shrink(w, h, rgb);
     let mut bytes = Vec::new();
     {
@@ -93,7 +110,7 @@ fn png_data_url(w: usize, h: usize, rgb: &[u8]) -> Option<String> {
         let mut wr = enc.write_header().ok()?;
         wr.write_image_data(&rgb).ok()?;
     }
-    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+    Some(bytes)
 }
 
 /// Reads a device-independent bitmap (CF_DIB): header, optional masks or

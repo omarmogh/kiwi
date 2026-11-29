@@ -16,6 +16,8 @@ mod library;
 mod music;
 mod phone;
 mod snip;
+mod activity;
+mod vault;
 mod store;
 mod sys;
 mod updates;
@@ -117,6 +119,8 @@ pub struct Settings {
     pub island: bool,
     /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
     pub phone: bool,
+    /// Minutes of work without a break before a stand-up nudge; 0 = off.
+    pub break_minutes: u32,
 }
 
 impl Default for Settings {
@@ -155,6 +159,7 @@ impl Default for Settings {
             tools_hotkey: "Ctrl+Alt+T".into(),
             island: true,
             phone: false,
+            break_minutes: 90,
         }
     }
 }
@@ -655,12 +660,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(app, "toggle", "Show / hide Kiwi", true, None::<&str>)?;
     let chat = MenuItem::with_id(app, "chat", "Chat with Kiwi", true, None::<&str>)?;
     let snip = MenuItem::with_id(app, "snip", "Snip the screen and ask", true, None::<&str>)?;
+    let vault = MenuItem::with_id(app, "vault", "Snip to vault", true, None::<&str>)?;
     let tools = MenuItem::with_id(app, "tools", "Toolbox", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let reset = MenuItem::with_id(app, "reset", "Reset position", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Kiwi", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&talk, &chat, &snip, &tools, &toggle, &settings, &reset, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&talk, &chat, &snip, &vault, &tools, &toggle, &settings, &reset, &sep, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("kiwi")
         .tooltip("Kiwi")
@@ -671,6 +677,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             "toggle" => toggle_shown(app),
             "chat" => chat::open(app, false),
             "snip" => snip::start(app),
+            "vault" => snip::start_to(app, true),
             "tools" => open_tools(app, None),
             "settings" => open_settings_window(app),
             "reset" => reset_position(app),
@@ -726,6 +733,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.tools_hotkey = new.tools_hotkey.trim().to_string();
     new.water_minutes = new.water_minutes.min(240);
     new.posture_minutes = new.posture_minutes.min(240);
+    new.break_minutes = new.break_minutes.min(240);
     if !["auto", "offline"].contains(&new.chat_model.as_str()) && brain::provider(&new.chat_model).is_none() {
         new.chat_model = "auto".into();
     }
@@ -1018,6 +1026,7 @@ pub fn run() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
             board::setup(app.handle());
+            activity::start(app.handle());
 
             let handle = app.handle().clone();
             let [talk, show_key, chat_key, snip_key, tools_key] = register_startup_shortcuts(&handle, &settings);
@@ -1076,6 +1085,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             board::open_board,
+            vault::vault_snip,
+            vault::vault_list,
+            vault::vault_image,
+            vault::vault_update,
+            vault::vault_delete,
+            vault::vault_folder,
             board::board_make,
             board::board_change,
             board::board_image,

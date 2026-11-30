@@ -41,8 +41,9 @@ pub fn studio_take() -> Option<String> {
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
+/// Async on purpose: making a window inside a sync command deadlocks on Windows.
 #[tauri::command]
-pub fn studio_pin(app: AppHandle, png: String) -> Result<(), String> {
+pub async fn studio_pin(app: AppHandle, png: String) -> Result<(), String> {
     let png = decode(&png)?;
     let (w, h) = png_size(&png).unwrap();
     crate::pin::open(&app, w, h, &png)

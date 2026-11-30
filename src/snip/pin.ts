@@ -1,7 +1,8 @@
 /**
  * A pinned snip: the picture alone, always on top. Hover for the controls:
  * opacity, click-through ("ghost"; hold Ctrl over it to get it back), close.
- * Drag to move, scroll to zoom, double-click to close.
+ * Drag to move, drag an edge or the corner grip to resize, scroll to zoom,
+ * double-click to close.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -17,24 +18,40 @@ document.body.innerHTML = `
       <svg viewBox="0 0 24 24"><path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><circle cx="10" cy="10" r=".8"/><circle cx="14" cy="10" r=".8"/></svg>
     </button>
     <button class="close" title="Close">×</button>
-  </div>`;
+  </div>
+  <div class="grip" title="Drag to resize"></div>`;
 
 const pic = document.querySelector<HTMLImageElement>(".pic")!;
 const op = document.querySelector<HTMLInputElement>(".op")!;
 const ghostBtn = document.querySelector<HTMLButtonElement>(".ghost")!;
 const win = getCurrentWindow();
-let scale = 1;
+let natural = 0; // picture width in screen pixels
+let scale = 1; // window width / picture width
+let zooming = 0; // when the last scroll-zoom happened
 let ghost = false;
 
 void invoke<{ url: string; w: number; h: number } | null>("pin_image").then((p) => {
   if (!p) return close();
   pic.src = p.url;
-  // The window may have started smaller than the picture (big snips).
-  scale = Math.min(1, innerWidth * devicePixelRatio / p.w);
+  natural = p.w;
+  scale = (innerWidth * devicePixelRatio) / natural;
 });
 
 const close = () => void invoke("pin_close");
-op.oninput = () => (pic.style.opacity = String(+op.value / 100));
+// The see-through level carries over to the next pin.
+const fade = (v: number) => {
+  op.value = String(v);
+  pic.style.opacity = String(v / 100);
+};
+try {
+  fade(+(localStorage.getItem("kiwi.pin.opacity") ?? 100));
+} catch {}
+op.oninput = () => {
+  fade(+op.value);
+  try {
+    localStorage.setItem("kiwi.pin.opacity", op.value);
+  } catch {}
+};
 ghostBtn.onclick = () => {
   ghost = !ghost;
   document.body.classList.toggle("ghosted", ghost);
@@ -47,15 +64,25 @@ pic.addEventListener("mousedown", (e) => {
   if (e.button === 0 && e.detail === 1) void win.startDragging();
 });
 pic.addEventListener("dblclick", close);
+document.querySelector<HTMLDivElement>(".grip")!.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  void win.startResizeDragging("SouthEast");
+});
 addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    scale = Math.min(4, Math.max(0.15, scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+    if (!natural) return;
+    scale = Math.min(4, Math.max(0.15, scale * 1.1 ** (-Math.sign(e.deltaY) * Math.max(1, Math.abs(e.deltaY) / 100))));
+    zooming = Date.now();
     void invoke("pin_zoom", { scale });
   },
   { passive: false },
 );
+// A drag-resize sets the new size; scroll-zooms carry on from it.
+addEventListener("resize", () => {
+  if (natural && Date.now() - zooming > 300) scale = (innerWidth * devicePixelRatio) / natural;
+});
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") close();
 });

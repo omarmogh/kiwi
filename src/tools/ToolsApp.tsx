@@ -193,10 +193,33 @@ export function ToolsApp() {
 
 /** Pick which tools show and in what order. */
 function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string[]; save: (l: Layout) => void; done: () => void }) {
-  const move = (i: number, d: number) => {
-    const n = [...order];
-    [n[i], n[i + d]] = [n[i + d], n[i]];
-    save({ order: n, hidden });
+  // Drag a row by its handle. Pointer events rather than HTML5 drag-and-drop,
+  // which WebView2 swallows while the window accepts dropped files.
+  const [live, setLive] = useState<Tab[] | null>(null);
+  const [dragging, setDragging] = useState<Tab | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = live ?? order;
+  const grab = (e: React.PointerEvent, id: Tab) => {
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDragging(id);
+    setLive(order);
+  };
+  const drag = (e: React.PointerEvent) => {
+    if (!dragging || !live || !list.current) return;
+    const rows = [...list.current.children] as HTMLElement[];
+    let to = rows.findIndex((r) => e.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+    if (to < 0) to = rows.length - 1;
+    const from = live.indexOf(dragging);
+    if (to === from) return;
+    const n = live.filter((x) => x !== dragging);
+    n.splice(to, 0, dragging);
+    setLive(n);
+  };
+  const drop = () => {
+    if (live) save({ order: live, hidden });
+    setLive(null);
+    setDragging(null);
   };
   const toggle = (id: Tab) => save({ order, hidden: hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id] });
   const left = order.length - hidden.length;
@@ -207,18 +230,17 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
         <button className="btn ghost" onClick={() => save(LAYOUT)}>Reset</button>
         <button className="btn pri" onClick={done}>Done</button>
       </div>
-      <p className="ref">Tick the tools you want and move them up or down. Hidden tools still open from Spotlight.</p>
-      <div className="custom">
-        {order.map((id, i) => {
+      <p className="ref">Tick the tools you want and drag ⠿ to reorder. Hidden tools still open from Spotlight.</p>
+      <div className="custom" ref={list}>
+        {shown.map((id) => {
           const [, emoji, name] = TABS.find((t) => t[0] === id)!;
           const on = !hidden.includes(id);
           return (
-            <div key={id} className={`row ${on ? "" : "off"}`}>
+            <div key={id} className={`row ${on ? "" : "off"} ${dragging === id ? "drag" : ""}`}>
               <input type="checkbox" checked={on} disabled={on && left <= 1} onChange={() => toggle(id)} />
               <span className="emoji">{emoji}</span>
               <span className="grow">{name}</span>
-              <button className="btn ghost" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-              <button className="btn ghost" disabled={i === order.length - 1} onClick={() => move(i, 1)}>↓</button>
+              <span className="handle" title="Drag to reorder" onPointerDown={(e) => grab(e, id)} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>⠿</span>
             </div>
           );
         })}

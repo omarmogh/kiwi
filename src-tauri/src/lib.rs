@@ -692,7 +692,7 @@ fn menu_action(app: &AppHandle, id: &str) {
 }
 
 #[tauri::command]
-fn kiwi_action(app: AppHandle, id: String) {
+async fn kiwi_action(app: AppHandle, id: String) {
     menu_action(&app, &id);
 }
 

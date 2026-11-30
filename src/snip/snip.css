@@ -61,8 +61,16 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .pic { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 .ctl {
   position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; align-items: center; padding: 3px 5px;
-  background: var(--card); border: 1px solid var(--line); border-radius: 9px; opacity: 0; transition: opacity 0.12s; cursor: default;
+  background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid var(--line); border-radius: 9px; opacity: 0; transition: opacity 0.15s; cursor: default;
 }
+.grip {
+  position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0; transition: opacity 0.15s;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.75) 50% 60%, transparent 60% 70%, rgba(255,255,255,.75) 70% 80%, transparent 80%);
+  filter: drop-shadow(0 0 1px rgba(0,0,0,.8));
+}
+body:hover .grip { opacity: 0.9; }
+body.ghosted:not(.peek) .grip { opacity: 0; }
 body:hover .ctl, body.peek .ctl { opacity: 1; }
 body.ghosted:not(.peek) .ctl { opacity: 0; }
 .ctl button { border: 0; background: none; color: var(--muted); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer; font-size: 16px; padding: 0; }
@@ -70,3 +78,4 @@ body.ghosted:not(.peek) .ctl { opacity: 0; }
 .ctl button.on { background: var(--accent-soft); color: var(--accent); }
 .ctl svg { width: 15px; height: 15px; }
 .op { width: 70px; accent-color: var(--accent); }
+@media (max-width: 220px) { .op { width: 36px; } .ctl { top: 3px; right: 3px; padding: 2px 3px; gap: 2px; } }

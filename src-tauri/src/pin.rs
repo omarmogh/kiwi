@@ -59,7 +59,7 @@ pub fn open(app: &AppHandle, w: usize, h: usize, png: &[u8]) -> Result<(), Strin
         .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .resizable(false)
+        .resizable(true)
         .visible(false)
         .build()
         .map_err(|e| format!("Couldn't pin it ({e})"))?;
@@ -89,8 +89,9 @@ pub fn pin_zoom(window: WebviewWindow, scale: f64) {
     let _ = window.set_size(PhysicalSize::new(((w as f64 * s) as u32).max(40), ((h as f64 * s) as u32).max(30)));
 }
 
+/// Async: destroying a window inside a sync command deadlocks on Windows.
 #[tauri::command]
-pub fn pin_close(window: WebviewWindow) {
+pub async fn pin_close(window: WebviewWindow) {
     with(|p| p.remove(window.label()));
     let _ = window.destroy();
 }

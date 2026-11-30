@@ -78,7 +78,7 @@ pub fn png(app: &AppHandle, id: &str) -> Result<Vec<u8>, String> {
 
 /// Pins a vault picture to the screen.
 #[tauri::command]
-pub fn vault_pin(app: AppHandle, id: String) -> Result<(), String> {
+pub async fn vault_pin(app: AppHandle, id: String) -> Result<(), String> {
     let png = png(&app, &id)?;
     let (w, h) = crate::studio::png_size(&png).ok_or("not a PNG")?;
     crate::pin::open(&app, w, h, &png)

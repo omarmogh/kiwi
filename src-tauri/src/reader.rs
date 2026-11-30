@@ -5,7 +5,7 @@
 //! scheme, so the webview caches and lazy-loads them like any image.
 
 use pdfium_render::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{mpsc, Condvar, Mutex, OnceLock},
@@ -197,12 +197,46 @@ pub struct Seg {
     t: String,
 }
 
+/// A link on a page: to another page, or to a web address.
+#[derive(Serialize)]
+pub struct Link {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    page: Option<i32>,
+    uri: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Layer {
+    segs: Vec<Seg>,
+    links: Vec<Link>,
+}
+
+/// Text (for selecting) and links on a page, as fractions of the page.
 #[tauri::command]
-pub async fn reader_text(path: String, page: i32) -> Result<Vec<Seg>, String> {
+pub async fn reader_text(path: String, page: i32) -> Result<Layer, String> {
     job(move |docs| {
         let d = docs.get(&path)?;
         let p = d.pages().get(page).map_err(err)?;
         let (pw, ph) = (p.width().value.max(1.0), p.height().value.max(1.0));
+        let mut links = Vec::new();
+        for l in p.links().iter() {
+            let Ok(r) = l.rect() else { continue };
+            let mut to = l.destination().and_then(|d| d.page_index().ok());
+            let mut uri = None;
+            if to.is_none() {
+                match l.action() {
+                    Some(PdfAction::Uri(u)) => uri = u.uri().ok(),
+                    Some(PdfAction::LocalDestination(a)) => to = a.destination().ok().and_then(|d| d.page_index().ok()),
+                    _ => {}
+                }
+            }
+            if to.is_some() || uri.is_some() {
+                links.push(Link { x: r.left().value / pw, y: (ph - r.top().value) / ph, w: r.width().value / pw, h: r.height().value / ph, page: to, uri });
+            }
+        }
         let text = p.text().map_err(err)?;
         let segs = text
             .segments()
@@ -213,7 +247,7 @@ pub async fn reader_text(path: String, page: i32) -> Result<Vec<Seg>, String> {
                 (!t.trim().is_empty()).then(|| Seg { x: r.left().value / pw, y: (ph - r.top().value) / ph, w: r.width().value / pw, h: r.height().value / ph, t })
             })
             .collect();
-        Ok(segs)
+        Ok(Layer { segs, links })
     })
     .await
 }
@@ -400,4 +434,141 @@ pub fn reader_make_default() -> Result<(), String> {
 #[tauri::command]
 pub async fn reader_search(q: String) -> Vec<crate::library::Hit> {
     tauri::async_runtime::spawn_blocking(move || crate::library::search(&q, 12)).await.unwrap_or_default()
+}
+
+// ---------------------------------------------------------------- annotations
+
+/// One of the reader's own marks; boxes are fractions of the page, top-left origin.
+#[derive(Deserialize)]
+pub struct Ann {
+    page: i32,
+    kind: String,
+    color: String,
+    #[serde(default)]
+    rects: Vec<[f32; 4]>,
+    #[serde(default)]
+    at: Option<[f32; 2]>,
+    #[serde(default)]
+    text: Option<String>,
+    #[serde(default)]
+    paths: Vec<Vec<[f32; 2]>>,
+    #[serde(default)]
+    width: Option<f32>,
+}
+
+fn color(hex: &str, alpha: u8) -> PdfColor {
+    let h = hex.trim_start_matches('#');
+    let v = |i: usize| u8::from_str_radix(h.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0);
+    PdfColor::new(v(0), v(2), v(4), alpha)
+}
+
+fn markup<'a, A: PdfPageAnnotationCommon>(an: &mut A, a: &Ann, bounds: PdfRect) -> Result<(), String> {
+    an.set_bounds(bounds).map_err(err)?;
+    let _ = an.set_stroke_color(color(&a.color, 255));
+    if let Some(t) = a.text.as_deref().filter(|t| !t.is_empty()) {
+        let _ = an.set_contents(t);
+    }
+    Ok(())
+}
+
+/// Writes the marks into a copy of the PDF as real annotations, so any PDF
+/// app shows them. The original file is never changed.
+#[tauri::command]
+pub async fn reader_export(app: AppHandle, path: String, anns: Vec<Ann>) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let src = std::path::PathBuf::from(&path);
+    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut dlg = app.dialog().file().set_title("Save a copy with your notes").add_filter("PDF", &["pdf"]).set_file_name(format!("{stem} (notes).pdf"));
+    if let Some(dir) = src.parent() {
+        dlg = dlg.set_directory(dir);
+    }
+    let Some(out) = dlg.blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    if out == src {
+        return Err("Pick a new name: the original stays as it is.".into());
+    }
+    let out2 = out.clone();
+    job(move |docs| {
+        let pdf = crate::pdf::engine(&docs.dir)?;
+        let doc = pdf.load_pdf_from_file(&path, None).map_err(err)?;
+        for a in &anns {
+            let Ok(mut page) = doc.pages().get(a.page) else { continue };
+            let (pw, ph) = (page.width().value, page.height().value);
+            let rect = |r: &[f32; 4]| PdfRect::new_from_values(ph - (r[1] + r[3]) * ph, r[0] * pw, ph - r[1] * ph, (r[0] + r[2]) * pw);
+            let pt = |p: &[f32; 2]| (PdfPoints::new(p[0] * pw), PdfPoints::new(ph - p[1] * ph));
+            match a.kind.as_str() {
+                "highlight" | "underline" | "strike" => {
+                    if a.rects.is_empty() {
+                        continue;
+                    }
+                    let rs: Vec<PdfRect> = a.rects.iter().map(rect).collect();
+                    let (mut b, mut l, mut t, mut r) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+                    for x in &rs {
+                        b = b.min(x.bottom().value);
+                        l = l.min(x.left().value);
+                        t = t.max(x.top().value);
+                        r = r.max(x.right().value);
+                    }
+                    let bounds = PdfRect::new_from_values(b, l, t, r);
+                    let anns = page.annotations_mut();
+                    match a.kind.as_str() {
+                        "highlight" => {
+                            let mut an = anns.create_highlight_annotation().map_err(err)?;
+                            markup(&mut an, a, bounds)?;
+                            for x in &rs {
+                                an.attachment_points_mut().create_attachment_point_at_end(PdfQuadPoints::from_rect(x)).map_err(err)?;
+                            }
+                        }
+                        "underline" => {
+                            let mut an = anns.create_underline_annotation().map_err(err)?;
+                            markup(&mut an, a, bounds)?;
+                            for x in &rs {
+                                an.attachment_points_mut().create_attachment_point_at_end(PdfQuadPoints::from_rect(x)).map_err(err)?;
+                            }
+                        }
+                        _ => {
+                            let mut an = anns.create_strikeout_annotation().map_err(err)?;
+                            markup(&mut an, a, bounds)?;
+                            for x in &rs {
+                                an.attachment_points_mut().create_attachment_point_at_end(PdfQuadPoints::from_rect(x)).map_err(err)?;
+                            }
+                        }
+                    }
+                }
+                "note" => {
+                    let Some(at) = a.at else { continue };
+                    let (x, y) = pt(&at);
+                    let mut an = page.annotations_mut().create_text_annotation(a.text.as_deref().unwrap_or("")).map_err(err)?;
+                    an.set_bounds(PdfRect::new_from_values(y.value - 20.0, x.value, y.value, x.value + 20.0)).map_err(err)?;
+                    let _ = an.set_fill_color(color(&a.color, 255));
+                    let _ = an.set_stroke_color(color(&a.color, 255));
+                }
+                "ink" => {
+                    let w = PdfPoints::new(a.width.unwrap_or(0.003) * pw);
+                    for path in &a.paths {
+                        let Some(first) = path.first() else { continue };
+                        let (x, y) = pt(first);
+                        let mut obj = PdfPagePathObject::new(&doc, x, y, Some(color(&a.color, 255)), Some(w), None).map_err(err)?;
+                        for p in &path[1..] {
+                            let (x, y) = pt(p);
+                            obj.line_to(x, y).map_err(err)?;
+                        }
+                        page.objects_mut().add_path_object(obj).map_err(err)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        doc.save_to_file(&out2).map_err(err)?;
+        Ok(())
+    })
+    .await?;
+    Ok(Some(out.to_string_lossy().into_owned()))
+}
+
+/// Opens a web link from a PDF in the browser.
+#[tauri::command]
+pub fn reader_open_url(url: String) {
+    if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+        crate::sys::shell_open(&url);
+    }
 }

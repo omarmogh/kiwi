@@ -996,6 +996,8 @@ pub fn run() {
             reader::reader_is_default,
             reader::reader_make_default,
             reader::reader_search,
+            reader::reader_export,
+            reader::reader_open_url,
             get_settings,
             save_settings,
             hide_main,

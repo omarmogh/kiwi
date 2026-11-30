@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
-import { TOOL_TABS } from "../shared/tools";
+import { FAV_CHOICES } from "../shared/tools";
 import { bench, bird, branch, paint, perch, restPose, PROPS, HIT, SIZE, type Pose } from "./sprite";
 
 /**
@@ -1715,7 +1715,7 @@ let orbitTimer = 0;
 /** Up to five favourite tools pop out in little circles over his head. */
 function showOrbit() {
   if (orbitOpen) return;
-  const tabs = favourites.flatMap((id) => TOOL_TABS.filter((t) => t[0] === id));
+  const tabs = favourites.flatMap((id) => FAV_CHOICES.filter((t) => t[0] === id));
   if (!tabs.length || kiwi.hidden) return;
   if (menuOpen) closeMenu();
   const h = headTop();
@@ -1738,7 +1738,7 @@ function showOrbit() {
         e.stopPropagation();
         hideOrbit();
         sfx.chirp();
-        void invoke("open_toolbox", { tab: id });
+        void invoke("open_toolbox", id === "toolbox" ? {} : { tab: id });
       });
       return b;
     }),

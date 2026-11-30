@@ -13,6 +13,7 @@ import { Sounds } from "./Sounds";
 import { Vault } from "./Vault";
 import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
+import { Calendar } from "./Calendar";
 
 /** Every tool, in the default order. New tools go at the end. */
 const TABS = TOOL_TABS;
@@ -171,6 +172,7 @@ export function ToolsApp() {
               {tab === "vault" && <Vault onEdit={(i) => { setIncoming(i); go("studio"); }} />}
               {tab === "studio" && <Studio incoming={incoming} />}
               {tab === "pdf" && <Pdf />}
+              {tab === "calendar" && <Calendar />}
             </div>
           )}
         </main>

@@ -13,6 +13,10 @@ export const TOOL_TABS = [
   ["vault", "🗂️", "Vault"],
   ["studio", "🎨", "Studio"],
   ["pdf", "📄", "PDF"],
+  ["calendar", "🗓️", "Calendar"],
 ] as const;
+
+/** What can be a favourite: any tool, or the whole toolbox. */
+export const FAV_CHOICES = [...TOOL_TABS, ["toolbox", "🧰", "Toolbox"]] as const;
 
 export const MAX_FAVOURITES = 5;

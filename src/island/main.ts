@@ -395,11 +395,11 @@ const PEEK: [number, number] = [292, 72];
 // ---------------------------------------------------------------- render
 
 function valid(v: View): View {
-  const segs = segments();
   if (v.kind === "pill") return v;
   const ok =
     v.what === "music" ? showMusic() : v.what === "focus" ? !!focus?.pomo : v.what === "watch" ? !!focus?.watch : timers.length > 0;
-  return ok ? v : segs.length ? { kind: "pill" } : v;
+  // Whatever it showed has ended: back to the pill (which hides itself when empty).
+  return ok ? v : { kind: "pill" };
 }
 
 function structureKey() {

@@ -142,3 +142,22 @@ html.demo body { background: #9aa596; padding-top: 40px; }
 .foot kbd { font: 500 10px "Segoe UI", system-ui; background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-right: 3px; }
 .foot em { margin-left: auto; font-style: normal; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .foot .ok { color: var(--accent); font-weight: 600; }
+
+.pv .wq { font: 600 22px Georgia, serif; margin: 2px 0 10px; }
+.pv .ov { padding: 12px 14px; border-radius: 14px; background: rgba(127,127,127,.09); margin-bottom: 12px; overflow: hidden; }
+.pv .ov img { float: right; width: 96px; height: 96px; object-fit: cover; border-radius: 10px; margin: 0 0 8px 12px; }
+.pv .ov .ovk { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .6; }
+.pv .ov h3 { margin: 4px 0 2px; font: 600 20px Georgia, serif; }
+.pv .ov .ovd { font-size: 12.5px; opacity: .65; margin-bottom: 6px; }
+.pv .ov p { margin: 6px 0; line-height: 1.5; font-size: 13.5px; }
+.pv .ov a, .pv .src a { color: var(--accent, #6fbf4a); cursor: pointer; font-size: 12.5px; }
+.pv .hit { padding: 8px 10px; border-radius: 10px; cursor: pointer; }
+.pv .hit:hover { background: rgba(127,127,127,.1); }
+.pv .hit .site { display: flex; align-items: center; gap: 6px; font-size: 11.5px; opacity: .65; }
+.pv .hit .site img { width: 14px; height: 14px; border-radius: 3px; }
+.pv .hit b { display: block; margin: 2px 0; font-size: 14px; color: var(--accent, #6fbf4a); font-weight: 600; }
+.pv .hit p { margin: 0; font-size: 12.5px; line-height: 1.45; opacity: .8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pv .skel { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: rgba(127,127,127,.07); margin-bottom: 10px; }
+.pv .skel i { height: 10px; border-radius: 5px; background: rgba(127,127,127,.18); animation: skel 1.1s ease-in-out infinite alternate; }
+@keyframes skel { to { opacity: .35; } }
+.pv .wnone { opacity: .7; }

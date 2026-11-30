@@ -109,6 +109,7 @@ export function Pdf() {
 
   return (
     <div className={over ? "pdf drop" : "pdf"}>
+      <button className="btn pri" style={{ width: "100%", marginBottom: 8 }} onClick={() => call("open_reader")}>📖 Open Kiwi Reader</button>
       <div className="chips">
         {OPS.map(([id, name]) => (
           <button key={id} className={`chip ${op === id ? "on" : ""}`} onClick={() => choose(id)}>{name}</button>

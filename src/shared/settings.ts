@@ -6,6 +6,8 @@ export interface Settings {
   deskLife: boolean;
   shown: boolean;
   avatarScale: number;
+  /** He stays wherever he is dropped (otherwise: a bottom corner). */
+  spotFree: boolean;
   launchAtStartup: boolean;
   position: [number, number] | null;
   /** Snip part of the screen: copy text, Google Lens, vault, pin ("" = off). */
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   deskLife: true,
   shown: true,
   avatarScale: 1,
+  spotFree: false,
   launchAtStartup: false,
   position: null,
   snipHotkey: "Ctrl+Alt+S",

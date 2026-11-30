@@ -350,3 +350,25 @@
 .tb .anki-tips a { color: var(--accent); }
 .tb .anki-pick { color: var(--accent); font-weight: 700; }
 .tb .anki-off ol { text-align: left; font-size: 12.5px; line-height: 1.5; margin: 8px 0 12px; padding-left: 20px; }
+
+.tb .stickyitem { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 11px; background: var(--soft); }
+.tb .stickyitem textarea { width: 100%; resize: vertical; }
+.tb .stickyitem .x, .tb .calitem .x { border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.tb .cal-top .btn { font-size: 18px; padding: 2px 12px; }
+.tb .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 8px; }
+.tb .cal .dow { text-align: center; font-size: 10.5px; color: var(--muted); padding-bottom: 2px; }
+.tb .cal .d { position: relative; aspect-ratio: 1; border: 1px solid transparent; border-radius: 10px; background: var(--soft); color: var(--text); font-size: 12.5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
+.tb .cal .d:hover { border-color: var(--line); }
+.tb .cal .d.today { color: var(--accent); font-weight: 800; }
+.tb .cal .d.sel { background: var(--accent); color: var(--accent-ink); }
+.tb .cal .dots { display: flex; gap: 2px; height: 5px; }
+.tb .cal .dots i, .tb .calitem > i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.tb .cal i.exam, .tb .calitem.exam > i { background: #ef4444; }
+.tb .cal i.task, .tb .calitem.task > i { background: #3b82f6; }
+.tb .cal i.reminder, .tb .calitem.reminder > i { background: #f2c14e; }
+.tb .cal .d.sel i { background: var(--accent-ink); }
+.tb .cal-today { display: block; margin: 6px auto 0; }
+.tb .calitem { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--soft); font-size: 13px; }
+.tb .calitem > i { flex: none; width: 8px; height: 8px; }
+.tb .calitem .tm { width: 48px; flex: none; }
+.tb .calitem.done .grow { text-decoration: line-through; opacity: .6; }

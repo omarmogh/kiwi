@@ -7,7 +7,7 @@ async function boot() {
   if (inTauri) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     label = getCurrentWindow().label;
-  } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky"].includes(location.hash)) {
+  } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#reader"].includes(location.hash)) {
     label = location.hash.slice(1);
   }
 
@@ -19,6 +19,8 @@ async function boot() {
     await import("./tools/main");
   } else if (label === "spotlight") {
     await import("./spotlight/main");
+  } else if (label === "reader") {
+    await import("./reader/main");
   } else if (label === "snipbar") {
     await import("./snip/bar");
   } else if (label === "curtain" || label === "sticky") {

@@ -37,12 +37,13 @@ pub struct Book {
     pub status: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Hit {
     pub title: String,
     /// 0 when the source has no pages (plain text notes).
     pub page: i64,
     pub text: String,
+    pub path: String,
 }
 
 fn open(path: &Path) -> rusqlite::Result<Connection> {
@@ -454,14 +455,14 @@ pub fn search(text: &str, k: usize) -> Vec<Hit> {
     let need = words.len().min(2);
     let rows = with_conn(|c| {
         let mut st = c.prepare_cached(
-            "SELECT b.title, x.page, x.text FROM
+            "SELECT b.title, x.page, x.text, b.path FROM
                  (SELECT page, text, book, bm25(passages) AS score FROM passages
                   WHERE passages MATCH ?1 ORDER BY score LIMIT ?2) x
              JOIN books b ON b.id = x.book ORDER BY x.score",
         )?;
         let rows = st
             .query_map(params![query, (k * 4) as i64], |r| {
-                Ok(Hit { title: r.get(0)?, page: r.get(1)?, text: r.get(2)? })
+                Ok(Hit { title: r.get(0)?, page: r.get(1)?, text: r.get(2)?, path: r.get(3)? })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
@@ -603,6 +604,9 @@ pub fn open_pdf_at(path: &str, page: i64) -> bool {
     let name = std::path::Path::new(&exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
     let args: Option<Vec<String>> = if name.contains("acrobat") || name.contains("acrord") {
         Some(vec!["/A".into(), format!("page={page}"), path.into()])
+    } else if name.contains("kiwi") {
+        // Kiwi's own reader: the running Kiwi picks this up (single instance).
+        Some(vec!["--page".into(), page.to_string(), path.into()])
     } else if name.contains("sumatra") {
         Some(vec!["-page".into(), page.to_string(), path.into()])
     } else if ["msedge", "chrome", "firefox", "brave", "opera", "vivaldi"].iter().any(|b| name.contains(b)) {

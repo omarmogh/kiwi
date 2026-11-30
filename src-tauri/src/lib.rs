@@ -23,6 +23,8 @@ mod pdf;
 mod studio;
 mod weather;
 mod anki;
+mod web;
+mod reader;
 mod dict;
 mod overlay;
 mod sys;
@@ -66,6 +68,9 @@ pub struct Settings {
     /// Whether he was on the desktop when Kiwi last closed.
     pub shown: bool,
     pub avatar_scale: f64,
+    /// false: he lives in a bottom corner. true: he stays wherever he's dropped
+    /// (dropped near the bottom, he lands on the taskbar right there).
+    pub spot_free: bool,
     pub launch_at_startup: bool,
     /// Last physical position of the parrot window.
     pub position: Option<(i32, i32)>,
@@ -131,6 +136,7 @@ impl Default for Settings {
             desk_life: true,
             shown: true,
             avatar_scale: 1.0,
+            spot_free: false,
             launch_at_startup: false,
             position: None,
             snip_hotkey: "Ctrl+Alt+S".into(),
@@ -472,6 +478,12 @@ fn is_on_a_monitor(w: &WebviewWindow, x: i32, y: i32) -> bool {
 /// `at`, the window's top-left) of the screen `at` is on, standing on the
 /// taskbar. Without `at`: bottom-right of the main screen.
 fn corner(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>) -> Option<(i32, i32)> {
+    spot(w, scale, at, false)
+}
+
+/// Where he settles after `at`: a bottom corner, or (free) right there, landing
+/// on the taskbar when dropped in the bottom fifth of the screen.
+fn spot(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>, free: bool) -> Option<(i32, i32)> {
     let mons = w.available_monitors().ok()?;
     let size_on = |m: &tauri::Monitor| {
         let sf = m.scale_factor();
@@ -493,6 +505,12 @@ fn corner(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>) -> Option<(i32,
     let area = m.work_area();
     let (p, s) = (area.position, area.size);
     let gap = (EDGE_MARGIN * m.scale_factor()) as i32;
+    let ground = p.y + s.height as i32 - wh;
+    if let (true, Some((x, y))) = (free, at) {
+        let x = x.clamp(p.x - ww / 3, p.x + s.width as i32 - ww * 2 / 3);
+        let y = if y + wh > p.y + s.height as i32 * 4 / 5 { ground } else { y.clamp(p.y, ground) };
+        return Some((x, y));
+    }
     let left = at.is_some_and(|(x, _)| x + ww / 2 < p.x + s.width as i32 / 2);
     let x = if left { p.x + gap } else { p.x + s.width as i32 - ww - gap };
     Some((x, p.y + s.height as i32 - wh))
@@ -509,16 +527,20 @@ fn default_position(w: &WebviewWindow, scale: f64) {
 #[tauri::command]
 fn home_corner(app: AppHandle) -> Option<(i32, i32)> {
     let w = main_window(&app)?;
-    let scale = app.state::<AppState>().settings.lock().unwrap().avatar_scale;
+    let (scale, free) = {
+        let st = app.state::<AppState>();
+        let s = st.settings.lock().unwrap();
+        (s.avatar_scale, s.spot_free)
+    };
     let p = w.outer_position().ok()?;
-    corner(&w, scale, Some((p.x, p.y)))
+    spot(&w, scale, Some((p.x, p.y)), free)
 }
 
 fn place_main(app: &AppHandle, s: &Settings) {
     let Some(w) = main_window(app) else { return };
     let _ = w.set_size(window_size(s.avatar_scale));
     // He lives in a bottom corner: the one nearest to where he last was.
-    match s.position.filter(|&(x, y)| is_on_a_monitor(&w, x, y)).and_then(|at| corner(&w, s.avatar_scale, Some(at))) {
+    match s.position.filter(|&(x, y)| is_on_a_monitor(&w, x, y)).and_then(|at| spot(&w, s.avatar_scale, Some(at), s.spot_free)) {
         Some((x, y)) => {
             let _ = w.set_position(PhysicalPosition::new(x, y));
         }
@@ -830,7 +852,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| match reader::from_args(&args) {
+            Some(f) => reader::open(app, Some(f)),
+            None => show(app),
+        }))
+        .register_asynchronous_uri_scheme_protocol("kpdf", |_ctx, req, responder| reader::serve(req.uri().to_string(), responder))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -846,6 +872,11 @@ pub fn run() {
             let settings = read_settings(&path);
             // Same folder scripts/fetch-models.ps1 downloads Pdfium into.
             let models_dir = app.path().app_local_data_dir()?.join("models");
+            reader::init(models_dir.clone());
+            let args: Vec<String> = std::env::args().collect();
+            if let Some(f) = reader::from_args(&args) {
+                reader::open(app.handle(), Some(f));
+            }
             library::start(
                 app.handle().clone(),
                 app.path().app_local_data_dir()?.join("library.db"),
@@ -953,6 +984,18 @@ pub fn run() {
             pdf::pdf_run,
             weather::weather_now,
             anki::anki,
+            web::web_peek,
+            reader::reader_open,
+            reader::reader_text,
+            reader::reader_page_text,
+            reader::reader_find,
+            reader::reader_pin,
+            reader::reader_pick,
+            reader::reader_pending,
+            reader::open_reader,
+            reader::reader_is_default,
+            reader::reader_make_default,
+            reader::reader_search,
             get_settings,
             save_settings,
             hide_main,

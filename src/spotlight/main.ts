@@ -221,6 +221,9 @@ pv.addEventListener("click", (e) => {
   } else if (el.dataset.w) {
     input.value = `define ${el.dataset.w}`;
     search(input.value);
+  } else if (el.closest<HTMLElement>("[data-url]")) {
+    const url = el.closest<HTMLElement>("[data-url]")!.dataset.url!;
+    call("spotlight_open", { kind: "url", target: url, page: 0, reveal: false }).catch(() => {});
   } else if (el.dataset.url) {
     call("spotlight_open", { kind: "url", target: el.dataset.url, page: 0, reveal: false }).catch(() => {});
   }
@@ -336,14 +339,60 @@ function render() {
   side();
 }
 
-/** The definition panel beside the list, while a definition row is selected. */
+type Hit = { title: string; url: string; site: string; snippet: string };
+type Peek = { query: string; title?: string; extract?: string; description?: string; image?: string; wiki?: string; results: Hit[] };
+const peeks = new Map<string, Peek | string>();
+let peekTimer = 0;
+
+/** The web query a row stands for (the "Search Google" row and suggestions). */
+function webQuery(r: Row | undefined) {
+  if (r?.type === "search") return r.q;
+  if (r?.type === "item" && r.item.kind === "suggest") return r.item.target;
+  return null;
+}
+
+function webPreview(q: string) {
+  const p = peeks.get(q.toLowerCase());
+  if (p == null) return `<div class="wq">${esc(q)}</div><div class="skel"><i></i><i></i><i style="width:70%"></i></div><div class="skel"><i></i><i style="width:85%"></i></div>`;
+  if (typeof p === "string") return `<div class="wq">${esc(q)}</div><p class="wnone">${p === "offline" ? "You seem to be offline." : esc(p)}</p>`;
+  const ov = p.extract
+    ? `<div class="ov">${p.image ? `<img src="${esc(p.image)}" alt="">` : ""}<div class="ovk">Overview · Wikipedia</div><h3>${esc(p.title ?? q)}</h3>${
+        p.description ? `<div class="ovd">${esc(p.description)}</div>` : ""
+      }<p>${esc(p.extract)}</p>${p.wiki ? `<a data-url="${esc(p.wiki)}">Read on Wikipedia</a>` : ""}</div>`
+    : `<div class="wq">${esc(q)}</div>`;
+  const res = p.results
+    .map((h) => `<div class="hit" data-url="${esc(h.url)}"><div class="site"><img src="https://icons.duckduckgo.com/ip3/${esc(h.site)}.ico" alt="">${esc(h.site)}</div><b data-url="${esc(h.url)}">${esc(h.title)}</b><p>${esc(h.snippet)}</p></div>`)
+    .join("");
+  return `${ov}${res ? `<div class="og">From the web</div>${res}` : ""}<div class="src">Wikipedia · DuckDuckGo · <a data-url="https://www.google.com/search?q=${encodeURIComponent(q)}">Open in Google</a></div>`;
+}
+
+function loadPeek(q: string) {
+  const k = q.toLowerCase();
+  if (peeks.has(k)) return;
+  clearTimeout(peekTimer);
+  peekTimer = window.setTimeout(async () => {
+    const r = await call<Peek>("web_peek", { query: q }).catch((e) => String(e));
+    peeks.set(k, r);
+    if (webQuery(rows[sel])?.toLowerCase() === k) {
+      pv.innerHTML = webPreview(q);
+      fit();
+    }
+  }, 380);
+}
+
+/** The panel beside the list: a definition, or a peek at the web. */
 function side() {
   const r = rows[sel];
-  const on = r?.type === "dict";
-  if (on) {
+  const q = webQuery(r);
+  const on = r?.type === "dict" || (!!q && inTauri);
+  if (r?.type === "dict") {
     pv.innerHTML = preview(r.e);
     pv.scrollTop = 0;
     upgrade(r.e);
+  } else if (q && inTauri) {
+    pv.innerHTML = webPreview(q);
+    pv.scrollTop = 0;
+    loadPeek(q);
   }
   card.classList.toggle("split", on);
   fit();

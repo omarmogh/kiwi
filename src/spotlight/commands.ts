@@ -27,6 +27,7 @@ export const COMMANDS: Command[] = [
   { title: "Snip the screen", sub: "Copy text, Lens, vault, pin or edit", cmd: "snip_screen", words: "snip screenshot capture" },
   { title: "Snip to vault", sub: "Saved with tags", cmd: "vault_snip", words: "vault snip save" },
   kiwi("unpin", "Close pinned snips", "Every pin on screen", "unpin pins close"),
+  { title: "Kiwi Reader", sub: "Open a PDF, or continue where you stopped", cmd: "open_reader", words: "pdf reader read book open acrobat preview document" },
   { title: "Night light on / off", sub: "Warm tint over bright pages", cmd: "night_toggle", words: "night light curtain warm kelvin sepia amber dim dark tint reading eyes" },
   tool("focus", "Productivity", "Pomodoro, count up, stats", "productivity tools toolbox"),
   tool("stats", "Focus stats", "Today, this week, streak", "stats statistics streak today week"),

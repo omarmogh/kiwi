@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
-import { MAX_FAVOURITES, TOOL_TABS } from "../shared/tools";
+import { FAV_CHOICES, MAX_FAVOURITES } from "../shared/tools";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { HotkeyInput } from "./HotkeyInput";
 import { Updates } from "./Updates";
@@ -20,7 +20,6 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 type Book = { id: number; title: string; path: string; pages: number; passages: number; status: string };
-type Sticky = { id: string; match: string; text: string };
 type Set = <K extends keyof Settings>(k: K, v: Settings[K], now?: boolean) => void;
 
 const PAGES = [
@@ -209,6 +208,12 @@ function KiwiPage({ st, set }: P) {
         <Row title="Size">
           <Slider value={st.avatarScale} min={0.6} max={2} step={0.1} set={(v) => set("avatarScale", v)} fmt={(v) => `${Math.round(v * 100)}%`} />
         </Row>
+        <Row title="Where he lives" desc={st.spotFree ? "Drag him anywhere and he stays. Drop him near the bottom and he lands on the taskbar." : "On the taskbar, in the bottom corner nearest to where you drop him."}>
+          <select value={st.spotFree ? "free" : "corner"} onChange={(e) => set("spotFree", e.target.value === "free")}>
+            <option value="corner">Bottom corners</option>
+            <option value="free">Wherever I drop him</option>
+          </select>
+        </Row>
         <Row title="Desk life" desc="He reads, naps, perches and plays quietly when you're not talking to him.">
           <Switch on={st.deskLife} set={(v) => set("deskLife", v)} />
         </Row>
@@ -317,7 +322,7 @@ function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => 
     if (fav.length >= MAX_FAVOURITES) return say("error", `Five at most: unstar one first.`);
     set("favourites", [...fav, id]);
   };
-  const pick = (id: string) => TOOL_TABS.find((t) => t[0] === id);
+  const pick = (id: string) => FAV_CHOICES.find((t) => t[0] === id);
   return (
     <>
       <Card>
@@ -338,7 +343,7 @@ function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => 
       </Card>
       <Card title="Tools">
         <div className="tiles">
-          {TOOL_TABS.map(([id, icon, name]) => (
+          {FAV_CHOICES.map(([id, icon, name]) => (
             <button key={id} className={`tile${fav.includes(id) ? " on" : ""}`} onClick={() => flip(id)}>
               <span className="em">{icon}</span>
               <span>{name}</span>
@@ -482,39 +487,7 @@ function ReadPage({ st, set }: P) {
           </Row>
         )}
       </Card>
-      <Stickies />
     </>
-  );
-}
-
-function Stickies() {
-  const [notes, setNotes] = useState<Sticky[] | null>(null);
-  const timer = useRef(0);
-  useEffect(() => {
-    if (!inTauri) return setNotes([]);
-    call<Sticky[] | null>("store_get", { name: "stickies" }).then((n) => setNotes(n ?? []));
-  }, []);
-  const put = (n: Sticky[]) => {
-    setNotes(n);
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => call("store_set", { name: "stickies", value: n }).then(() => call("stickies_changed")), 400);
-  };
-  if (!notes) return null;
-  const edit = (id: string, p: Partial<Sticky>) => put(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
-  return (
-    <Card title="Ghost sticky notes">
-      <p className="hint">A note shows on the window whose title or app name contains its words (say “Guyton.pdf”), and vanishes when you switch away.</p>
-      {notes.map((n) => (
-        <div key={n.id} className="sticky">
-          <input type="text" value={n.match} placeholder="Window or PDF title…" spellCheck={false} onChange={(e) => edit(n.id, { match: e.target.value })} />
-          <textarea rows={2} value={n.text} placeholder="Check renal table before Friday" onChange={(e) => edit(n.id, { text: e.target.value })} />
-          <button className="x" title="Delete note" onClick={() => put(notes.filter((x) => x.id !== n.id))}>×</button>
-        </div>
-      ))}
-      <div>
-        <button className="btn" onClick={() => put([...notes, { id: crypto.randomUUID(), match: "", text: "" }])}>+ Add a note</button>
-      </div>
-    </Card>
   );
 }
 

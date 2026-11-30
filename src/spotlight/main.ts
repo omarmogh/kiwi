@@ -24,7 +24,8 @@ type Row =
   | { type: "item"; item: Item }
   | { type: "answer"; a: Answer }
   | { type: "action"; a: Action }
-  | { type: "search"; q: string };
+  | { type: "search"; q: string }
+  | { type: "define"; word: string };
 type Lane = "commands" | "answer" | "apps" | "web" | "books" | "files" | "browser";
 const LANES: [Lane, string][] = [
   ["commands", "Kiwi commands"],
@@ -84,6 +85,14 @@ function search(q: string) {
   const a = action(t);
   const ans = answer(t);
   lanes.answer = [...(a ? [{ type: "action" as const, a }] : []), ...(ans ? [{ type: "answer" as const, a: ans }] : [])];
+  const def = /^(?:define|def|meaning of|dict)\s+(.+)$/i.exec(t);
+  if (def) {
+    define(g, def[1]);
+    return render();
+  }
+  if (!a && !ans && /^[a-z][a-z'-]{1,30}$/i.test(t)) lanes.answer.push({ type: "define", word: t });
+  const pk = /^peek\s+(.+?)\s+(?:p\.?\s*|page\s*)?(\d{1,4})$/i.exec(t);
+  if (pk) peek(g, pk[1], +pk[2]);
   lanes.web = [{ type: "search", q: t }];
   render();
   const put = (lane: Lane, items: Item[]) => {
@@ -126,6 +135,36 @@ async function weather(g: number) {
   render();
 }
 
+type Entry = { word: string; senses: { pos: string; gloss: string; also: string[] }[] };
+
+/** "define word": meanings from the offline dictionary (WordNet). */
+async function define(g: number, word: string) {
+  lanes.answer = [{ type: "answer", a: { title: "Looking it up…", sub: "The first time, the dictionary downloads once (10 MB)", copy: "" } }];
+  render();
+  const e = await call<Entry | null>("dict_define", { word }).catch((x) => String(x));
+  if (g !== gen) return;
+  if (typeof e === "string" || !e || !e.senses.length) {
+    const a: Answer = typeof e === "string" ? { title: "Dictionary unavailable", sub: e, copy: "" } : { title: `No entry for “${word}”`, sub: "Check the spelling, or try the base form", copy: "" };
+    lanes.answer = [{ type: "answer", a }];
+  } else {
+    lanes.answer = e.senses.map((s, i) => ({
+      type: "answer" as const,
+      a: { title: (i ? "" : `${e.word} — `) + s.gloss.replace(/;\s*"[^]*$/, ""), sub: [s.pos, s.also.length ? `also: ${s.also.join(", ")}` : "", (/"[^"]+"/.exec(s.gloss) ?? [""])[0]].filter(Boolean).join(" · "), copy: s.gloss },
+    }));
+  }
+  render();
+}
+
+/** "peek guyton 143": that page of a library book in a floating window. */
+async function peek(g: number, book: string, page: number) {
+  const title = await call<string | null>("peek_find", { book }).catch(() => null);
+  if (g !== gen || !title) return;
+  const a: Action = { title: `Peek at page ${page}`, sub: `${title} · opens in a floating window`, cmd: "peek_page", args: { book, page } };
+  lanes.answer = [{ type: "action", a }, ...(lanes.answer ?? [])];
+  sel = 0;
+  render();
+}
+
 // ---------------------------------------------------------------- icons
 
 const EXT: Record<string, [string, string]> = {
@@ -155,6 +194,7 @@ function icon(r: Row): string {
   if (r.type === "answer") return `<i class="ic eq">${SVG.eq}</i>`;
   if (r.type === "action") return `<i class="ic bolt">${SVG.bolt}</i>`;
   if (r.type === "search") return `<i class="ic plain">${SVG.search}</i>`;
+  if (r.type === "define") return `<i class="ic eq">Aa</i>`;
   const it = r.item;
   switch (it.kind) {
     case "suggest":
@@ -193,6 +233,7 @@ function text(r: Row): [string, string] {
   if (r.type === "answer") return [esc(r.a.title), esc(r.a.sub)];
   if (r.type === "action") return [esc(r.a.title), esc(r.a.sub)];
   if (r.type === "search") return [`Search Google for “${esc(r.q)}”`, ""];
+  if (r.type === "define") return [`Look up definition of “${esc(r.word)}”`, "Offline dictionary"];
   return [mark(r.item.title), r.item.kind === "suggest" ? "" : mark(r.item.sub)];
 }
 
@@ -224,6 +265,7 @@ function render() {
 function hint(r: Row) {
   if (r.type === "answer") return "Copy ↵";
   if (r.type === "action") return "Run ↵";
+  if (r.type === "define") return "Define ↵";
   if (r.type === "item" && r.item.kind === "book") return `Open p.${r.item.page} ↵`;
   return "↵";
 }
@@ -264,6 +306,11 @@ async function run(r: Row | undefined, reveal = false) {
   if (r.type === "answer") {
     await navigator.clipboard.writeText(r.a.copy).catch(() => {});
     flash("Copied " + r.a.copy);
+    return;
+  }
+  if (r.type === "define") {
+    input.value = `define ${r.word}`;
+    search(input.value);
     return;
   }
   if (r.type === "action") {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { uid, useStore } from "./shared";
+import { call, inTauri, uid, useStore } from "./shared";
 
 type Card = { id: string; f: string; b: string; due: number; ivl: number; ease: number; reps: number; lapses: number };
 type Deck = { id: string; name: string; cards: Card[] };
@@ -199,6 +199,7 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
   const grade = (g: number) => {
     if (!card) return;
     const next = schedule(card, g);
+    if (inTauri) call("focus_card").catch(() => {}); // for the peak-hours heatmap
     update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? next : c)) }));
     setQueue((q) => (g === 0 ? [...q.slice(1), q[0]] : q.slice(1)));
     if (g > 0) setRight((r) => r + 1);

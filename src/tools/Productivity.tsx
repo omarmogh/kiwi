@@ -2,7 +2,8 @@
  * Productivity: Pomodoro, Count up (a stopwatch) and Stats in one tool.
  * Both clocks add to the same daily focus minutes.
  */
-import { call, fmt, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
+import { Fragment, useEffect, useState } from "react";
+import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
 export type Mode = "pomo" | "watch" | "stats";
@@ -55,6 +56,60 @@ function Stats({ f }: { f: FocusView | null }) {
         ))}
       </div>
       <p className="ref">Pomodoro focus time and count-up sessions over a minute both count here.</p>
+      <Heatmap />
+    </>
+  );
+}
+
+type Heat = { focus: number[]; cards: number[] };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const hour = (h: number) => (h % 12 || 12) + (h < 12 ? "am" : "pm");
+
+/** GitHub-style grid: when in the week you actually finish focus and cards. */
+function Heatmap() {
+  const [heat, setHeat] = useState<Heat | null>(null);
+  const [kind, setKind] = useState<"focus" | "cards">("focus");
+  useEffect(() => {
+    if (inTauri) call<Heat>("focus_heat").then(setHeat).catch(() => {});
+  }, []);
+  if (!heat) return null;
+  const v = (kind === "focus" ? heat.focus : heat.cards).concat(Array(168).fill(0)).slice(0, 168);
+  const max = Math.max(...v);
+  // Peak: the best 2-hour window across all days.
+  const byHour = Array.from({ length: 24 }, (_, h) => DAYS.reduce((a, _, d) => a + v[d * 24 + h], 0));
+  let best = 0;
+  for (let h = 1; h < 24; h++) if (byHour[h] + byHour[(h + 1) % 24] > byHour[best] + byHour[(best + 1) % 24]) best = h;
+  const byDay = DAYS.map((_, d) => v.slice(d * 24, d * 24 + 24).reduce((a, b) => a + b, 0));
+  const bestDay = byDay.indexOf(Math.max(...byDay));
+  const unit = kind === "focus" ? (n: number) => minutes(n) : (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+  return (
+    <>
+      <h4 className="heat-h">
+        Peak hours
+        <span className="seg">
+          <button className={kind === "focus" ? "on" : ""} onClick={() => setKind("focus")}>Focus</button>
+          <button className={kind === "cards" ? "on" : ""} onClick={() => setKind("cards")}>Cards</button>
+        </span>
+      </h4>
+      <div className="heat">
+        <span />
+        {Array.from({ length: 24 }, (_, h) => <span key={h} className="hl">{h % 6 === 0 ? hour(h) : ""}</span>)}
+        {DAYS.map((d, di) => (
+          <Fragment key={d}>
+            <span className="dl">{d[0]}</span>
+            {Array.from({ length: 24 }, (_, h) => {
+              const n = v[di * 24 + h];
+              const lvl = !n || !max ? 0 : Math.min(4, Math.ceil((n / max) * 4));
+              return <i key={`${d}${h}`} className={`l${lvl}`} title={`${d} ${hour(h)}: ${unit(n)}`} />;
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <p className="ref">
+        {max
+          ? <>You get the most done around <b>{hour(best)}–{hour((best + 2) % 24)}</b>, and <b>{DAYS[bestDay]}</b> is your strongest day.</>
+          : kind === "focus" ? "Finish a few focus sprints and your peak hours show up here." : "Review some flashcards and your peak hours show up here."}
+      </p>
     </>
   );
 }

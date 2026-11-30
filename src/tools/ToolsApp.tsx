@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { TOOL_TABS } from "../shared/tools";
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
@@ -14,20 +15,7 @@ import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
 
 /** Every tool, in the default order. New tools go at the end. */
-const TABS = [
-  ["focus", "🍅", "Productivity"],
-  ["timer", "⏲️", "Timers"],
-  ["tasks", "✅", "Tasks"],
-  ["cards", "🃏", "Cards"],
-  ["notes", "📝", "Notes"],
-  ["calc", "🩺", "Med calc"],
-  ["convert", "🔁", "Convert"],
-  ["countdown", "📅", "Exams"],
-  ["sounds", "🌧️", "Sounds"],
-  ["vault", "🗂️", "Vault"],
-  ["studio", "🎨", "Studio"],
-  ["pdf", "📄", "PDF"],
-] as const;
+const TABS = TOOL_TABS;
 type Tab = (typeof TABS)[number][0];
 const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
 /** Old tab ids that now live inside another tool. */

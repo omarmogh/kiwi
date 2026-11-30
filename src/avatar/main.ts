@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
+import { TOOL_TABS } from "../shared/tools";
 import { bench, bird, branch, paint, perch, restPose, PROPS, HIT, SIZE, type Pose } from "./sprite";
 
 /**
@@ -52,7 +53,9 @@ bubble.append(bubbleText, more, tail);
 const root = document.getElementById("root")!;
 const pmenu = document.createElement("div");
 pmenu.className = "pmenu";
-root.append(canvas, bubble, pmenu);
+const orbit = document.createElement("div");
+orbit.className = "orbit";
+root.append(canvas, bubble, pmenu, orbit);
 
 const style = document.createElement("style");
 style.textContent = `
@@ -74,6 +77,13 @@ style.textContent = `
   .pmenu div.off { color: #b3ab98; }
   .pmenu div.off:hover { background: none; }
   .pmenu hr { border: 0; background: #e6d9bb; }
+  .orbit button { position: absolute; padding: 0; border: 0; border-radius: 50%; cursor: pointer; line-height: 1;
+                  display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fffef8, #e4f5c6 70%, #cdeca0);
+                  box-shadow: 0 0 0 2px #1f3d1a, 0 3px 0 2px rgba(31,61,26,.28);
+                  transform: scale(.2) translateY(30%); opacity: 0;
+                  transition: transform .26s cubic-bezier(.3,1.7,.5,1), opacity .16s, background .15s; }
+  .orbit.on button { transform: none; opacity: 1; }
+  .orbit.on button:hover { transform: translateY(-2px) scale(1.12); background: radial-gradient(circle at 35% 30%, #ffffff, #c9f27c); }
 `;
 document.head.appendChild(style);
 
@@ -197,6 +207,7 @@ function paintScene() {
     const b = Math.ceil(border);
     r.push([pmenu.offsetLeft - b, pmenu.offsetTop - b, pmenu.offsetWidth + 2 * b, pmenu.offsetHeight + 2 * b]);
   }
+  if (orbitOpen) for (const el of orbit.children as HTMLCollectionOf<HTMLElement>) r.push([el.offsetLeft - 3, el.offsetTop - 3, el.offsetWidth + 6, el.offsetHeight + 8]);
   const key = JSON.stringify(r);
   if (key !== sentRects) {
     sentRects = key;
@@ -1173,7 +1184,8 @@ let visible = false;
 // Cosmetic sounds stay quiet while he is hidden.
 sfx.setFxGate(() => !visible);
 let deskLife = true;
-let bubbleOn = true;
+let favourites: string[] = [];
+let nightOn = false;
 let phoneOn = false;
 /** He is over on the phone holder (the window stays, empty and click-through). */
 let onPhone = false;
@@ -1272,9 +1284,9 @@ function bubbleLater(ms: number, f: () => void) {
   bubbleTimers.push(window.setTimeout(f, ms));
 }
 
-/** `force`: shown even with the bubble turned off (his reminders). */
-function say(text: string, secs: number, force = false) {
-  if ((!bubbleOn && !force) || !text.trim()) return;
+/** What he says, in the bubble over his head (reminders, alarms, hellos). */
+function say(text: string, secs: number, _force = false) {
+  if (!text.trim()) return;
   lineQueue.push({ text: text.trim(), secs: Math.max(0.6, secs) });
   if (!typing) {
     typing = true;
@@ -1484,6 +1496,7 @@ function endGesture() {
 
 addEventListener("mousedown", (e) => {
   if (menuOpen) return closeMenu();
+  if (orbitOpen && !overBird(e)) return hideOrbit();
   if (e.button !== 0 || !overBird(e)) return;
   if (modifierHeld(e)) {
     e.preventDefault();
@@ -1514,7 +1527,11 @@ addEventListener("mouseup", (e) => {
     }
     return;
   }
-  if (e.button === 0 && press) poke();
+  if (e.button === 0 && press) {
+    poke();
+    if (orbitOpen) hideOrbit();
+    else showOrbit();
+  }
   press = null;
 });
 addEventListener("blur", endGesture);
@@ -1607,7 +1624,7 @@ function menuItems(): MenuItem[] {
   return [
     { label: "Give an apple", enabled: !props.apple, act: () => feed() },
     { label: "Spotlight", act: () => invoke("open_spotlight") },
-    { label: `Speech bubble: ${bubbleOn ? "on" : "off"}`, act: () => invoke("set_speech_bubble", { on: !bubbleOn }) },
+    { label: `Night curtain: ${nightOn ? "on" : "off"}`, act: () => invoke("night_toggle") },
     { label: "Toolbox", act: () => invoke("open_toolbox") },
     { label: "Snip the screen", act: () => invoke("snip_screen") },
     ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
@@ -1678,6 +1695,64 @@ function showMenu() {
 }
 
 pmenu.addEventListener("mousemove", () => menuIdle(4000));
+
+// ---------------------------------------------------------------- favourite tools
+
+let orbitOpen = false;
+let orbitTimer = 0;
+
+/** Up to five favourite tools pop out in little circles over his head. */
+function showOrbit() {
+  const tabs = favourites.flatMap((id) => TOOL_TABS.filter((t) => t[0] === id));
+  if (!tabs.length || kiwi.hidden) return;
+  if (menuOpen) closeMenu();
+  const h = headTop();
+  const d = Math.round(clamp(9 * s, 24, 34));
+  const R = d * 1.5;
+  const cx = left + h.x * s;
+  const cy = top + (h.y + 2) * s;
+  const n = tabs.length;
+  const spread = Math.min(160, 38 * (n - 1));
+  const sa = safeArea();
+  orbit.replaceChildren(
+    ...tabs.map(([id, emoji, name], i) => {
+      const a = ((-90 + (n > 1 ? -spread / 2 + (spread * i) / (n - 1) : 0)) * Math.PI) / 180;
+      const b = document.createElement("button");
+      b.textContent = emoji;
+      b.title = name;
+      b.style.cssText = `width:${d}px;height:${d}px;font-size:${Math.round(d * 0.52)}px;transition-delay:${i * 35}ms;` +
+        `left:${Math.round(clamp(cx + R * Math.cos(a) - d / 2, sa.l, sa.r - d))}px;top:${Math.round(clamp(cy + R * Math.sin(a) - d / 2, sa.t, innerHeight - d - 4))}px`;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideOrbit();
+        sfx.chirp();
+        void invoke("open_toolbox", { tab: id });
+      });
+      return b;
+    }),
+  );
+  orbitOpen = true;
+  requestAnimationFrame(() => orbit.classList.add("on"));
+  dirty();
+  orbitIdle(5000);
+}
+
+function orbitIdle(ms: number) {
+  clearTimeout(orbitTimer);
+  orbitTimer = window.setTimeout(hideOrbit, ms);
+}
+
+function hideOrbit() {
+  if (!orbitOpen) return;
+  orbitOpen = false;
+  clearTimeout(orbitTimer);
+  orbit.classList.remove("on");
+  dirty();
+  setTimeout(() => orbitOpen || orbit.replaceChildren(), 250);
+}
+
+orbit.addEventListener("mousemove", () => orbitIdle(3500));
+orbit.addEventListener("mousedown", (e) => e.stopPropagation());
 pmenu.addEventListener("mousedown", (e) => e.stopPropagation());
 
 // ---------------------------------------------------------------- show / hide
@@ -1786,8 +1861,8 @@ function vanish() {
 // ---------------------------------------------------------------- wiring
 
 type ShellSettings = {
-  speechBubble: boolean;
   deskLife: boolean;
+  favourites?: string[];
   waterMinutes?: number;
   postureMinutes?: number;
   alertVolume?: number;
@@ -1812,15 +1887,12 @@ function applySettings(st: ShellSettings) {
     sampleTimer = window.setTimeout(() => sfx.chirp(), 250);
   }
   lastVolumes = [av, fv];
-  bubbleOn = st.speechBubble;
   deskLife = st.deskLife;
+  favourites = st.favourites ?? [];
+  if (orbitOpen) hideOrbit();
   phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
   breakMin = st.breakMinutes ?? 90;
-  if (!bubbleOn) {
-    bubbleDone();
-    bubble.classList.remove("on");
-  }
 }
 
 async function connectTauri() {
@@ -1829,6 +1901,8 @@ async function connectTauri() {
   const st = await invoke<ShellSettings>("get_settings");
   if (st) applySettings(st);
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
+  nightOn = !!(await invoke<boolean>("night_on").catch(() => false));
+  await listen<boolean>("night://state", (e) => (nightOn = e.payload));
   await listen("kiwi://shown", () => {
     fromPhone();
     appear();

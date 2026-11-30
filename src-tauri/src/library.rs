@@ -517,6 +517,11 @@ static OFFSETS: Mutex<Vec<(i64, i64)>> = Mutex::new(Vec::new());
 /// How far the printed page numbers are from the PDF's pages (front matter:
 /// First Aid's printed page 58 is PDF page 80). Learned from the page
 /// numbers printed at the start of each page; 0 when they aren't there.
+/// PDF page for a page number printed in the book.
+pub fn pdf_page(book: i64, printed: i64) -> i64 {
+    printed + page_offset(book)
+}
+
 fn page_offset(book: i64) -> i64 {
     if let Some(&(_, o)) = OFFSETS.lock().unwrap().iter().find(|(b, _)| *b == book) {
         return o;

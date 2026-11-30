@@ -9,7 +9,9 @@
     "tools",
     "spotlight",
     "snipbar",
-    "pin-*"
+    "pin-*",
+    "curtain",
+    "sticky"
   ],
   "permissions": [
     "core:default",

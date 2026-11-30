@@ -153,6 +153,56 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(err)?
 }
 
+// ---------------------------------------------------------------- peek
+
+/// The library book whose title best matches what was typed ("guyton").
+fn find_book(q: &str) -> Option<crate::library::Book> {
+    let words: Vec<String> = q.to_lowercase().split_whitespace().map(str::to_string).collect();
+    if words.is_empty() {
+        return None;
+    }
+    let books = crate::library::list().ok()?;
+    let score = |b: &crate::library::Book| {
+        let t = b.title.to_lowercase();
+        words.iter().filter(|w| t.contains(w.as_str())).count()
+    };
+    let best = books.into_iter().filter(|b| b.path.to_lowercase().ends_with(".pdf")).max_by_key(|b| (score(b), -(b.title.len() as i64)))?;
+    (score(&best) > 0).then_some(best)
+}
+
+/// Title of the book "peek <book> <page>" would open.
+#[tauri::command]
+pub fn peek_find(book: String) -> Option<String> {
+    find_book(&book).map(|b| b.title)
+}
+
+/// Renders one page (as numbered in the book) into a floating pin, so a
+/// diagram on p. 143 can stay in view while reading p. 612.
+#[tauri::command]
+pub async fn peek_page(app: AppHandle, book: String, page: i64) -> Result<(), String> {
+    let a = app.clone();
+    let png = blocking(move || {
+        let b = find_book(&book).ok_or("no book in your library matches that")?;
+        let pdf = pdfium(&a)?;
+        let doc = open(pdf, Path::new(&b.path), None)?;
+        let n = doc.pages().len() as i64;
+        let i = crate::library::pdf_page(b.id, page).clamp(1, n.max(1)) - 1;
+        let p = doc.pages().get(i as i32).map_err(err)?;
+        let cfg = PdfRenderConfig::new().set_target_width(1100);
+        let img = p.render_with_config(&cfg).map_err(err)?.as_image().map_err(err)?.to_rgb8();
+        let (w, h) = (img.width(), img.height());
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().and_then(|mut wr| wr.write_image_data(img.as_raw())).map_err(err)?;
+        Ok(out)
+    })
+    .await?;
+    let (w, h) = crate::studio::png_size(&png).ok_or("render failed")?;
+    crate::pin::open(&app, w, h, &png)
+}
+
 // ---------------------------------------------------------------- jobs
 
 #[derive(Deserialize)]

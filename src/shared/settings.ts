@@ -2,8 +2,6 @@
 export interface Settings {
   /** Show / hide Kiwi on the desktop. */
   showHotkey: string;
-  /** Speech bubble with what he says. */
-  speechBubble: boolean;
   /** Potters about on the desk. */
   deskLife: boolean;
   shown: boolean;
@@ -43,11 +41,17 @@ export interface Settings {
   distractions: string[];
   /** City for the weather chip; empty hides it. */
   weatherCity: string;
+  /** Toolbox tabs that pop out around Kiwi on a click (at most 5). */
+  favourites: string[];
+  /** Night curtain tint, strength (5-80 %), follow the window in front, shortcut. */
+  nightTint: string;
+  nightStrength: number;
+  nightFollow: boolean;
+  nightHotkey: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   showHotkey: "Ctrl+Alt+H",
-  speechBubble: true,
   deskLife: true,
   shown: true,
   avatarScale: 1,
@@ -70,4 +74,9 @@ export const DEFAULT_SETTINGS: Settings = {
   distractionNudge: true,
   distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"],
   weatherCity: "",
+  favourites: [],
+  nightTint: "sepia",
+  nightStrength: 35,
+  nightFollow: false,
+  nightHotkey: "Ctrl+Alt+N",
 };

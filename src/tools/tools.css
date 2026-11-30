@@ -319,3 +319,17 @@
 .tb .pdf .stepper .row { width: 58%; justify-content: flex-end; }
 .tb .pdf .stepper .row input:not([type="range"]) { flex: 1; }
 .tb .pdf .stepper .row input[type="range"] { width: 100%; }
+
+/* Peak-hours heatmap (Productivity → Stats) */
+.tb .heat-h { display: flex; align-items: center; justify-content: space-between; }
+.tb .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 99px; padding: 2px; text-transform: none; letter-spacing: 0; }
+.tb .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 99px; font-size: 11.5px; color: var(--muted); cursor: pointer; }
+.tb .seg button.on { background: var(--accent); color: #fff; }
+.tb .heat { display: grid; grid-template-columns: 14px repeat(24, 1fr); gap: 2px; align-items: center; }
+.tb .heat .hl { font-size: 9px; color: var(--muted); white-space: nowrap; overflow: visible; height: 12px; }
+.tb .heat .dl { font-size: 10px; color: var(--muted); }
+.tb .heat i { aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.tb .heat i.l1 { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.tb .heat i.l2 { background: color-mix(in srgb, var(--accent) 52%, transparent); }
+.tb .heat i.l3 { background: color-mix(in srgb, var(--accent) 76%, transparent); }
+.tb .heat i.l4 { background: var(--accent); }

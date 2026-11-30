@@ -22,6 +22,8 @@ mod store;
 mod pdf;
 mod studio;
 mod weather;
+mod dict;
+mod overlay;
 mod sys;
 mod updates;
 
@@ -58,8 +60,6 @@ const DISMISS_FALLBACK: Duration = Duration::from_millis(1200);
 pub struct Settings {
     /// Show / hide Kiwi on the desktop.
     pub show_hotkey: String,
-    /// Speech bubble over his head when he says something.
-    pub speech_bubble: bool,
     /// Potters about (perch, book, apple, naps) while not in a conversation.
     pub desk_life: bool,
     /// Whether he was on the desktop when Kiwi last closed.
@@ -102,13 +102,22 @@ pub struct Settings {
     pub distractions: Vec<String>,
     /// City for the weather chip; empty hides it (no location lookup).
     pub weather_city: String,
+    /// Toolbox tabs that pop up around him on a click (at most 5).
+    pub favourites: Vec<String>,
+    /// Night curtain: "sepia", "amber" or "dim".
+    pub night_tint: String,
+    /// How strong the curtain is, 5-80 (percent).
+    pub night_strength: u32,
+    /// Cover only the window in front instead of every screen.
+    pub night_follow: bool,
+    /// Turns the night curtain on / off ("" = none).
+    pub night_hotkey: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             show_hotkey: "Ctrl+Alt+H".into(),
-            speech_bubble: true,
             desk_life: true,
             shown: true,
             avatar_scale: 1.0,
@@ -133,6 +142,11 @@ impl Default for Settings {
                 .map(String::from)
                 .to_vec(),
             weather_city: String::new(),
+            favourites: Vec::new(),
+            night_tint: "sepia".into(),
+            night_strength: 35,
+            night_follow: false,
+            night_hotkey: "Ctrl+Alt+N".into(),
         }
     }
 }
@@ -140,7 +154,7 @@ impl Default for Settings {
 struct AppState {
     settings: Mutex<Settings>,
     /// Currently registered shortcuts, in ACTIONS order.
-    shortcuts: Mutex<[Option<Shortcut>; 4]>,
+    shortcuts: Mutex<[Option<Shortcut>; 5]>,
     path: PathBuf,
     /// Bumped on every summon/dismiss so a stale fallback timer can't hide a
     /// window the user just summoned again.
@@ -202,10 +216,10 @@ fn parse_shortcut(label: &str, text: &str) -> Result<Shortcut, String> {
 }
 
 /// What each shortcut does, in the order they're stored.
-const ACTIONS: [&str; 4] = ["Show / hide", "Screen snip", "Toolbox", "Spotlight"];
+const ACTIONS: [&str; 5] = ["Show / hide", "Screen snip", "Toolbox", "Spotlight", "Night curtain"];
 
-fn hotkeys(s: &Settings) -> [&str; 4] {
-    [&s.show_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey]
+fn hotkeys(s: &Settings) -> [&str; 5] {
+    [&s.show_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey, &s.night_hotkey]
 }
 
 /// Swap the registered shortcuts for the ones in `s`. All but show / hide
@@ -213,7 +227,7 @@ fn hotkeys(s: &Settings) -> [&str; 4] {
 /// The state lock is never held while talking to the OS, so the shortcut
 /// handler (which also takes the lock) can't deadlock with this.
 fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
-    let mut wanted: [Option<Shortcut>; 4] = [None; 4];
+    let mut wanted: [Option<Shortcut>; 5] = [None; 5];
     for (i, text) in hotkeys(s).into_iter().enumerate() {
         if text.is_empty() && i >= 1 {
             continue;
@@ -247,19 +261,20 @@ fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
 /// Startup: register each independently, so one shortcut that another app
 /// holds can't leave Kiwi without the others. Each tries the saved key, then
 /// the default, then a few spares. Returns what actually worked.
-fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 4] {
+fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 5] {
     let gs = app.global_shortcut();
     let d = Settings::default();
-    let spares: [[&str; 2]; 4] = [
+    let spares: [[&str; 2]; 5] = [
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
         ["Ctrl+Alt+X", "Ctrl+Shift+X"],
         ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
         ["Ctrl+Alt+F", "Ctrl+Alt+G"],
+        ["Ctrl+Alt+M", "Ctrl+Shift+N"],
     ];
     let (mine, defaults) = (hotkeys(s), hotkeys(&d));
-    let mut taken: [Option<Shortcut>; 4] = [None; 4];
-    let mut names: [Option<String>; 4] = Default::default();
-    for i in 0..4 {
+    let mut taken: [Option<Shortcut>; 5] = [None; 5];
+    let mut names: [Option<String>; 5] = Default::default();
+    for i in 0..5 {
         if mine[i].is_empty() && i >= 1 {
             names[i] = Some(String::new()); // turned off
             continue;
@@ -290,6 +305,7 @@ fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
         Some(1) => snip::start(app),
         Some(2) => toggle_tools(app),
         Some(3) => spotlight::toggle(app),
+        Some(4) => overlay::toggle(app),
         _ => {}
     }
 }
@@ -604,6 +620,10 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.snip_hotkey = new.snip_hotkey.trim().to_string();
     new.tools_hotkey = new.tools_hotkey.trim().to_string();
     new.spotlight_hotkey = new.spotlight_hotkey.trim().to_string();
+    new.night_hotkey = new.night_hotkey.trim().to_string();
+    new.night_strength = new.night_strength.clamp(5, 80);
+    new.favourites.dedup();
+    new.favourites.truncate(5);
     new.water_minutes = new.water_minutes.min(240);
     new.posture_minutes = new.posture_minutes.min(240);
     new.break_minutes = new.break_minutes.min(240);
@@ -640,6 +660,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     let _ = app.emit("kiwi://settings", &new);
     island::place(&app);
     phone::set_enabled(new.phone);
+    overlay::settings_changed(&app);
     Ok(new)
 }
 
@@ -683,6 +704,7 @@ fn menu_action(app: &AppHandle, id: &str) {
         "tools" => open_tools(app, None),
         "settings" => open_settings_window(app),
         "reset" => reset_position(app),
+        "night" => overlay::toggle(app),
         "quit" => {
             persist(app);
             app.exit(0);
@@ -718,20 +740,6 @@ fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
     if moved {
         island::place(&app);
     }
-}
-
-/// Speech bubble on/off from the parrot's menu.
-#[tauri::command]
-fn set_speech_bubble(app: AppHandle, on: bool) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let s = {
-        let mut s = state.settings.lock().unwrap();
-        s.speech_bubble = on;
-        s.clone()
-    };
-    write_settings(&state.path, &s)?;
-    let _ = app.emit("kiwi://settings", &s);
-    Ok(())
 }
 
 #[tauri::command]
@@ -815,7 +823,7 @@ pub fn run() {
             );
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
-                shortcuts: Mutex::new([None; 4]),
+                shortcuts: Mutex::new([None; 5]),
                 path,
                 dismiss_gen: AtomicU64::new(0),
                 shown: AtomicBool::new(false),
@@ -830,7 +838,7 @@ pub fn run() {
             activity::start(app.handle());
 
             let handle = app.handle().clone();
-            let [show_key, snip_key, tools_key, spot_key] = register_startup_shortcuts(&handle, &settings);
+            let [show_key, snip_key, tools_key, spot_key, night_key] = register_startup_shortcuts(&handle, &settings);
             {
                 let state = handle.state::<AppState>();
                 let mut guard = state.settings.lock().unwrap();
@@ -840,6 +848,7 @@ pub fn run() {
                     (&mut s.snip_hotkey, snip_key),
                     (&mut s.tools_hotkey, tools_key),
                     (&mut s.spotlight_hotkey, spot_key),
+                    (&mut s.night_hotkey, night_key),
                 ] {
                     if let Some(k) = got {
                         *slot = k;
@@ -856,6 +865,7 @@ pub fn run() {
             apps::init();
             spotlight::setup(&handle);
             nudge::watch(handle.clone());
+            overlay::init(&handle);
             snip::setup(&handle);
             updates::watch(&handle);
             phone::init(&handle, settings.phone);
@@ -920,7 +930,6 @@ pub fn run() {
             set_hit_rects,
             come_home,
             home_corner,
-            set_speech_bubble,
             open_settings,
             snip_screen,
             kiwi_action,
@@ -938,6 +947,17 @@ pub fn run() {
             focus::focus_pomo,
             focus::focus_watch,
             focus::focus_prefs,
+            focus::focus_card,
+            focus::focus_heat,
+            dict::dict_define,
+            pdf::peek_find,
+            pdf::peek_page,
+            overlay::night_toggle,
+            overlay::night_on,
+            overlay::night_look,
+            overlay::sticky_current,
+            overlay::sticky_note,
+            overlay::stickies_changed,
             music::music_now,
             music::music_control,
             music::music_open_app,

@@ -1,0 +1,54 @@
+/**
+ * The two click-through overlays: the night curtain (a warm tint over white
+ * pages) and a ghost sticky note shown on the window it belongs to.
+ */
+import "@fontsource/pixelify-sans/latin-500.css";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
+const TINTS: Record<string, [number, number, number]> = {
+  sepia: [112, 66, 20],
+  amber: [255, 138, 0],
+  dim: [0, 0, 0],
+};
+
+const label = getCurrentWindow().label;
+
+if (label === "curtain") {
+  document.body.style.cssText = "margin:0;height:100vh;transition:background .4s";
+  const paint = async () => {
+    const { tint, strength } = await invoke<{ tint: string; strength: number }>("night_look");
+    const [r, g, b] = TINTS[tint] ?? TINTS.sepia;
+    // Amber and sepia multiply-like: a touch stronger reads as "warm", not "foggy".
+    document.body.style.background = `rgba(${r},${g},${b},${strength / 100})`;
+  };
+  paint();
+  listen("kiwi://settings", paint);
+} else {
+  type Note = { id: string; match: string; text: string };
+  document.head.insertAdjacentHTML(
+    "beforeend",
+    `<style>
+      body{margin:0;height:100vh;display:flex;align-items:flex-start;justify-content:flex-end;font:500 13px/1.35 "Pixelify Sans",system-ui,sans-serif}
+      .note{box-sizing:border-box;max-width:228px;max-height:138px;margin:6px;padding:10px 12px 12px;border-radius:4px 4px 14px 4px;
+        background:linear-gradient(180deg,#fff6a8,#ffe97a);color:#4a3d12;box-shadow:0 6px 16px rgba(0,0,0,.22);
+        transform:rotate(1.2deg);opacity:0;transition:opacity .25s,transform .25s;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+      .note.on{opacity:.93;transform:rotate(1.2deg) translateY(0)}
+      .note b{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.55;margin-bottom:3px}
+    </style>`,
+  );
+  document.body.innerHTML = `<div class="note"><b></b><span></span></div>`;
+  const el = document.querySelector(".note") as HTMLDivElement;
+  const show = (n: Note | null) => {
+    if (!n) return;
+    el.querySelector("b")!.textContent = `📌 ${n.match}`;
+    el.querySelector("span")!.textContent = n.text;
+    el.classList.remove("on");
+    requestAnimationFrame(() => el.classList.add("on"));
+  };
+  listen<Note>("sticky://show", (e) => show(e.payload));
+  invoke<string | null>("sticky_current").then((id) => {
+    if (id) invoke<Note | null>("sticky_note", { id }).then(show);
+  });
+}

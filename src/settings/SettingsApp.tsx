@@ -10,6 +10,7 @@ import { bird, paint, restPose } from "../avatar/sprite";
 import { HotkeyInput } from "./HotkeyInput";
 import { Updates } from "./Updates";
 import { PhonePairing } from "./Phone";
+import { kelvinRgb, nightLayers } from "../shared/kelvin";
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -27,7 +28,7 @@ const PAGES = [
   ["care", "💧", "Wellbeing", "Gentle reminders in his speech bubble. They're on by default; set any to Off."],
   ["keys", "⌨️", "Shortcuts", "Click a shortcut, then press the keys you want."],
   ["focus", "🎯", "Focus", "Help staying on task during a sprint."],
-  ["fav", "⭐", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you click Kiwi.`],
+  ["fav", "⭐", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and hover over Kiwi.`],
   ["spot", "🔎", "Spotlight", "One box for apps, files, books, words and quick answers."],
   ["read", "🌙", "Reading", "Comfort for long nights with scanned textbooks."],
   ["lib", "📚", "Library", "Your textbooks, indexed on this computer for Spotlight and peeks."],
@@ -258,7 +259,7 @@ function KeysPage({ st, set }: P) {
     ["spotlightHotkey", "Spotlight", "Apps, files, books, definitions, the web"],
     ["toolsHotkey", "Toolbox", "Pomodoro, flashcards, calculators…"],
     ["snipHotkey", "Snip the screen", "Copy text, Google Lens, vault, pin or edit"],
-    ["nightHotkey", "Night curtain", "Warm tint over bright pages"],
+    ["nightHotkey", "Night light", "Warm tint over bright pages"],
   ];
   return (
     <>
@@ -270,7 +271,7 @@ function KeysPage({ st, set }: P) {
         ))}
       </Card>
       <Card title="Clicking Kiwi">
-        <Row title="Held key" desc="With this key held, a click opens Spotlight and a long press opens the toolbox.">
+        <Row title="Held key" desc="With this key held: hovering shows your favourite tools, a click opens Spotlight, a long press opens the toolbox.">
           <select value={st.clickModifier} onChange={(e) => set("clickModifier", e.target.value as Settings["clickModifier"])}>
             <option value="ctrl">Ctrl</option>
             <option value="alt">Alt</option>
@@ -354,7 +355,7 @@ function SpotPage({ st, set }: P) {
   const [dict, setDict] = useState<"idle" | "busy" | "ok" | string>("idle");
   const warm = () => {
     setDict("busy");
-    call("dict_define", { word: "kiwi" }).then(() => setDict("ok"), (e) => setDict(String(e)));
+    call("dict_get").then(() => setDict("ok"), (e) => setDict(String(e)));
   };
   return (
     <>
@@ -365,7 +366,7 @@ function SpotPage({ st, set }: P) {
         <Row title="Weather city" desc="Type “weather”. From Open-Meteo, only the city name is sent.">
           <input type="text" value={st.weatherCity} spellCheck={false} placeholder="e.g. Amman" onChange={(e) => set("weatherCity", e.target.value, false)} />
         </Row>
-        <Row title="Offline dictionary" desc="WordNet 3.0, about 10 MB, downloaded once and then fully offline.">
+        <Row title="Dictionary" desc="Type a word, or “define word”. Online it uses Wiktionary (free) and keeps every word you look up; offline it uses WordNet, about 10 MB, downloaded once.">
           <button className="btn" disabled={!inTauri || dict === "busy" || dict === "ok"} onClick={warm}>
             {dict === "busy" ? "Getting it…" : dict === "ok" ? "✓ Ready" : "Get it now"}
           </button>
@@ -386,43 +387,100 @@ function SpotPage({ st, set }: P) {
   );
 }
 
-const TINTS: [string, string, string][] = [
-  ["sepia", "Sepia", "#704214"],
-  ["amber", "Amber", "#ff8a00"],
-  ["dim", "Dim", "#000000"],
+const KELVINS: [number, string][] = [
+  [1900, "Candle"],
+  [2700, "Sunset"],
+  [3400, "Reading"],
+  [4500, "Soft"],
 ];
+const kTrack = `linear-gradient(90deg,${[1200, 2000, 2800, 3600, 4400, 5200, 6500].map((k) => `rgb(${kelvinRgb(k).join(",")})`).join(",")})`;
 
 function ReadPage({ st, set }: P) {
-  const [on, setOn] = useState(false);
+  const [status, setStatus] = useState<{ on: boolean; manual: boolean | null; from: string | null; to: string | null } | null>(null);
+  const refresh = () => inTauri && call<typeof status>("night_status").then(setStatus);
   useEffect(() => {
     if (!inTauri) return;
-    call<boolean>("night_on").then(setOn);
+    refresh();
     let off: (() => void) | undefined;
-    import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("night://state", (e) => setOn(e.payload)).then((u) => (off = u)));
+    import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("night://state", () => refresh()).then((u) => (off = u)));
     return () => off?.();
   }, []);
+  useEffect(() => {
+    const t = setTimeout(refresh, 400); // after the settings are saved
+    return () => clearTimeout(t);
+  }, [st.nightSchedule, st.nightFrom, st.nightTo, st.weatherCity]);
+  const on = !!status?.on;
+  const { warm, shade } = nightLayers(st.nightKelvin, st.nightStrength, st.nightDim);
+  const when =
+    st.nightSchedule === "off"
+      ? "Only when you turn it on."
+      : status?.from
+        ? `Tonight ${status.from} → ${status.to}${status.manual != null ? ` · ${status.manual ? "on" : "off"} by hand until the schedule's next turn` : ""}`
+        : "";
   return (
     <>
-      <Card title="Night curtain">
-        <Row title="Curtain" desc="A click-through tint, so white pages stop glaring. Windows' display settings aren't touched.">
+      <Card title="Night light">
+        <Row title="Night light" desc="A click-through tint over the screen. Windows' own Night light and display settings aren't touched.">
           <Switch on={on} set={() => call("night_toggle")} disabled={!inTauri} />
         </Row>
-        <Row title="Tint">
+        <Row title="Preview" desc="White page, as it will look.">
+          <div className="nl-prev">
+            <div className="nl-page">
+              <b>Chapter 4</b>
+              <i /><i /><i /><i style={{ width: "60%" }} />
+            </div>
+            <div className="nl-tint" style={{ background: `linear-gradient(${shade},${shade}),${warm}` }} />
+          </div>
+        </Row>
+        <Row title="Colour temperature" desc="Lower is warmer. Daylight is about 6500 K.">
+          <span className="slider kelvin">
+            <input type="range" min={1200} max={6500} step={100} value={st.nightKelvin} onChange={(e) => set("nightKelvin", Number(e.target.value))} style={{ background: kTrack }} />
+            <output>{st.nightKelvin} K</output>
+          </span>
+        </Row>
+        <Row title="">
           <div className="swatches">
-            {TINTS.map(([id, name, c]) => (
-              <button key={id} className={st.nightTint === id ? "on" : ""} onClick={() => set("nightTint", id)} title={name}>
-                <i style={{ background: c }} />
+            {KELVINS.map(([k, name]) => (
+              <button key={k} className={st.nightKelvin === k ? "on" : ""} onClick={() => set("nightKelvin", k)}>
+                <i style={{ background: `rgb(${kelvinRgb(k).join(",")})`, opacity: 1 }} />
                 {name}
               </button>
             ))}
           </div>
         </Row>
-        <Row title="Strength">
+        <Row title="Warmth" desc="How much of the colour goes over the screen.">
           <Slider value={st.nightStrength} min={5} max={80} step={5} set={(v) => set("nightStrength", v)} fmt={(v) => `${v}%`} />
+        </Row>
+        <Row title="Dim" desc="Darker than your screen's lowest brightness.">
+          <Slider value={st.nightDim} min={0} max={70} step={5} set={(v) => set("nightDim", v)} fmt={(v) => (v ? `${v}%` : "Off")} />
         </Row>
         <Row title="Only the window in front" desc="Follow your PDF instead of covering every screen.">
           <Switch on={st.nightFollow} set={(v) => set("nightFollow", v)} />
         </Row>
+      </Card>
+      <Card title="Schedule">
+        <Row title="Turn on by itself" desc={when}>
+          <select value={st.nightSchedule} onChange={(e) => set("nightSchedule", e.target.value as Settings["nightSchedule"])}>
+            <option value="off">Off</option>
+            <option value="sun">Sunset to sunrise</option>
+            <option value="custom">Set hours</option>
+          </select>
+        </Row>
+        {st.nightSchedule === "sun" && !st.weatherCity && <Row title="" desc="Set a weather city (Spotlight page) for exact sunset times; until then it's a guess from your time zone." />}
+        {st.nightSchedule === "custom" && (
+          <Row title="Hours">
+            <span className="nl-hours">
+              <input type="time" value={st.nightFrom} onChange={(e) => e.target.value && set("nightFrom", e.target.value)} />
+              <span>to</span>
+              <input type="time" value={st.nightTo} onChange={(e) => e.target.value && set("nightTo", e.target.value)} />
+            </span>
+          </Row>
+        )}
+        {st.nightSchedule !== "off" && (
+          <Row title="Fade" desc="Eases in and out at the ends, so you barely notice.">
+            <Slider value={st.nightFade} min={0} max={60} step={5} set={(v) => set("nightFade", v)} fmt={(v) => (v ? `${v} min` : "Instant")} />
+          </Row>
+        )}
       </Card>
       <Stickies />
     </>

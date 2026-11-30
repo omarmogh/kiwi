@@ -6,25 +6,29 @@ import "@fontsource/pixelify-sans/latin-500.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-
-const TINTS: Record<string, [number, number, number]> = {
-  sepia: [112, 66, 20],
-  amber: [255, 138, 0],
-  dim: [0, 0, 0],
-};
+import { nightLayers } from "../shared/kelvin";
 
 const label = getCurrentWindow().label;
 
 if (label === "curtain") {
-  document.body.style.cssText = "margin:0;height:100vh;transition:background .4s";
+  document.body.style.cssText = "margin:0;height:100vh;transition:background 1.5s";
+  type Look = { kelvin: number; strength: number; dim: number; level: number };
+  let look: Look | null = null;
+  const draw = () => {
+    if (!look) return;
+    const { warm, shade } = nightLayers(look.kelvin, look.strength, look.dim, look.level);
+    document.body.style.background = `linear-gradient(${shade},${shade}),${warm}`;
+  };
   const paint = async () => {
-    const { tint, strength } = await invoke<{ tint: string; strength: number }>("night_look");
-    const [r, g, b] = TINTS[tint] ?? TINTS.sepia;
-    // Amber and sepia multiply-like: a touch stronger reads as "warm", not "foggy".
-    document.body.style.background = `rgba(${r},${g},${b},${strength / 100})`;
+    look = await invoke<Look>("night_look");
+    draw();
   };
   paint();
   listen("kiwi://settings", paint);
+  listen<number>("night://level", (e) => {
+    if (look) look.level = e.payload;
+    draw();
+  });
 } else {
   type Note = { id: string; match: string; text: string };
   document.head.insertAdjacentHTML(

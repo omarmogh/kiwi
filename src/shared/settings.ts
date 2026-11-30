@@ -43,9 +43,14 @@ export interface Settings {
   weatherCity: string;
   /** Toolbox tabs that pop out around Kiwi on a click (at most 5). */
   favourites: string[];
-  /** Night curtain tint, strength (5-80 %), follow the window in front, shortcut. */
-  nightTint: string;
+  /** Night light: colour temperature (K), warmth (5-80 %), dimming (0-70 %), schedule, fade (min). */
+  nightKelvin: number;
   nightStrength: number;
+  nightDim: number;
+  nightSchedule: "off" | "sun" | "custom";
+  nightFrom: string;
+  nightTo: string;
+  nightFade: number;
   nightFollow: boolean;
   nightHotkey: string;
 }
@@ -75,8 +80,13 @@ export const DEFAULT_SETTINGS: Settings = {
   distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"],
   weatherCity: "",
   favourites: [],
-  nightTint: "sepia",
+  nightKelvin: 3000,
   nightStrength: 35,
+  nightDim: 0,
+  nightSchedule: "off",
+  nightFrom: "21:30",
+  nightTo: "07:00",
+  nightFade: 20,
   nightFollow: false,
   nightHotkey: "Ctrl+Alt+N",
 };

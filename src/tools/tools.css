@@ -333,3 +333,20 @@
 .tb .heat i.l2 { background: color-mix(in srgb, var(--accent) 52%, transparent); }
 .tb .heat i.l3 { background: color-mix(in srgb, var(--accent) 76%, transparent); }
 .tb .heat i.l4 { background: var(--accent); }
+.tb .cards-src { display: flex; width: max-content; margin: 0 auto 10px; }
+.tb .anki-h { display: flex; align-items: center; gap: 8px; }
+.tb .anki-h .btn { margin-left: auto; }
+.tb .anki-n { min-width: 26px; text-align: right; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.tb .anki-n.new { color: #3b82f6; }
+.tb .anki-n.learn { color: #ef4444; }
+.tb .anki-n.rev { color: #22a06b; }
+.tb .anki-year { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.tb .anki-year i { aspect-ratio: 1; border-radius: 2px; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.tb .anki-year i.l1 { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.tb .anki-year i.l2 { background: color-mix(in srgb, var(--accent) 52%, transparent); }
+.tb .anki-year i.l3 { background: color-mix(in srgb, var(--accent) 76%, transparent); }
+.tb .anki-year i.l4 { background: var(--accent); }
+.tb .anki-tips { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: 12.5px; line-height: 1.45; }
+.tb .anki-tips a { color: var(--accent); }
+.tb .anki-pick { color: var(--accent); font-weight: 700; }
+.tb .anki-off ol { text-align: left; font-size: 12.5px; line-height: 1.5; margin: 8px 0 12px; padding-left: 20px; }

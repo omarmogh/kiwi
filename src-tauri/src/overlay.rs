@@ -97,16 +97,81 @@ fn ours() -> bool {
     me.is_some_and(|m| fg.ends_with(&m))
 }
 
-// ---------------------------------------------------------------- curtain
+// ---------------------------------------------------------------- night light
 
-/// Curtain on or off (menu, Spotlight, shortcut).
+/// Toggled by hand (menu, Spotlight, shortcut): wins over the schedule until
+/// the schedule itself next turns on or off.
+static MANUAL: Mutex<Option<bool>> = Mutex::new(None);
+/// Was the schedule active at the last check (to spot its edges)?
+static SCHEDULED: AtomicBool = AtomicBool::new(false);
+/// 0..1: how far in the curtain is (fading in and out with the schedule).
+static LEVEL: Mutex<f64> = Mutex::new(0.0);
+
+/// Curtain on or off by hand.
 pub fn toggle(app: &AppHandle) {
     let on = !CURTAIN.load(Ordering::SeqCst);
-    set_curtain(app, on);
+    *MANUAL.lock().unwrap() = Some(on);
+    apply(app, if on { 1.0 } else { 0.0 });
 }
 
-fn set_curtain(app: &AppHandle, on: bool) {
+/// "21:30" -> minutes after midnight.
+pub fn hhmm(t: &str) -> Option<u32> {
+    let (h, m) = t.trim().split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Sunset and sunrise today in local minutes (NOAA's simple formula). Uses the
+/// weather city when set; otherwise guesses the longitude from the time zone.
+fn sun_times(s: &crate::Settings) -> (u32, u32) {
+    let off = crate::sys::utc_offset_min() as f64;
+    let (lat, lon) = crate::weather::coords(&s.weather_city).unwrap_or((30.0, off / 4.0));
+    let (y, m, d, ..) = crate::sys::local_parts(crate::sys::now_ms());
+    let n = (crate::sys::days_from_civil(y, m, d) - crate::sys::days_from_civil(y, 1, 1) + 1) as f64;
+    let tau = std::f64::consts::TAU;
+    let decl = (-23.44f64).to_radians() * (tau / 365.0 * (n + 10.0)).cos();
+    let b = tau * (n - 81.0) / 364.0;
+    let eot = 9.87 * (2.0 * b).sin() - 7.53 * b.cos() - 1.5 * b.sin();
+    let phi = lat.to_radians();
+    let cos_w = ((-0.833f64).to_radians().sin() - phi.sin() * decl.sin()) / (phi.cos() * decl.cos());
+    let w = cos_w.clamp(-1.0, 1.0).acos().to_degrees();
+    let noon = 720.0 - 4.0 * lon - eot + off;
+    let wrap = |x: f64| (x.round() as i64).rem_euclid(1440) as u32;
+    (wrap(noon + 4.0 * w), wrap(noon - 4.0 * w))
+}
+
+/// (from, to) of tonight's schedule in local minutes, if there is one.
+fn window(s: &crate::Settings) -> Option<(u32, u32)> {
+    match s.night_schedule.as_str() {
+        "sun" => Some(sun_times(s)),
+        "custom" => Some((hhmm(&s.night_from)?, hhmm(&s.night_to)?)),
+        _ => None,
+    }
+}
+
+/// How far in the schedule wants the curtain right now: 0 outside, 1 inside,
+/// in between while fading at either end.
+fn scheduled_level(s: &crate::Settings) -> f64 {
+    let Some((from, to)) = window(s) else { return 0.0 };
+    let (.., h, mi, _) = crate::sys::local_parts(crate::sys::now_ms());
+    let now = (h * 60 + mi) as f64;
+    let len = ((to as i64 - from as i64).rem_euclid(1440)) as f64;
+    let into = (now - from as f64).rem_euclid(1440.0);
+    if len == 0.0 || into >= len {
+        return 0.0;
+    }
+    let fade = s.night_fade as f64;
+    if fade < 1.0 {
+        return 1.0;
+    }
+    (into / fade).min((len - into) / fade).clamp(0.05, 1.0)
+}
+
+/// Shows the curtain at `level` (0 hides it).
+fn apply(app: &AppHandle, level: f64) {
+    let on = level > 0.0;
     CURTAIN.store(on, Ordering::SeqCst);
+    *LEVEL.lock().unwrap() = level;
     let app2 = app.clone();
     // Windows are made off the command thread (sync commands deadlock on it).
     tauri::async_runtime::spawn(async move {
@@ -124,10 +189,30 @@ fn set_curtain(app: &AppHandle, on: bool) {
         if let Some(r) = rect {
             place(&w, r);
         }
+        let _ = app.emit_to("curtain", "night://level", level);
         let _ = w.show();
         let _ = app.emit("night://state", true);
         start(&app);
     });
+}
+
+/// One look at the schedule: turns the curtain on, off, or a step further in its fade.
+fn tick(app: &AppHandle) {
+    let s = settings(app);
+    let level = scheduled_level(&s);
+    let active = level > 0.0;
+    if SCHEDULED.swap(active, Ordering::SeqCst) != active {
+        *MANUAL.lock().unwrap() = None; // the schedule's own edge ends a manual choice
+    }
+    let want = match *MANUAL.lock().unwrap() {
+        Some(true) => 1.0,
+        Some(false) => 0.0,
+        None => level,
+    };
+    let have = *LEVEL.lock().unwrap();
+    if (want - have).abs() > 0.01 || (want > 0.0) != CURTAIN.load(Ordering::SeqCst) {
+        apply(app, want);
+    }
 }
 
 #[tauri::command]
@@ -140,24 +225,56 @@ pub fn night_on() -> bool {
     CURTAIN.load(Ordering::SeqCst)
 }
 
-/// Tint and strength for the curtain page.
+/// Colour, strength, dimming and the current fade level for the curtain page.
 #[derive(Serialize)]
 pub struct Look {
-    tint: String,
+    kelvin: u32,
     strength: u32,
+    dim: u32,
+    level: f64,
 }
 
 #[tauri::command]
 pub fn night_look(app: AppHandle) -> Look {
     let s = settings(&app);
-    Look { tint: s.night_tint, strength: s.night_strength }
+    Look { kelvin: s.night_kelvin, strength: s.night_strength, dim: s.night_dim, level: *LEVEL.lock().unwrap() }
 }
 
-/// After the settings change: follow mode may have flipped.
+/// For Settings: on or not, and tonight's times ("19:12", "06:31").
+#[derive(Serialize)]
+pub struct Status {
+    on: bool,
+    manual: Option<bool>,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+#[tauri::command]
+pub async fn night_status(app: AppHandle) -> Status {
+    let s = settings(&app);
+    let win = tauri::async_runtime::spawn_blocking(move || window(&s)).await.ok().flatten();
+    let f = |m: u32| format!("{:02}:{:02}", m / 60, m % 60);
+    Status { on: CURTAIN.load(Ordering::SeqCst), manual: *MANUAL.lock().unwrap(), from: win.map(|w| f(w.0)), to: win.map(|w| f(w.1)) }
+}
+
+/// After the settings change: follow mode, colour or schedule may have changed.
 pub fn settings_changed(app: &AppHandle) {
-    if CURTAIN.load(Ordering::SeqCst) {
-        set_curtain(app, true);
-    }
+    let a = app.clone();
+    thread::spawn(move || {
+        tick(&a);
+        if CURTAIN.load(Ordering::SeqCst) {
+            let level = *LEVEL.lock().unwrap();
+            apply(&a, level);
+        }
+    });
+}
+
+/// Checks the schedule every 20 seconds (cheap: a little arithmetic).
+fn scheduler(app: AppHandle) {
+    thread::spawn(move || loop {
+        tick(&app);
+        thread::sleep(Duration::from_secs(20));
+    });
 }
 
 // ---------------------------------------------------------------- notes
@@ -175,6 +292,7 @@ pub fn stickies_changed(app: AppHandle) {
 
 pub fn init(app: &AppHandle) {
     start(app);
+    scheduler(app.clone());
 }
 
 fn start(app: &AppHandle) {

@@ -207,7 +207,19 @@ function paintScene() {
     const b = Math.ceil(border);
     r.push([pmenu.offsetLeft - b, pmenu.offsetTop - b, pmenu.offsetWidth + 2 * b, pmenu.offsetHeight + 2 * b]);
   }
-  if (orbitOpen) for (const el of orbit.children as HTMLCollectionOf<HTMLElement>) r.push([el.offsetLeft - 3, el.offsetTop - 3, el.offsetWidth + 6, el.offsetHeight + 8]);
+  // While the favourites are out, he and his circles plus a margin are one
+  // "ghost" zone, so the gaps between them don't count as leaving.
+  if (orbitOpen && r.length && orbit.children.length) {
+    let [x0, y0, x1, y1] = [r[0][0], r[0][1], r[0][0] + r[0][2], r[0][1] + r[0][3]];
+    for (const el of orbit.children as HTMLCollectionOf<HTMLElement>) {
+      x0 = Math.min(x0, el.offsetLeft);
+      y0 = Math.min(y0, el.offsetTop);
+      x1 = Math.max(x1, el.offsetLeft + el.offsetWidth);
+      y1 = Math.max(y1, el.offsetTop + el.offsetHeight);
+    }
+    const m = Math.round(clamp(6 * s, 14, 26));
+    r.push([x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m].map(Math.round));
+  }
   const key = JSON.stringify(r);
   if (key !== sentRects) {
     sentRects = key;
@@ -1527,15 +1539,14 @@ addEventListener("mouseup", (e) => {
     }
     return;
   }
-  if (e.button === 0 && press) {
-    poke();
-    if (orbitOpen) hideOrbit();
-    else showOrbit();
-  }
+  if (e.button === 0 && press) poke();
   press = null;
 });
 addEventListener("blur", endGesture);
 addEventListener("mousemove", async (e) => {
+  // Ctrl (the key from Settings) + hover = favourite tools.
+  if (!e.buttons && !gesture && !menuOpen && (clickModifier === "off" ? e.ctrlKey : modifierHeld(e)) && overBird(e)) showOrbit();
+  if (orbitOpen) orbitStay();
   if (press && e.buttons & 1) {
     if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 4) {
       press = null;
@@ -1624,7 +1635,7 @@ function menuItems(): MenuItem[] {
   return [
     { label: "Give an apple", enabled: !props.apple, act: () => feed() },
     { label: "Spotlight", act: () => invoke("open_spotlight") },
-    { label: `Night curtain: ${nightOn ? "on" : "off"}`, act: () => invoke("night_toggle") },
+    { label: `Night light: ${nightOn ? "on" : "off"}`, act: () => invoke("night_toggle") },
     { label: "Toolbox", act: () => invoke("open_toolbox") },
     { label: "Snip the screen", act: () => invoke("snip_screen") },
     ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
@@ -1703,6 +1714,7 @@ let orbitTimer = 0;
 
 /** Up to five favourite tools pop out in little circles over his head. */
 function showOrbit() {
+  if (orbitOpen) return;
   const tabs = favourites.flatMap((id) => TOOL_TABS.filter((t) => t[0] === id));
   if (!tabs.length || kiwi.hidden) return;
   if (menuOpen) closeMenu();
@@ -1734,12 +1746,20 @@ function showOrbit() {
   orbitOpen = true;
   requestAnimationFrame(() => orbit.classList.add("on"));
   dirty();
-  orbitIdle(5000);
+  orbitStay();
 }
 
-function orbitIdle(ms: number) {
+/** The mouse is still around: keep them out (a long fallback in case the leave is missed). */
+function orbitStay() {
   clearTimeout(orbitTimer);
-  orbitTimer = window.setTimeout(hideOrbit, ms);
+  orbitTimer = window.setTimeout(hideOrbit, 12000);
+}
+
+/** The mouse left him and his circles: they drift away after a short grace. */
+function orbitLeave() {
+  if (!orbitOpen) return;
+  clearTimeout(orbitTimer);
+  orbitTimer = window.setTimeout(hideOrbit, 700);
 }
 
 function hideOrbit() {
@@ -1751,7 +1771,6 @@ function hideOrbit() {
   setTimeout(() => orbitOpen || orbit.replaceChildren(), 250);
 }
 
-orbit.addEventListener("mousemove", () => orbitIdle(3500));
 orbit.addEventListener("mousedown", (e) => e.stopPropagation());
 pmenu.addEventListener("mousedown", (e) => e.stopPropagation());
 
@@ -1903,6 +1922,10 @@ async function connectTauri() {
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
   nightOn = !!(await invoke<boolean>("night_on").catch(() => false));
   await listen<boolean>("night://state", (e) => (nightOn = e.payload));
+  await listen<boolean>("kiwi://hover", (e) => {
+    if (!e.payload) orbitLeave();
+    else if (orbitOpen) orbitStay();
+  });
   await listen("kiwi://shown", () => {
     fromPhone();
     appear();

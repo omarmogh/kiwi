@@ -22,6 +22,7 @@ mod store;
 mod pdf;
 mod studio;
 mod weather;
+mod anki;
 mod dict;
 mod overlay;
 mod sys;
@@ -104,10 +105,19 @@ pub struct Settings {
     pub weather_city: String,
     /// Toolbox tabs that pop up around him on a click (at most 5).
     pub favourites: Vec<String>,
-    /// Night curtain: "sepia", "amber" or "dim".
-    pub night_tint: String,
-    /// How strong the curtain is, 5-80 (percent).
+    /// Night light colour temperature in kelvin (1200 candle .. 6500 daylight).
+    pub night_kelvin: u32,
+    /// How strong the warm tint is, 5-80 (percent).
     pub night_strength: u32,
+    /// Extra dimming, 0-70 (percent).
+    pub night_dim: u32,
+    /// "off", "sun" (sunset to sunrise) or "custom".
+    pub night_schedule: String,
+    /// Custom schedule, "HH:MM" local time.
+    pub night_from: String,
+    pub night_to: String,
+    /// Minutes to fade in and out at the ends of the schedule.
+    pub night_fade: u32,
     /// Cover only the window in front instead of every screen.
     pub night_follow: bool,
     /// Turns the night curtain on / off ("" = none).
@@ -143,8 +153,13 @@ impl Default for Settings {
                 .to_vec(),
             weather_city: String::new(),
             favourites: Vec::new(),
-            night_tint: "sepia".into(),
+            night_kelvin: 3000,
             night_strength: 35,
+            night_dim: 0,
+            night_schedule: "off".into(),
+            night_from: "21:30".into(),
+            night_to: "07:00".into(),
+            night_fade: 20,
             night_follow: false,
             night_hotkey: "Ctrl+Alt+N".into(),
         }
@@ -414,6 +429,10 @@ fn watch_cursor(app: AppHandle) {
                 let over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
                 if ignoring[i] != Some(!over) && w.set_ignore_cursor_events(!over).is_ok() {
                     ignoring[i] = Some(!over);
+                    // He hears when the mouse comes and goes (the favourites' grace period).
+                    if i == 0 {
+                        let _ = w.emit_to(*label, "kiwi://hover", over);
+                    }
                 }
                 // The island's preview or widget is out: a fresh click outside it folds it up.
                 if i == 1 && island::OPEN.load(Ordering::SeqCst) {
@@ -622,6 +641,17 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.spotlight_hotkey = new.spotlight_hotkey.trim().to_string();
     new.night_hotkey = new.night_hotkey.trim().to_string();
     new.night_strength = new.night_strength.clamp(5, 80);
+    new.night_kelvin = new.night_kelvin.clamp(1200, 6500);
+    new.night_dim = new.night_dim.min(70);
+    new.night_fade = new.night_fade.min(60);
+    if !["off", "sun", "custom"].contains(&new.night_schedule.as_str()) {
+        new.night_schedule = "off".into();
+    }
+    for t in [&mut new.night_from, &mut new.night_to] {
+        if overlay::hhmm(t).is_none() {
+            *t = "00:00".into();
+        }
+    }
     new.favourites.dedup();
     new.favourites.truncate(5);
     new.water_minutes = new.water_minutes.min(240);
@@ -922,6 +952,7 @@ pub fn run() {
             pdf::pdf_info,
             pdf::pdf_run,
             weather::weather_now,
+            anki::anki,
             get_settings,
             save_settings,
             hide_main,
@@ -950,11 +981,13 @@ pub fn run() {
             focus::focus_card,
             focus::focus_heat,
             dict::dict_define,
+            dict::dict_get,
             pdf::peek_find,
             pdf::peek_page,
             overlay::night_toggle,
             overlay::night_on,
             overlay::night_look,
+            overlay::night_status,
             overlay::sticky_current,
             overlay::sticky_note,
             overlay::stickies_changed,

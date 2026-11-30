@@ -62,6 +62,7 @@ html.demo body { background: #9aa596; padding-top: 40px; }
 .sp.open .kbd { display: none; }
 
 .list { max-height: 470px; overflow-y: auto; padding: 0 6px; }
+.sp.split .list { min-height: 260px; }
 .sp.open .list { border-top: 1px solid var(--line); padding: 4px 6px 6px; }
 .list::-webkit-scrollbar { width: 8px; }
 .list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
@@ -95,6 +96,44 @@ html.demo body { background: #9aa596; padding-top: 40px; }
 .ic.folder svg { fill: #f2c661; stroke: #c9902a; }
 .ic.book { background: var(--accent-soft); color: var(--accent); }
 .ic.file { background: var(--c); letter-spacing: 0.02em; }
+.ic.dict { background: linear-gradient(160deg, #b8463c, #8e2f28); font: 500 12px Georgia, "Times New Roman", serif; box-shadow: inset 2px 0 0 rgba(0,0,0,.18); }
+
+/* ---- definition panel (beside the list, like a real dictionary page) */
+.body { display: flex; min-height: 0; }
+.body .list { flex: 1; min-width: 0; }
+.pv { display: none; }
+.sp.split .body .list { flex: 0 0 290px; border-right: 1px solid var(--line); }
+.sp.split .pv {
+  display: block; flex: 1; min-width: 0; max-height: 470px; overflow-y: auto; padding: 18px 26px 16px;
+  border-top: 1px solid var(--line); user-select: text; cursor: auto;
+}
+.pv::-webkit-scrollbar { width: 8px; }
+.pv::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.pv .hw { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.pv h2 { margin: 0; font: 600 30px/1.1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -0.01em; }
+.pv .ph { color: var(--muted); font: 400 16px "Segoe UI", "Lucida Sans Unicode", sans-serif; }
+.pv .say {
+  align-self: center; margin-left: auto; border: 0; background: var(--soft); color: var(--muted); width: 30px; height: 30px;
+  border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+}
+.pv .say:hover { color: var(--accent); background: var(--accent-soft); }
+.pv .say svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pv .pos { margin: 16px 0 4px; font: italic 500 16px Georgia, "Times New Roman", serif; color: var(--accent); }
+.pv ol { margin: 0; padding-left: 22px; }
+.pv li { margin: 0 0 9px; line-height: 1.45; font-size: 14px; }
+.pv li::marker { color: var(--muted); font-size: 12px; }
+.pv li i { color: var(--muted); display: block; margin-top: 2px; }
+.pv li i::before { content: "“"; }
+.pv li i::after { content: "”"; }
+.pv .syn { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.pv .syn span {
+  font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line); cursor: pointer;
+}
+.pv .syn span:hover { border-color: var(--accent); color: var(--accent); }
+.pv .og { margin: 16px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); font: 500 11px "Pixelify Sans", monospace; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.pv .ogt { margin: 0; line-height: 1.45; }
+.pv .src { margin-top: 14px; font-size: 11px; color: var(--muted); }
+.pv .src a { color: var(--accent); cursor: pointer; text-decoration: underline; }
 
 .none { color: var(--muted); padding: 14px 12px; }
 

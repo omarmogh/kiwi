@@ -53,6 +53,25 @@ fn describe(code: i64, day: bool) -> (&'static str, &'static str) {
     }
 }
 
+static PLACES: Mutex<Vec<(String, f64, f64)>> = Mutex::new(Vec::new());
+
+/// Latitude and longitude of a city (looked up online once, then remembered).
+pub fn coords(city: &str) -> Option<(f64, f64)> {
+    let key = city.trim().to_lowercase();
+    if key.is_empty() {
+        return None;
+    }
+    if let Some(&(_, a, b)) = PLACES.lock().unwrap().iter().find(|p| p.0 == key) {
+        return (!a.is_nan()).then_some((a, b)); // NaN: not found (or offline) this session
+    }
+    let found = get(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&name={}", enc(city)))
+        .ok()
+        .and_then(|geo| Some((geo["results"].get(0)?["latitude"].as_f64()?, geo["results"].get(0)?["longitude"].as_f64()?)));
+    let (lat, lon) = found.unwrap_or((f64::NAN, f64::NAN));
+    PLACES.lock().unwrap().push((key, lat, lon));
+    found
+}
+
 fn fetch(city: &str) -> Result<Weather, String> {
     let geo = get(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&name={}", enc(city)))?;
     let place = geo["results"].get(0).ok_or_else(|| format!("can't find \"{city}\""))?;

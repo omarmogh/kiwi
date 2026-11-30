@@ -1,9 +1,12 @@
-//! Offline dictionary for Spotlight: Princeton's WordNet 3.0 (free, about
-//! 10 MB), fetched once into the app's data folder and unpacked with the
-//! tar.exe that ships with Windows. After that, lookups read the
-//! sorted index files straight from disk: no network and nothing held in memory.
+//! Dictionary for Spotlight, free and keyless:
+//! - online: Wiktionary through dictionaryapi.dev (pronunciation, examples,
+//!   synonyms, sometimes the origin). Every answer is cached on disk, so a
+//!   word you've looked up once works offline for good;
+//! - offline: Princeton's WordNet 3.0 (about 10 MB), fetched once and unpacked
+//!   with the tar.exe that ships with Windows, then read straight from the
+//!   sorted index files: nothing held in memory.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
@@ -18,18 +21,34 @@ const POS: [(&str, &str); 4] = [("noun", "noun"), ("verb", "verb"), ("adj", "adj
 /// Only one download at a time.
 static FETCHING: Mutex<()> = Mutex::new(());
 
-#[derive(Serialize)]
-pub struct Sense {
-    pos: &'static str,
-    gloss: String,
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct Def {
+    pub def: String,
+    #[serde(default)]
+    pub example: Option<String>,
     /// Other words for the same meaning.
-    also: Vec<String>,
+    #[serde(default)]
+    pub synonyms: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub struct Group {
+    pub pos: String,
+    pub defs: Vec<Def>,
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Entry {
-    word: String,
-    senses: Vec<Sense>,
+    pub word: String,
+    #[serde(default)]
+    pub phonetic: Option<String>,
+    pub groups: Vec<Group>,
+    #[serde(default)]
+    pub origin: Option<String>,
+    /// "Wiktionary" or "WordNet".
+    pub source: String,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 fn dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -169,7 +188,7 @@ pub fn define(dict: &Path, word: &str) -> Option<Entry> {
     if w.is_empty() || w.len() > 60 {
         return None;
     }
-    let mut senses = Vec::new();
+    let mut groups: Vec<Group> = Vec::new();
     let mut found = None;
     for (pos, name) in POS {
         for base in bases(dict, pos, &w) {
@@ -181,23 +200,157 @@ pub fn define(dict: &Path, word: &str) -> Option<Entry> {
             for o in offsets.take(4) {
                 if let Some((words, gloss)) = synset(&dict.join(format!("data.{pos}")), o) {
                     let me = base.replace('_', " ");
-                    let also = words.into_iter().filter(|x| !x.eq_ignore_ascii_case(&me)).take(4).collect();
-                    senses.push(Sense { pos: name, gloss, also });
+                    let synonyms = words.into_iter().filter(|x| !x.eq_ignore_ascii_case(&me)).take(5).collect();
+                    // meaning; "an example"; "another"
+                    let (def, rest) = gloss.split_once("; \"").map(|(d, r)| (d, Some(r))).unwrap_or((gloss.as_str(), None));
+                    let example = rest.and_then(|r| r.split('"').next()).map(str::to_string);
+                    let d = Def { def: def.trim().to_string(), example, synonyms };
+                    match groups.iter_mut().find(|g| g.pos == name) {
+                        Some(g) => g.defs.push(d),
+                        None => groups.push(Group { pos: name.to_string(), defs: vec![d] }),
+                    }
                 }
             }
             break;
         }
     }
-    Some(Entry { word: found?, senses })
+    Some(Entry { word: found?, groups, source: "WordNet".into(), ..Default::default() })
 }
 
-/// Definitions of a word, or None when WordNet doesn't know it.
+// ---------------------------------------------------------------- online
+
+fn clean(word: &str) -> Option<String> {
+    let w = word.trim().to_lowercase();
+    let ok = !w.is_empty() && w.len() <= 40 && w.chars().all(|c| c.is_alphabetic() || " -'".contains(c));
+    ok.then_some(w)
+}
+
+fn cache_file(app: &AppHandle, w: &str) -> Option<PathBuf> {
+    let name: String = w.chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    Some(dir(app).ok()?.join("cache").join(format!("{name}.json")))
+}
+
+/// What dictionaryapi.dev sends back (the parts we use).
+#[derive(Deserialize)]
+struct Api {
+    word: String,
+    #[serde(default)]
+    phonetic: Option<String>,
+    #[serde(default)]
+    phonetics: Vec<ApiPhon>,
+    #[serde(default)]
+    origin: Option<String>,
+    #[serde(default)]
+    meanings: Vec<ApiMeaning>,
+    #[serde(default, rename = "sourceUrls")]
+    source_urls: Vec<String>,
+}
+#[derive(Deserialize)]
+struct ApiPhon {
+    #[serde(default)]
+    text: Option<String>,
+}
+#[derive(Deserialize)]
+struct ApiMeaning {
+    #[serde(rename = "partOfSpeech")]
+    pos: String,
+    definitions: Vec<ApiDef>,
+    #[serde(default)]
+    synonyms: Vec<String>,
+}
+#[derive(Deserialize)]
+struct ApiDef {
+    definition: String,
+    #[serde(default)]
+    example: Option<String>,
+    #[serde(default)]
+    synonyms: Vec<String>,
+}
+
+/// Wiktionary, by way of the free dictionaryapi.dev. None when offline or unknown.
+fn online(w: &str) -> Option<Entry> {
+    let url = format!("https://api.dictionaryapi.dev/api/v2/entries/en/{}", w.replace(' ', "%20").replace('\'', "%27"));
+    let resp = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(5)).build().get(&url).call().ok()?;
+    let all: Vec<Api> = resp.into_json().ok()?;
+    let first = all.first()?;
+    let mut e = Entry {
+        word: first.word.clone(),
+        phonetic: first
+            .phonetic
+            .clone()
+            .filter(|p| !p.is_empty())
+            .or_else(|| all.iter().flat_map(|a| &a.phonetics).find_map(|p| p.text.clone().filter(|t| !t.is_empty()))),
+        origin: all.iter().find_map(|a| a.origin.clone().filter(|o| !o.is_empty())),
+        source: "Wiktionary".into(),
+        url: first.source_urls.first().cloned(),
+        groups: vec![],
+    };
+    // The same part of speech from several entries ends up together.
+    for m in all.iter().flat_map(|a| &a.meanings) {
+        let defs = m.definitions.iter().map(|d| Def {
+            def: d.definition.trim().to_string(),
+            example: d.example.clone().filter(|x| x.len() < 300),
+            synonyms: d.synonyms.iter().chain(&m.synonyms).take(5).cloned().collect(),
+        });
+        match e.groups.iter_mut().find(|g| g.pos == m.pos) {
+            Some(g) => g.defs.extend(defs),
+            None => e.groups.push(Group { pos: m.pos.clone(), defs: defs.collect() }),
+        }
+    }
+    for g in &mut e.groups {
+        g.defs.truncate(6);
+    }
+    (!e.groups.is_empty()).then_some(e)
+}
+
+/// The best entry we can get:
+/// - `full`: cache, then Wiktionary online, then WordNet (downloading it if needed);
+/// - not `full` (as you type): cache or WordNet only, no network; Err("not ready")
+///   while WordNet isn't downloaded yet.
+fn lookup(app: &AppHandle, word: &str, full: bool) -> Result<Option<Entry>, String> {
+    let Some(w) = clean(word) else { return Ok(None) };
+    let cache = cache_file(app, &w);
+    if let Some(e) = cache.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str::<Entry>(&t).ok()) {
+        return Ok(Some(e));
+    }
+    let local = || -> Result<Option<Entry>, String> {
+        let d = dir(app)?.join("dict");
+        if !d.join("data.noun").exists() {
+            return Err("not ready".into());
+        }
+        Ok(define(&d, &w))
+    };
+    if !full {
+        return local();
+    }
+    if let Some(e) = online(&w) {
+        if let Some(p) = cache {
+            let _ = std::fs::create_dir_all(p.parent().unwrap());
+            let _ = std::fs::write(p, serde_json::to_string(&e).unwrap_or_default());
+        }
+        // Get the offline dictionary too while we're online, for next time.
+        let a = app.clone();
+        std::thread::spawn(move || {
+            let _ = ready(&a);
+        });
+        return Ok(Some(e));
+    }
+    match local() {
+        Err(_) => Ok(define(&ready(app)?, &w)),
+        r => r,
+    }
+}
+
+/// Fetches the offline dictionary now (Settings button).
 #[tauri::command]
-pub async fn dict_define(app: AppHandle, word: String) -> Result<Option<Entry>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let dict = ready(&app)?;
-        Ok(define(&dict, &word))
-    })
+pub async fn dict_get(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || ready(&app).map(|_| ())).await.map_err(|e| e.to_string())?
+}
+
+/// Definitions of a word, or None when no dictionary knows it.
+#[tauri::command]
+pub async fn dict_define(app: AppHandle, word: String, full: Option<bool>) -> Result<Option<Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || lookup(&app, &word, full.unwrap_or(true)))
     .await
     .map_err(|e| e.to_string())?
 }
@@ -215,8 +368,8 @@ mod tests {
         };
         for w in ["ran", "kidneys", "Nephron", "better", "abandon", "zymurgy"] {
             let e = super::define(&d, w).unwrap_or_else(|| panic!("no entry for {w}"));
-            assert!(!e.senses.is_empty(), "{w}");
-            println!("{w} -> {} | {} {}", e.word, e.senses[0].pos, e.senses[0].gloss);
+            let g = &e.groups[0];
+            println!("{w} -> {} | {} {} | {:?} {:?}", e.word, g.pos, g.defs[0].def, g.defs[0].example, g.defs[0].synonyms);
         }
         assert!(super::define(&d, "qwxzv").is_none());
     }

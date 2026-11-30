@@ -25,12 +25,14 @@ type Row =
   | { type: "answer"; a: Answer }
   | { type: "action"; a: Action }
   | { type: "search"; q: string }
-  | { type: "define"; word: string };
-type Lane = "commands" | "answer" | "apps" | "web" | "books" | "files" | "browser";
+  | { type: "lookup"; word: string }
+  | { type: "dict"; e: Entry };
+type Lane = "commands" | "answer" | "dict" | "apps" | "web" | "books" | "files" | "browser";
 const LANES: [Lane, string][] = [
   ["commands", "Kiwi commands"],
   ["answer", "Quick answer"],
   ["apps", "Apps"],
+  ["dict", "Definition"],
   ["files", "Files"],
   ["books", "Your books"],
   ["browser", "Browser"],
@@ -47,12 +49,16 @@ document.body.innerHTML = `
       <button type="button" class="clear" title="Clear (Esc)" aria-label="Clear">×</button>
       <span class="kbd">Alt Space</span>
     </form>
-    <div class="list" role="listbox"></div>
+    <div class="body">
+      <div class="list" role="listbox"></div>
+      <div class="pv"></div>
+    </div>
     <div class="foot"></div>
   </div>`;
 const $ = <T extends Element>(s: string) => document.querySelector(s) as T;
 const input = $<HTMLInputElement>(".q");
 const list = $<HTMLDivElement>(".list");
+const pv = $<HTMLDivElement>(".pv");
 const foot = $<HTMLDivElement>(".foot");
 const card = $<HTMLDivElement>(".sp");
 {
@@ -90,7 +96,7 @@ function search(q: string) {
     define(g, def[1]);
     return render();
   }
-  if (!a && !ans && /^[a-z][a-z'-]{1,30}$/i.test(t)) lanes.answer.push({ type: "define", word: t });
+  if (!a && !ans && /^[a-z][a-z'-]{1,30}$/i.test(t)) quickDefine(g, t);
   const pk = /^peek\s+(.+?)\s+(?:p\.?\s*|page\s*)?(\d{1,4})$/i.exec(t);
   if (pk) peek(g, pk[1], +pk[2]);
   lanes.web = [{ type: "search", q: t }];
@@ -135,25 +141,91 @@ async function weather(g: number) {
   render();
 }
 
-type Entry = { word: string; senses: { pos: string; gloss: string; also: string[] }[] };
+type Def = { def: string; example?: string | null; synonyms: string[] };
+type Entry = { word: string; phonetic?: string | null; groups: { pos: string; defs: Def[] }[]; origin?: string | null; source: string; url?: string | null };
 
-/** "define word": meanings from the offline dictionary (WordNet). */
+/** Words already looked up online this session (word -> entry, or null if unknown there). */
+const online = new Map<string, Entry | null>();
+
+/** "define word": Wiktionary when online (cached for offline), else WordNet. */
 async function define(g: number, word: string) {
-  lanes.answer = [{ type: "answer", a: { title: "Looking it up…", sub: "The first time, the dictionary downloads once (10 MB)", copy: "" } }];
+  lanes.answer = [{ type: "answer", a: { title: "Looking it up…", sub: "Wiktionary when you're online, the offline dictionary when you're not", copy: "" } }];
   render();
-  const e = await call<Entry | null>("dict_define", { word }).catch((x) => String(x));
+  const e = await call<Entry | null>("dict_define", { word, full: true }).catch((x) => String(x));
   if (g !== gen) return;
-  if (typeof e === "string" || !e || !e.senses.length) {
+  if (typeof e === "string" || !e || !e.groups.length) {
     const a: Answer = typeof e === "string" ? { title: "Dictionary unavailable", sub: e, copy: "" } : { title: `No entry for “${word}”`, sub: "Check the spelling, or try the base form", copy: "" };
     lanes.answer = [{ type: "answer", a }];
   } else {
-    lanes.answer = e.senses.map((s, i) => ({
-      type: "answer" as const,
-      a: { title: (i ? "" : `${e.word} — `) + s.gloss.replace(/;\s*"[^]*$/, ""), sub: [s.pos, s.also.length ? `also: ${s.also.join(", ")}` : "", (/"[^"]+"/.exec(s.gloss) ?? [""])[0]].filter(Boolean).join(" · "), copy: s.gloss },
-    }));
+    online.set(word.toLowerCase(), e);
+    lanes.answer = [];
+    lanes.dict = [{ type: "dict", e }];
+    sel = 0;
   }
   render();
 }
+
+/** As you type a single word: the offline/cached entry, no network. */
+async function quickDefine(g: number, word: string) {
+  const e = online.get(word.toLowerCase()) ?? (await call<Entry | null>("dict_define", { word, full: false }).catch((x) => String(x)));
+  if (g !== gen) return;
+  if (e === "not ready") lanes.dict = [{ type: "lookup", word }];
+  else if (e && typeof e !== "string" && e.groups.length) lanes.dict = [{ type: "dict", e }];
+  else return;
+  render();
+}
+
+/** The selected offline entry gets swapped for the richer Wiktionary one when online. */
+let upgradeTimer = 0;
+function upgrade(e: Entry) {
+  clearTimeout(upgradeTimer);
+  const w = e.word.toLowerCase();
+  if (e.source !== "WordNet" || online.has(w)) return;
+  const g = gen;
+  upgradeTimer = window.setTimeout(async () => {
+    const r = await call<Entry | null>("dict_define", { word: w, full: true }).catch(() => null);
+    online.set(w, r && r.source !== "WordNet" ? r : null);
+    if (g !== gen || !r || r.source === "WordNet") return;
+    for (const rs of Object.values(lanes)) rs?.forEach((row, i) => row.type === "dict" && row.e === e && (rs[i] = { type: "dict", e: r }));
+    render();
+  }, 350);
+}
+
+/** Apple-style definition panel. */
+function preview(e: Entry) {
+  const groups = e.groups
+    .map(
+      (g) => `<div class="pos">${esc(g.pos)}</div><ol>${g.defs
+        .map(
+          (d) => `<li>${esc(d.def)}${d.example ? ` <i>${esc(d.example)}</i>` : ""}${
+            d.synonyms.length ? `<div class="syn">${d.synonyms.map((x) => `<span data-w="${esc(x)}">${esc(x)}</span>`).join("")}</div>` : ""
+          }</li>`,
+        )
+        .join("")}</ol>`,
+    )
+    .join("");
+  return `<div class="hw"><h2>${esc(e.word)}</h2>${e.phonetic ? `<span class="ph">| ${esc(e.phonetic.replace(/^\/|\/$/g, ""))} |</span>` : ""}<button class="say" title="Say it">${SVG.speaker}</button></div>
+    ${groups}
+    ${e.origin ? `<div class="og">Origin</div><p class="ogt">${esc(e.origin)}</p>` : ""}
+    <div class="src">${e.source === "WordNet" ? "WordNet · offline" : `Wiktionary · CC BY-SA${e.url ? ` · <a data-url="${esc(e.url)}">Open page</a>` : ""}`}</div>`;
+}
+
+pv.addEventListener("click", (e) => {
+  const el = e.target as HTMLElement;
+  const r = rows[sel];
+  if (el.closest(".say") && r?.type === "dict") {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(r.e.word);
+    u.lang = "en-GB";
+    speechSynthesis.speak(u);
+  } else if (el.dataset.w) {
+    input.value = `define ${el.dataset.w}`;
+    search(input.value);
+  } else if (el.dataset.url) {
+    call("spotlight_open", { kind: "url", target: el.dataset.url, page: 0, reveal: false }).catch(() => {});
+  }
+  input.focus();
+});
 
 /** "peek guyton 143": that page of a library book in a floating window. */
 async function peek(g: number, book: string, page: number) {
@@ -182,6 +254,7 @@ const SVG = {
   star: `<svg viewBox="0 0 24 24"><path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg>`,
   bolt: `<svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>`,
   eq: `<svg viewBox="0 0 24 24"><path d="M6 9.5h12M6 14.5h12"/></svg>`,
+  speaker: `<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>`,
 };
 
 function hue(s: string) {
@@ -194,7 +267,7 @@ function icon(r: Row): string {
   if (r.type === "answer") return `<i class="ic eq">${SVG.eq}</i>`;
   if (r.type === "action") return `<i class="ic bolt">${SVG.bolt}</i>`;
   if (r.type === "search") return `<i class="ic plain">${SVG.search}</i>`;
-  if (r.type === "define") return `<i class="ic eq">Aa</i>`;
+  if (r.type === "dict" || r.type === "lookup") return `<i class="ic dict">Aa</i>`;
   const it = r.item;
   switch (it.kind) {
     case "suggest":
@@ -233,7 +306,8 @@ function text(r: Row): [string, string] {
   if (r.type === "answer") return [esc(r.a.title), esc(r.a.sub)];
   if (r.type === "action") return [esc(r.a.title), esc(r.a.sub)];
   if (r.type === "search") return [`Search Google for “${esc(r.q)}”`, ""];
-  if (r.type === "define") return [`Look up definition of “${esc(r.word)}”`, "Offline dictionary"];
+  if (r.type === "lookup") return [`Look up definition of “${esc(r.word)}”`, "Free dictionary · works offline after the first time"];
+  if (r.type === "dict") return [esc(r.e.word), esc(r.e.groups[0]?.defs[0]?.def ?? "")];
   return [mark(r.item.title), r.item.kind === "suggest" ? "" : mark(r.item.sub)];
 }
 
@@ -259,13 +333,27 @@ function render() {
   sel = Math.min(sel, Math.max(0, rows.length - 1));
   card.classList.toggle("open", !!input.value.trim());
   footer();
+  side();
+}
+
+/** The definition panel beside the list, while a definition row is selected. */
+function side() {
+  const r = rows[sel];
+  const on = r?.type === "dict";
+  if (on) {
+    pv.innerHTML = preview(r.e);
+    pv.scrollTop = 0;
+    upgrade(r.e);
+  }
+  card.classList.toggle("split", on);
   fit();
 }
 
 function hint(r: Row) {
   if (r.type === "answer") return "Copy ↵";
   if (r.type === "action") return "Run ↵";
-  if (r.type === "define") return "Define ↵";
+  if (r.type === "lookup") return "Define ↵";
+  if (r.type === "dict") return "Copy ↵";
   if (r.type === "item" && r.item.kind === "book") return `Open p.${r.item.page} ↵`;
   return "↵";
 }
@@ -286,15 +374,19 @@ function select(i: number) {
   list.querySelectorAll(".row").forEach((el) => el.classList.toggle("on", Number((el as HTMLElement).dataset.i) === sel));
   list.querySelector(".row.on")?.scrollIntoView({ block: "nearest" });
   footer();
+  side();
 }
 
 let lastH = 0;
+let lastW = 680;
 function fit() {
   requestAnimationFrame(() => {
     const h = Math.ceil(card.getBoundingClientRect().height) + 24;
-    if (h !== lastH && inTauri) {
+    const w = card.classList.contains("split") ? 940 : 680;
+    if ((h !== lastH || w !== lastW) && inTauri) {
       lastH = h;
-      call("spotlight_size", { height: h }).catch(() => {});
+      lastW = w;
+      call("spotlight_size", { height: h, width: w }).catch(() => {});
     }
   });
 }
@@ -308,9 +400,15 @@ async function run(r: Row | undefined, reveal = false) {
     flash("Copied " + r.a.copy);
     return;
   }
-  if (r.type === "define") {
+  if (r.type === "lookup") {
     input.value = `define ${r.word}`;
     search(input.value);
+    return;
+  }
+  if (r.type === "dict") {
+    const d = r.e.groups[0]?.defs[0]?.def ?? "";
+    await navigator.clipboard.writeText(`${r.e.word}: ${d}`).catch(() => {});
+    flash(`Copied the meaning of ${r.e.word}`);
     return;
   }
   if (r.type === "action") {

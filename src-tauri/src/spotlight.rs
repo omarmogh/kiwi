@@ -115,10 +115,19 @@ pub fn spotlight_hide(app: AppHandle) {
 }
 
 /// The page fits the window to its content, so the empty area never blocks clicks.
+/// A wider window (the dictionary panel) grows from the middle, so it stays centred.
 #[tauri::command]
-pub fn spotlight_size(app: AppHandle, height: f64) {
+pub fn spotlight_size(app: AppHandle, height: f64, width: Option<f64>) {
     if let Some(w) = app.get_webview_window("spotlight") {
-        let _ = w.set_size(LogicalSize::new(WIDTH, height.clamp(60.0, 640.0)));
+        let width = width.unwrap_or(WIDTH).clamp(WIDTH, 980.0);
+        let scale = w.scale_factor().unwrap_or(1.0);
+        if let (Ok(pos), Ok(size)) = (w.outer_position(), w.outer_size()) {
+            let grow = (width * scale) as i32 - size.width as i32;
+            if grow.abs() > 2 {
+                let _ = w.set_position(PhysicalPosition::new(pos.x - grow / 2, pos.y));
+            }
+        }
+        let _ = w.set_size(LogicalSize::new(width, height.clamp(60.0, 640.0)));
     }
 }
 

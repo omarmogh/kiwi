@@ -83,6 +83,10 @@ function search(q: string) {
   if (!t) return render();
   const cq = commandQuery(t);
   if (/^weather$/i.test(cq ?? t)) weather(g);
+  if (cq != null && /^(pdf\s?notes?|notes?\s?pdf|pn)\b/.test(cq)) {
+    pdfNotes(g, cq.replace(/^\S+\s*(notes?\b\s*)?/, ""));
+    return render();
+  }
   if (cq != null) {
     const timer = action(cq);
     lanes.commands = [...(timer ? [timer] : []), ...commands(cq)].map((a) => ({ type: "action" as const, a }));
@@ -121,6 +125,29 @@ function search(q: string) {
       render();
     }, () => {});
   }, 110);
+}
+
+// ---------------------------------------------------------------- reader notes
+
+type PdfNote = { page: number; kind: string; text?: string; quote?: string };
+let notesCache: { at: number; v: Record<string, PdfNote[]> } | null = null;
+
+/** "> pdfnote word": your highlights and notes from Kiwi Reader. */
+async function pdfNotes(g: number, q: string) {
+  if (!notesCache || Date.now() - notesCache.at > 15000) notesCache = { at: Date.now(), v: (await call<Record<string, PdfNote[]> | null>("store_get", { name: "reader-notes" }).catch(() => null)) ?? {} };
+  if (g !== gen) return;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows: Row[] = [];
+  for (const [path, anns] of Object.entries(notesCache.v))
+    for (const a of anns) {
+      const body = `${a.text ?? ""} ${a.quote ?? ""}`.trim();
+      if (!body || !words.every((w) => body.toLowerCase().includes(w))) continue;
+      const file = path.split(/[\\/]/).pop()!.replace(/\.pdf$/i, "");
+      rows.push({ type: "action", a: { title: (a.text || `“${a.quote}”`).slice(0, 120), sub: `${a.text && a.quote ? `“${a.quote.slice(0, 60)}” · ` : ""}${file} · p. ${a.page + 1}`, cmd: "open_reader", args: { path, page: a.page + 1 } } });
+      if (rows.length >= 40) break;
+    }
+  lanes.commands = rows.length ? rows : [{ type: "action", a: { title: words.length ? "No notes match" : "No PDF notes yet", sub: "Highlight or add notes in Kiwi Reader", cmd: "open_reader" } }];
+  render();
 }
 
 type Weather = { city: string; temp: number; high: number; low: number; icon: string; text: string };

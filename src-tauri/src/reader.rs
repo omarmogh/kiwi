@@ -31,7 +31,8 @@ impl Docs {
                 e => format!("Can't open this PDF ({e})"),
             })?;
             self.open.push((path.to_string(), doc));
-            if self.open.len() > 3 {
+            // Room for a few tabs side by side; each open PDF costs little.
+            if self.open.len() > 6 {
                 self.open.remove(0);
             }
         }
@@ -46,11 +47,13 @@ struct Queue {
 
 static QUEUE: OnceLock<Queue> = OnceLock::new();
 static PENDING: Mutex<Option<(String, i64)>> = Mutex::new(None);
+static OCR_DIR: OnceLock<PathBuf> = OnceLock::new();
 
 /// Starts the render worker (idle until the reader is used).
 pub fn init(models: PathBuf) {
     let q = QUEUE.get_or_init(|| Queue { tasks: Mutex::new(Vec::new()), ready: Condvar::new() });
     let _ = q;
+    let _ = OCR_DIR.set(models.parent().unwrap_or(&models).join("reader-ocr"));
     std::thread::Builder::new()
         .name("reader".into())
         .spawn(move || {
@@ -188,7 +191,7 @@ pub async fn reader_open(path: String) -> Result<Doc, String> {
 }
 
 /// Lines of text on a page, as fractions of the page, for selecting text.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Seg {
     x: f32,
     y: f32,
@@ -208,10 +211,27 @@ pub struct Link {
     uri: Option<String>,
 }
 
+/// A form field you can fill in (text, tick box, radio button).
+#[derive(Serialize)]
+pub struct Field {
+    idx: i32,
+    kind: &'static str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    value: String,
+    checked: bool,
+    multiline: bool,
+}
+
 #[derive(Serialize)]
 pub struct Layer {
     segs: Vec<Seg>,
     links: Vec<Link>,
+    fields: Vec<Field>,
+    /// No text at all: a scan, which OCR can make readable.
+    scanned: bool,
 }
 
 /// Text (for selecting) and links on a page, as fractions of the page.
@@ -237,8 +257,23 @@ pub async fn reader_text(path: String, page: i32) -> Result<Layer, String> {
                 links.push(Link { x: r.left().value / pw, y: (ph - r.top().value) / ph, w: r.width().value / pw, h: r.height().value / ph, page: to, uri });
             }
         }
+        let mut fields = Vec::new();
+        for (idx, a) in p.annotations().iter().enumerate() {
+            let Some(f) = a.as_form_field() else { continue };
+            let Ok(r) = a.bounds() else { continue };
+            let (kind, value, checked, multiline) = if let Some(t) = f.as_text_field() {
+                ("text", t.value().unwrap_or_default(), false, t.is_multiline())
+            } else if let Some(c) = f.as_checkbox_field() {
+                ("check", String::new(), c.is_checked().unwrap_or(false), false)
+            } else if let Some(c) = f.as_radio_button_field() {
+                ("radio", String::new(), c.is_checked().unwrap_or(false), false)
+            } else {
+                continue;
+            };
+            fields.push(Field { idx: idx as i32, kind, x: r.left().value / pw, y: (ph - r.top().value) / ph, w: r.width().value / pw, h: r.height().value / ph, value, checked, multiline });
+        }
         let text = p.text().map_err(err)?;
-        let segs = text
+        let segs: Vec<Seg> = text
             .segments()
             .iter()
             .filter_map(|s| {
@@ -247,7 +282,8 @@ pub async fn reader_text(path: String, page: i32) -> Result<Layer, String> {
                 (!t.trim().is_empty()).then(|| Seg { x: r.left().value / pw, y: (ph - r.top().value) / ph, w: r.width().value / pw, h: r.height().value / ph, t })
             })
             .collect();
-        Ok(Layer { segs, links })
+        let scanned = segs.is_empty();
+        Ok(Layer { segs, links, fields, scanned })
     })
     .await
 }
@@ -284,6 +320,12 @@ pub async fn reader_find(path: String, text: String, from: i32, count: i32) -> R
             let Ok(p) = d.pages().get(i) else { continue };
             let Ok(t) = p.text() else { continue };
             let all = t.all();
+            if all.trim().is_empty() {
+                if let Some(f) = ocr_find(&path, i, &needle) {
+                    out.push(f);
+                }
+                continue;
+            }
             let lower = all.to_lowercase();
             let Some(at) = lower.find(&needle) else { continue };
             let (pw, ph) = (p.width().value.max(1.0), p.height().value.max(1.0));
@@ -474,7 +516,8 @@ fn markup<'a, A: PdfPageAnnotationCommon>(an: &mut A, a: &Ann, bounds: PdfRect) 
 /// Writes the marks into a copy of the PDF as real annotations, so any PDF
 /// app shows them. The original file is never changed.
 #[tauri::command]
-pub async fn reader_export(app: AppHandle, path: String, anns: Vec<Ann>) -> Result<Option<String>, String> {
+pub async fn reader_export(app: AppHandle, path: String, anns: Vec<Ann>, #[allow(unused)] fields: Option<Vec<FieldVal>>) -> Result<Option<String>, String> {
+    let fields = fields.unwrap_or_default();
     use tauri_plugin_dialog::DialogExt;
     let src = std::path::PathBuf::from(&path);
     let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -558,6 +601,20 @@ pub async fn reader_export(app: AppHandle, path: String, anns: Vec<Ann>) -> Resu
                 _ => {}
             }
         }
+        for f in &fields {
+            let Ok(page) = doc.pages().get(f.page) else { continue };
+            let Ok(mut a) = page.annotations().get(f.idx as usize) else { continue };
+            let Some(ff) = a.as_form_field_mut() else { continue };
+            if let Some(t) = ff.as_text_field_mut() {
+                let _ = t.set_value(f.value.as_deref().unwrap_or(""));
+            } else if let Some(c) = ff.as_checkbox_field_mut() {
+                let _ = c.set_checked(f.checked.unwrap_or(false));
+            } else if let Some(c) = ff.as_radio_button_field_mut() {
+                if f.checked == Some(true) {
+                    let _ = c.set_checked();
+                }
+            }
+        }
         doc.save_to_file(&out2).map_err(err)?;
         Ok(())
     })
@@ -571,4 +628,189 @@ pub fn reader_open_url(url: String) {
     if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
         crate::sys::shell_open(&url);
     }
+}
+
+/// A filled-in form field to write into the saved copy.
+#[derive(Deserialize)]
+pub struct FieldVal {
+    page: i32,
+    idx: i32,
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    checked: Option<bool>,
+}
+
+// ---------------------------------------------------------------- OCR for scans
+
+/// Cache file for one page's recognised text; the key changes when the file does.
+fn ocr_file(path: &str, page: i32) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let meta = std::fs::metadata(path).ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.hash(&mut h);
+    meta.len().hash(&mut h);
+    meta.modified().ok().hash(&mut h);
+    Some(OCR_DIR.get()?.join(format!("{:016x}-{page}.json", h.finish())))
+}
+
+fn ocr_cached(path: &str, page: i32) -> Option<Vec<Seg>> {
+    serde_json::from_slice(&std::fs::read(ocr_file(path, page)?).ok()?).ok()
+}
+
+fn ocr_find(path: &str, page: i32, needle: &str) -> Option<Found> {
+    let lines = ocr_cached(path, page)?;
+    let mut rects = Vec::new();
+    let mut snippet = String::new();
+    for l in &lines {
+        let lower = l.t.to_lowercase();
+        let n = lower.chars().count().max(1) as f32;
+        for (at, _) in lower.match_indices(needle) {
+            let a = lower[..at].chars().count() as f32;
+            let k = needle.chars().count() as f32;
+            rects.push([l.x + l.w * a / n, l.y, l.w * k / n, l.h]);
+            if snippet.is_empty() {
+                snippet = l.t.clone();
+            }
+        }
+    }
+    (!rects.is_empty()).then(|| Found { page, rects, snippet })
+}
+
+/// Reads a scanned page with Windows' own offline OCR, once; later visits
+/// (and Find) use the saved result.
+#[tauri::command]
+pub async fn reader_ocr(path: String, page: i32) -> Result<Vec<Seg>, String> {
+    if let Some(s) = ocr_cached(&path, page) {
+        return Ok(s);
+    }
+    let p2 = path.clone();
+    let (w, h, rgb) = job(move |docs| {
+        let d = docs.get(&p2)?;
+        let p = d.pages().get(page).map_err(err)?;
+        let img = p.render_with_config(&PdfRenderConfig::new().set_maximum_width(2400).set_maximum_height(2400)).map_err(err)?.as_image().map_err(err)?.to_rgb8();
+        Ok((img.width() as usize, img.height() as usize, img.into_raw()))
+    })
+    .await?;
+    let segs = tauri::async_runtime::spawn_blocking(move || ocr::lines(w, h, &rgb)).await.map_err(err)??;
+    if let Some(f) = ocr_file(&path, page) {
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(f, serde_json::to_vec(&segs).unwrap_or_default());
+    }
+    Ok(segs)
+}
+
+#[cfg(windows)]
+mod ocr {
+    use super::Seg;
+    use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+    use windows::Media::Ocr::OcrEngine;
+    use windows::Storage::Streams::DataWriter;
+
+    /// Lines of text with their boxes, as fractions of the image.
+    pub fn lines(w: usize, h: usize, rgb: &[u8]) -> Result<Vec<Seg>, String> {
+        let e = |e: windows::core::Error| format!("Couldn't read the page ({})", e.message());
+        let mut bgra = Vec::with_capacity(w * h * 4);
+        for p in rgb.chunks_exact(3) {
+            bgra.extend_from_slice(&[p[2], p[1], p[0], 255]);
+        }
+        let dw = DataWriter::new().map_err(e)?;
+        dw.WriteBytes(&bgra).map_err(e)?;
+        let bmp = SoftwareBitmap::CreateCopyFromBuffer(&dw.DetachBuffer().map_err(e)?, BitmapPixelFormat::Bgra8, w as i32, h as i32).map_err(e)?;
+        let eng = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| "Windows has no OCR language installed.".to_string())?;
+        let res = eng.RecognizeAsync(&bmp).map_err(e)?.join().map_err(e)?;
+        let (fw, fh) = (w as f32, h as f32);
+        let mut out = Vec::new();
+        for line in res.Lines().map_err(e)? {
+            let (mut l, mut t, mut r, mut b) = (f32::MAX, f32::MAX, 0f32, 0f32);
+            for word in line.Words().map_err(e)? {
+                let x = word.BoundingRect().map_err(e)?;
+                l = l.min(x.X);
+                t = t.min(x.Y);
+                r = r.max(x.X + x.Width);
+                b = b.max(x.Y + x.Height);
+            }
+            if r > l {
+                out.push(Seg { x: l / fw, y: t / fh, w: (r - l) / fw, h: (b - t) / fh, t: line.Text().map_err(e)?.to_string() });
+            }
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(not(windows))]
+mod ocr {
+    pub fn lines(_: usize, _: usize, _: &[u8]) -> Result<Vec<super::Seg>, String> {
+        Err("Reading scans needs Windows.".into())
+    }
+}
+
+// ---------------------------------------------------------------- combine, extract
+
+fn save_as(app: &AppHandle, title: &str, near: &str, name: String) -> Option<PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app.dialog().file().set_title(title).add_filter("PDF", &["pdf"]).set_file_name(name);
+    if let Some(dir) = std::path::Path::new(near).parent() {
+        d = d.set_directory(dir);
+    }
+    d.blocking_save_file().and_then(|f| f.into_path().ok())
+}
+
+#[tauri::command]
+pub async fn reader_pick_many(app: AppHandle) -> Vec<String> {
+    use tauri_plugin_dialog::DialogExt;
+    app.dialog()
+        .file()
+        .set_title("Pick PDFs")
+        .add_filter("PDF", &["pdf"])
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Joins PDFs, in order, into a new file.
+#[tauri::command]
+pub async fn reader_merge(app: AppHandle, paths: Vec<String>) -> Result<Option<String>, String> {
+    let Some(first) = paths.first().cloned() else { return Ok(None) };
+    let Some(out) = save_as(&app, "Save the combined PDF", &first, "Combined.pdf".into()) else { return Ok(None) };
+    if paths.iter().any(|p| std::path::Path::new(p) == out) {
+        return Err("Pick a new name: the originals stay as they are.".into());
+    }
+    let o = out.clone();
+    job(move |docs| {
+        let pdf = crate::pdf::engine(&docs.dir)?;
+        let mut doc = pdf.create_new_pdf().map_err(err)?;
+        for p in &paths {
+            let src = pdf.load_pdf_from_file(p, None).map_err(|e| format!("{}: {e}", std::path::Path::new(p).file_name().unwrap_or_default().to_string_lossy()))?;
+            doc.pages_mut().append(&src).map_err(err)?;
+        }
+        doc.save_to_file(&o).map_err(err)
+    })
+    .await?;
+    Ok(Some(out.to_string_lossy().into_owned()))
+}
+
+/// Saves some pages ("1-3, 8") as their own PDF.
+#[tauri::command]
+pub async fn reader_extract(app: AppHandle, path: String, pages: String) -> Result<Option<String>, String> {
+    let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(out) = save_as(&app, "Save these pages", &path, format!("{stem} (pages {}).pdf", pages.replace(' ', ""))) else { return Ok(None) };
+    if std::path::Path::new(&path) == out {
+        return Err("Pick a new name: the original stays as it is.".into());
+    }
+    let o = out.clone();
+    job(move |docs| {
+        let pdf = crate::pdf::engine(&docs.dir)?;
+        let src = pdf.load_pdf_from_file(&path, None).map_err(err)?;
+        let mut doc = pdf.create_new_pdf().map_err(err)?;
+        doc.pages_mut().copy_pages_from_document(&src, &pages.replace(' ', ""), 0).map_err(err)?;
+        doc.save_to_file(&o).map_err(err)
+    })
+    .await?;
+    Ok(Some(out.to_string_lossy().into_owned()))
 }

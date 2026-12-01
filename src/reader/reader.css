@@ -402,3 +402,8 @@ svg.i { display: block; flex: none; }
   .hero { flex-direction: column; align-items: flex-start; gap: 14px; }
   .hero img { width: 110px; }
 }
+.pane { overflow: hidden; }
+@container (max-width: 440px) {
+  .bar-top .find { display: none; }
+  .bar-top { gap: 2px; padding: 6px 4px; }
+}

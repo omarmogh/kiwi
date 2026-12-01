@@ -174,9 +174,11 @@ export function Reader(P: PaneProps) {
   };
   useLayoutEffect(() => {
     measure();
-    const ro = new ResizeObserver(measure);
+    // While the split divider is dragged, pages keep their size; one re-fit at the end.
+    const ro = new ResizeObserver(() => document.documentElement.dataset.resizing || measure());
     box.current && ro.observe(box.current);
-    return () => ro.disconnect();
+    addEventListener("kiwi:resized", measure);
+    return () => (ro.disconnect(), removeEventListener("kiwi:resized", measure));
   }, [reading]);
 
   const LRef = useRef(L);

@@ -270,11 +270,29 @@ function App() {
   const divider = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
+    // Move the panes straight in the page (no React work per move), at most once a frame.
     const r = panesEl.current!.getBoundingClientRect();
-    el.onpointermove = (m) => setRatio(clamp((m.clientX - r.left) / r.width, 0.2, 0.8));
-    el.onpointerup = () => {
-      el.onpointermove = el.onpointerup = null;
-      setRatio((v) => (localStorage.setItem("kiwi.readerSplit", String(v)), v));
+    const [a, b] = [...panesEl.current!.querySelectorAll<HTMLElement>(":scope > .pane")];
+    const root = document.documentElement;
+    root.dataset.resizing = "1";
+    let v = ratio,
+      frame = 0;
+    el.onpointermove = (m) => {
+      v = clamp((m.clientX - r.left) / r.width, 0.2, 0.8);
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        a.style.flexBasis = `${v * 100}%`;
+        b.style.flexBasis = `${(1 - v) * 100}%`;
+      });
+    };
+    el.onpointerup = el.onpointercancel = () => {
+      el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      cancelAnimationFrame(frame);
+      delete root.dataset.resizing;
+      setRatio(v);
+      localStorage.setItem("kiwi.readerSplit", String(v));
+      requestAnimationFrame(() => dispatchEvent(new Event("kiwi:resized")));
     };
   };
 

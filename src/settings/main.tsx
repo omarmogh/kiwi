@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import "@fontsource/pixelify-sans/latin-500.css";
 import { SettingsApp } from "./SettingsApp";
 import "./settings.css";
 

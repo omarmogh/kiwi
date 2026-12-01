@@ -16,7 +16,7 @@ function keyName(code: string): string {
  * Click, then press the combination you want. Requires at least one modifier
  * (Ctrl/Alt/Shift/Win) unless it's a function key, so it can't hijack typing.
  */
-export function HotkeyInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function HotkeyInput({ value, onChange, optional }: { value: string; onChange: (v: string) => void; optional?: boolean }) {
   const [recording, setRecording] = useState(false);
   const [hint, setHint] = useState("");
 
@@ -48,8 +48,11 @@ export function HotkeyInput({ value, onChange }: { value: string; onChange: (v: 
         onBlur={() => setRecording(false)}
         onKeyDown={onKeyDown}
       >
-        {recording ? "Press keys…" : value.split("+").map((k) => <kbd key={k}>{k}</kbd>)}
+        {recording ? "Press keys…" : value ? value.split("+").map((k) => <kbd key={k}>{k}</kbd>) : <span className="off">Off</span>}
       </button>
+      {optional && value && !recording && (
+        <button className="clr" title="Turn this shortcut off" onClick={() => onChange("")}>×</button>
+      )}
       {recording && hint && <small className="hint">{hint}</small>}
     </span>
   );

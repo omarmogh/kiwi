@@ -1,6 +1,6 @@
 [package]
 name = "kiwi"
-version = "0.2.0"
+version = "0.3.0"
 description = "Kiwi - offline desktop study companion"
 edition = "2021"
 
@@ -18,30 +18,27 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Voice: offline VAD (Silero), speech recognition (Parakeet) and speech (Kokoro).
-# Static build from prebuilt libs: no cmake, no clang, no DLLs to ship.
-sherpa-onnx = "2.0.3"
-# Microphone and speaker I/O.
-cpal = "0.15"
-# HTTP to the on-device LLM server (Ollama) and to free online models (HTTPS).
+# HTTP: Spotlight suggestions and Google Lens uploads.
 ureq = { version = "2", features = ["json"] }
-# Online API keys live in Windows Credential Manager, not in the settings file.
-keyring = { version = "3", features = ["windows-native"] }
 # Reference library: full-text index (SQLite FTS5, BM25 ranking), PDF text
 # via Pdfium (loaded from pdfium.dll at run time), EPUB, and file picker.
 rusqlite = { version = "0.37", features = ["bundled"] }
-pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe", "image_latest"] }
+# JPEG in/out for the PDF tools (photos to PDF, shrink scans).
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 epub = "2"
 tauri-plugin-dialog = "2"
-# Screen snips: clipboard bitmap to PNG data URL for the chat window.
+# Screen snips: clipboard bitmap to PNG for the vault, pins and Lens.
 png = "0.18"
 base64 = "0.22"
+# Pairing code for the phone holder.
+getrandom = "0.2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
-# Music detection (what is playing, from the Windows media controls).
+# Music detection (Windows media controls) and snip text (Windows OCR).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Media_Control", "Foundation", "Storage_Streams"] }
+windows = { version = "0.62", features = ["Media_Control", "Media_Ocr", "Graphics_Imaging", "Globalization", "Foundation", "Foundation_Collections", "Storage_Streams"] }
 
 # Small, fast release binary.
 [profile.release]

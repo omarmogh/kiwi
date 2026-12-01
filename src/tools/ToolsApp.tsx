@@ -1,37 +1,49 @@
 import { listen } from "@tauri-apps/api/event";
+import { TOOL_TABS } from "../shared/tools";
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
-import { call, useAgenda, useFocus } from "./shared";
-import { Focus, Stopwatch } from "./Focus";
+import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
+import { Productivity, type Mode } from "./Productivity";
 import { Countdown, Tasks, Timers } from "./Agenda";
 import { Cards } from "./Cards";
 import { Notes } from "./Notes";
 import { Calc } from "./Calc";
 import { Convert } from "./Convert";
 import { Sounds } from "./Sounds";
+import { Vault } from "./Vault";
+import { Studio, type Incoming } from "./Studio";
+import { Pdf } from "./Pdf";
+import { Calendar } from "./Calendar";
 
-const TABS = [
-  ["focus", "🍅", "Focus"],
-  ["watch", "⏱️", "Stopwatch"],
-  ["timer", "⏲️", "Timers"],
-  ["tasks", "✅", "Tasks"],
-  ["cards", "🃏", "Cards"],
-  ["notes", "📝", "Notes"],
-  ["calc", "🩺", "Med calc"],
-  ["convert", "🔁", "Convert"],
-  ["countdown", "📅", "Exams"],
-  ["sounds", "🌧️", "Sounds"],
-] as const;
+/** Every tool, in the default order. New tools go at the end. */
+const TABS = TOOL_TABS;
 type Tab = (typeof TABS)[number][0];
 const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
+/** Old tab ids that now live inside another tool. */
+const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], pomo: ["focus", "pomo"] };
 
-function initialTab(): Tab {
-  try {
-    const t = localStorage.getItem("kiwi.tools.tab") ?? "";
-    if (isTab(t)) return t;
-  } catch {}
-  return "focus";
+type Layout = { order: string[]; hidden: string[] };
+const LAYOUT: Layout = { order: [], hidden: [] };
+
+/** The saved order, plus any tool added since it was saved. */
+function arrange(l: Layout): Tab[] {
+  const known = l.order.filter(isTab);
+  return [...known, ...TABS.map((t) => t[0]).filter((t) => !known.includes(t))];
 }
+
+function remembered<T extends string>(key: string, ok: (v: string) => v is T, fallback: T): T {
+  try {
+    const v = localStorage.getItem(key) ?? "";
+    if (ok(v)) return v;
+  } catch {}
+  return fallback;
+}
+const remember = (key: string, v: string) => {
+  try {
+    localStorage.setItem(key, v);
+  } catch {}
+};
+const isMode = (m: string): m is Mode => m === "pomo" || m === "watch" || m === "stats";
 
 function Face() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -42,21 +54,57 @@ function Face() {
   return <canvas ref={ref} width={24} height={24} />;
 }
 
+type Weather = { city: string; temp: number; high: number; low: number; icon: string; text: string };
+
+/** Today's weather for the city in Settings; nothing when offline or unset. */
+function WeatherChip() {
+  const [w, setW] = useState<Weather | null>(null);
+  useEffect(() => {
+    if (!inTauri) return;
+    const load = async () => {
+      const st = await call<{ weatherCity?: string }>("get_settings").catch(() => null);
+      setW(await call<Weather | null>("weather_now", { city: st?.weatherCity ?? "" }).catch(() => null));
+    };
+    load();
+    const t = setInterval(load, 20 * 60_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!w) return null;
+  return (
+    <span className="weather" title={`${w.city}: ${w.text}, ${Math.round(w.low)}° to ${Math.round(w.high)}°`}>
+      {w.icon} {Math.round(w.temp)}°
+    </span>
+  );
+}
+
 export function ToolsApp() {
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(() => remembered("kiwi.tools.tab", isTab, "focus"));
+  const [mode, setModeState] = useState<Mode>(() => remembered("kiwi.tools.mode", isMode, "pomo"));
+  const [layout, setLayout] = useStore<Layout>("toolbox", LAYOUT);
+  const [editing, setEditing] = useState(false);
+  const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [focus, setFocus] = useFocus();
   const items = useAgenda();
 
   const go = (t: Tab) => {
     setTab(t);
-    try {
-      localStorage.setItem("kiwi.tools.tab", t);
-    } catch {}
+    setEditing(false);
+    remember("kiwi.tools.tab", t);
+  };
+  const setMode = (m: Mode) => {
+    setModeState(m);
+    remember("kiwi.tools.mode", m);
+  };
+  const open = (id: string) => {
+    const [t, m] = ALIAS[id] ?? (isTab(id) ? [id] : []);
+    if (!t) return;
+    go(t);
+    if (m) setMode(m);
   };
 
   useEffect(() => {
     let off: (() => void) | undefined;
-    listen<string>("tools://open", (e) => isTab(e.payload) && go(e.payload)).then((u) => (off = u));
+    listen<string>("tools://open", (e) => open(e.payload)).then((u) => (off = u));
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) call("close_toolbox");
     };
@@ -67,10 +115,15 @@ export function ToolsApp() {
     };
   }, []);
 
+  const order = arrange(layout);
+  const shown = order.filter((t) => !layout.hidden.includes(t));
+  // A hidden tool can still be opened from Spotlight or the snip bar.
+  const nav = shown.includes(tab) ? shown : [...shown, tab];
+  const info = (id: Tab) => TABS.find((t) => t[0] === id)!;
+
   // Little dots on tabs with something live.
   const live: Partial<Record<Tab, boolean>> = {
-    focus: !!focus?.pomo && focus.pomo.paused == null,
-    watch: !!focus?.watch && focus.watch.paused == null,
+    focus: (!!focus?.pomo && focus.pomo.paused == null) || (!!focus?.watch && focus.watch.paused == null),
     timer: items.some((i) => i.kind === "timer" && i.paused == null),
   };
 
@@ -80,33 +133,107 @@ export function ToolsApp() {
         <header data-tauri-drag-region>
           <Face />
           <b data-tauri-drag-region>Kiwi's toolbox</b>
+          <WeatherChip />
+          <button className={`ic ${editing ? "on" : ""}`} title="Choose and order tools" onClick={() => setEditing(!editing)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+          </button>
           <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
-        <nav>
-          {TABS.map(([id, emoji, name]) => (
-            <button key={id} className={tab === id ? "on" : ""} onClick={() => go(id)} title={name}>
-              <span>{emoji}</span>
-              {name}
-              {live[id] && <i />}
-            </button>
-          ))}
-        </nav>
+        {!editing && (
+          <nav>
+            {nav.map((id) => {
+              const [, emoji, name] = info(id);
+              return (
+                <button key={id} className={tab === id ? "on" : ""} onClick={() => go(id)} title={name}>
+                  <span>{emoji}</span>
+                  {name}
+                  {live[id] && <i />}
+                </button>
+              );
+            })}
+          </nav>
+        )}
         <main>
-          <div className="pane" key={tab}>
-            {tab === "focus" && <Focus f={focus} set={setFocus} />}
-            {tab === "watch" && <Stopwatch f={focus} set={setFocus} />}
-            {tab === "timer" && <Timers items={items} />}
-            {tab === "tasks" && <Tasks items={items} />}
-            {tab === "cards" && <Cards />}
-            {tab === "notes" && <Notes />}
-            {tab === "calc" && <Calc />}
-            {tab === "convert" && <Convert />}
-            {tab === "countdown" && <Countdown />}
-            {tab === "sounds" && <Sounds />}
-          </div>
+          {editing ? (
+            <Customize order={order} hidden={layout.hidden} save={setLayout} done={() => setEditing(false)} />
+          ) : (
+            <div className="pane" key={tab}>
+              {tab === "focus" && <Productivity f={focus} set={setFocus} mode={mode} setMode={setMode} />}
+              {tab === "timer" && <Timers items={items} />}
+              {tab === "tasks" && <Tasks items={items} />}
+              {tab === "cards" && <Cards />}
+              {tab === "notes" && <Notes />}
+              {tab === "calc" && <Calc />}
+              {tab === "convert" && <Convert />}
+              {tab === "countdown" && <Countdown />}
+              {tab === "sounds" && <Sounds />}
+              {tab === "vault" && <Vault onEdit={(i) => { setIncoming(i); go("studio"); }} />}
+              {tab === "studio" && <Studio incoming={incoming} />}
+              {tab === "pdf" && <Pdf />}
+              {tab === "calendar" && <Calendar />}
+            </div>
+          )}
         </main>
+      </div>
+    </div>
+  );
+}
+
+/** Pick which tools show and in what order. */
+function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string[]; save: (l: Layout) => void; done: () => void }) {
+  // Drag a row by its handle. Pointer events rather than HTML5 drag-and-drop,
+  // which WebView2 swallows while the window accepts dropped files.
+  const [live, setLive] = useState<Tab[] | null>(null);
+  const [dragging, setDragging] = useState<Tab | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const shown = live ?? order;
+  const grab = (e: React.PointerEvent, id: Tab) => {
+    e.preventDefault();
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    setDragging(id);
+    setLive(order);
+  };
+  const drag = (e: React.PointerEvent) => {
+    if (!dragging || !live || !list.current) return;
+    const rows = [...list.current.children] as HTMLElement[];
+    let to = rows.findIndex((r) => e.clientY < r.getBoundingClientRect().top + r.offsetHeight / 2);
+    if (to < 0) to = rows.length - 1;
+    const from = live.indexOf(dragging);
+    if (to === from) return;
+    const n = live.filter((x) => x !== dragging);
+    n.splice(to, 0, dragging);
+    setLive(n);
+  };
+  const drop = () => {
+    if (live) save({ order: live, hidden });
+    setLive(null);
+    setDragging(null);
+  };
+  const toggle = (id: Tab) => save({ order, hidden: hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id] });
+  const left = order.length - hidden.length;
+  return (
+    <div className="pane">
+      <div className="row">
+        <h3 className="grow" style={{ margin: 0 }}>Your toolbox</h3>
+        <button className="btn ghost" onClick={() => save(LAYOUT)}>Reset</button>
+        <button className="btn pri" onClick={done}>Done</button>
+      </div>
+      <p className="ref">Tick the tools you want and drag ⠿ to reorder. Hidden tools still open from Spotlight.</p>
+      <div className="custom" ref={list}>
+        {shown.map((id) => {
+          const [, emoji, name] = TABS.find((t) => t[0] === id)!;
+          const on = !hidden.includes(id);
+          return (
+            <div key={id} className={`row ${on ? "" : "off"} ${dragging === id ? "drag" : ""}`}>
+              <input type="checkbox" checked={on} disabled={on && left <= 1} onChange={() => toggle(id)} />
+              <span className="emoji">{emoji}</span>
+              <span className="grow">{name}</span>
+              <span className="handle" title="Drag to reorder" onPointerDown={(e) => grab(e, id)} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>⠿</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

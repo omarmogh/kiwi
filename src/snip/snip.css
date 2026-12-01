@@ -1,0 +1,81 @@
+:root {
+  --card: rgba(255, 253, 247, 0.97);
+  --text: #1f2a1d;
+  --muted: #6c7568;
+  --line: #e6dfcc;
+  --soft: #f3f0e5;
+  --accent: #3f9a36;
+  --accent-soft: #e4f2df;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: rgba(29, 34, 28, 0.97);
+    --text: #e7ece4;
+    --muted: #97a191;
+    --line: #2e362c;
+    --soft: #272e25;
+    --accent: #57b84b;
+    --accent-soft: #24361f;
+  }
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none;
+  font: 12px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text);
+}
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- action bar */
+.bar {
+  position: absolute; inset: 4px; display: flex; gap: 8px; padding: 6px; align-items: stretch;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22); animation: pop 0.12s ease-out;
+}
+@keyframes pop { from { transform: scale(0.96); opacity: 0.5; } }
+.thumb { width: 64px; height: 64px; object-fit: cover; border-radius: 9px; border: 1px solid var(--line); flex: none; background: var(--soft); }
+.side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.acts { display: flex; gap: 3px; }
+.acts button {
+  flex: 1; border: 0; background: none; color: var(--text); border-radius: 8px; padding: 3px 0 2px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 1px; font: 500 10px "Segoe UI", system-ui;
+}
+.acts button span { color: var(--muted); }
+.acts button:hover, .acts button:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }
+.acts .x { flex: 0 0 18px; font-size: 16px; color: var(--muted); justify-content: center; padding: 0; }
+.tag { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; padding: 0 4px; }
+.tag input {
+  flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--soft); color: var(--text);
+  border-radius: 6px; padding: 1px 6px; font: inherit; outline: none;
+}
+.tag input:focus { border-color: var(--accent); }
+.msg { display: none; color: var(--accent); font-weight: 600; font-size: 11px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar.busy .msg, .bar.done .msg { display: block; }
+.bar.busy .tag, .bar.done .tag { display: none; }
+.bar:has(.msg:not(:empty)) .tag { display: none; }
+.bar:has(.msg:not(:empty)) .msg { display: block; }
+.bar.busy .acts { opacity: 0.5; pointer-events: none; }
+
+/* ---- pinned snip */
+.pinpage body { cursor: move; }
+.pic { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.ctl {
+  position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; align-items: center; padding: 3px 5px;
+  background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(8px);
+  border: 1px solid var(--line); border-radius: 9px; opacity: 0; transition: opacity 0.15s; cursor: default;
+}
+.grip {
+  position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0; transition: opacity 0.15s;
+  background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,.75) 50% 60%, transparent 60% 70%, rgba(255,255,255,.75) 70% 80%, transparent 80%);
+  filter: drop-shadow(0 0 1px rgba(0,0,0,.8));
+}
+body:hover .grip { opacity: 0.9; }
+body.ghosted:not(.peek) .grip { opacity: 0; }
+body:hover .ctl, body.peek .ctl { opacity: 1; }
+body.ghosted:not(.peek) .ctl { opacity: 0; }
+.ctl button { border: 0; background: none; color: var(--muted); width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer; font-size: 16px; padding: 0; }
+.ctl button:hover { background: var(--soft); color: var(--text); }
+.ctl button.on { background: var(--accent-soft); color: var(--accent); }
+.ctl svg { width: 15px; height: 15px; }
+.op { width: 70px; accent-color: var(--accent); }
+@media (max-width: 220px) { .op { width: 36px; } .ctl { top: 3px; right: 3px; padding: 2px 3px; gap: 2px; } }

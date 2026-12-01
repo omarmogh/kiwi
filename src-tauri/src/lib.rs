@@ -6,18 +6,29 @@
 //! lets clicks through everywhere except on the bird itself.
 
 mod agenda;
-mod agent;
-mod brain;
-mod chat;
 mod focus;
 mod island;
 mod library;
 mod music;
+mod nudge;
+mod phone;
+mod pin;
 mod snip;
+mod activity;
+mod apps;
+mod spotlight;
+mod vault;
 mod store;
+mod pdf;
+mod studio;
+mod weather;
+mod anki;
+mod web;
+mod reader;
+mod dict;
+mod overlay;
 mod sys;
 mod updates;
-mod voice;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -47,57 +58,27 @@ const EDGE_MARGIN: f64 = 16.0;
 /// If the window hasn't hidden itself after its fly-away animation, hide it anyway.
 const DISMISS_FALLBACK: Duration = Duration::from_millis(1200);
 
-const MODES: [&str; 4] = ["eco", "balanced", "beast", "auto"];
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// Start / end a conversation.
-    pub summon_hotkey: String,
     /// Show / hide Kiwi on the desktop.
     pub show_hotkey: String,
-    /// Transcript bubble over his head while he talks.
-    pub speech_bubble: bool,
     /// Potters about (perch, book, apple, naps) while not in a conversation.
     pub desk_life: bool,
     /// Whether he was on the desktop when Kiwi last closed.
     pub shown: bool,
-    /// eco | balanced | beast | auto
-    pub mode: String,
     pub avatar_scale: f64,
+    /// false: he lives in a bottom corner. true: he stays wherever he's dropped
+    /// (dropped near the bottom, he lands on the taskbar right there).
+    pub spot_free: bool,
     pub launch_at_startup: bool,
     /// Last physical position of the parrot window.
     pub position: Option<(i32, i32)>,
-    /// "supertonic" (fast, default) or "kokoro" (optional download).
-    pub voice_engine: String,
-    /// Speaker id within the engine.
-    pub voice: i32,
-    /// Speech speed, 0.7 to 1.4.
-    pub speech_rate: f32,
-    /// Groq Orpheus voice used while online, or "off".
-    pub online_voice: String,
-    /// Microphone name; None means the Windows default.
-    pub input_device: Option<String>,
-    /// Local model served by Ollama, used offline.
-    pub brain_model: String,
-    /// "off" or a free online provider (see brain::PROVIDERS), used when reachable.
-    pub online_provider: String,
-    /// Online model id; empty means the provider's default.
-    pub online_model: String,
-    /// When a free limit runs out, carry on with the next free model
-    /// (another model, then another provider with a saved key, then offline).
-    pub auto_switch: bool,
-    /// Open / close the chat window.
-    pub chat_hotkey: String,
-    /// Snip part of the screen and ask about it.
+    /// Snip part of the screen (copy text, Google Lens, vault, pin).
     pub snip_hotkey: String,
-    /// Chat window model: "auto", a provider id, or "offline".
-    pub chat_model: String,
     /// A little dance when a new song starts.
     pub music_dance: bool,
-    /// Saying "Kiwi" while he talks stops him.
-    pub wake_interrupt: bool,
-    /// Key held while clicking him: click = talk, hold = chat ("ctrl", "alt", "shift" or "off").
+    /// Key held while clicking him: click = Spotlight, hold = toolbox ("ctrl", "alt", "shift" or "off").
     pub click_modifier: String,
     /// Minutes between water reminders; 0 = off.
     pub water_minutes: u32,
@@ -107,49 +88,86 @@ pub struct Settings {
     pub alert_volume: u32,
     /// Volume of his little cosmetic sounds (chirps, flaps, pops), 0-100.
     pub fx_volume: u32,
-    /// Volume of his voice (online or on-device), 0-100.
-    pub voice_volume: u32,
     /// Open / close the toolbox (Pomodoro, flashcards, calculators...).
     pub tools_hotkey: String,
+    /// Opens Spotlight: apps, files, books, browser history, web suggestions.
+    pub spotlight_hotkey: String,
+    /// Google suggestions in Spotlight (sends what you type to Google).
+    pub spotlight_web: bool,
     /// The live island next to him (timers, Pomodoro, the song playing).
     pub island: bool,
+    /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
+    pub phone: bool,
+    /// Minutes of work without a break before a stand-up nudge; 0 = off.
+    pub break_minutes: u32,
+    /// Pause the music while a lecture or other video plays, resume after.
+    pub lecture_pause: bool,
+    /// During a focus sprint, Kiwi stares you down on distracting apps.
+    pub distraction_nudge: bool,
+    /// Words in a window title or app name that count as distractions.
+    pub distractions: Vec<String>,
+    /// City for the weather chip; empty hides it (no location lookup).
+    pub weather_city: String,
+    /// Toolbox tabs that pop up around him on a click (at most 5).
+    pub favourites: Vec<String>,
+    /// Night light colour temperature in kelvin (1200 candle .. 6500 daylight).
+    pub night_kelvin: u32,
+    /// How strong the warm tint is, 5-80 (percent).
+    pub night_strength: u32,
+    /// Extra dimming, 0-70 (percent).
+    pub night_dim: u32,
+    /// "off", "sun" (sunset to sunrise) or "custom".
+    pub night_schedule: String,
+    /// Custom schedule, "HH:MM" local time.
+    pub night_from: String,
+    pub night_to: String,
+    /// Minutes to fade in and out at the ends of the schedule.
+    pub night_fade: u32,
+    /// Cover only the window in front instead of every screen.
+    pub night_follow: bool,
+    /// Turns the night curtain on / off ("" = none).
+    pub night_hotkey: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            // Ctrl+Alt+Space is taken by the Claude desktop app's quick entry.
-            summon_hotkey: "Ctrl+Alt+K".into(),
             show_hotkey: "Ctrl+Alt+H".into(),
-            speech_bubble: true,
             desk_life: true,
             shown: true,
-            mode: "auto".into(),
             avatar_scale: 1.0,
+            spot_free: false,
             launch_at_startup: false,
             position: None,
-            voice_engine: "supertonic".into(),
-            voice: 0,
-            speech_rate: 1.0,
-            online_voice: default_online_voice(),
-            input_device: None,
-            brain_model: "medgemma1.5".into(),
-            online_provider: "off".into(),
-            online_model: String::new(),
-            auto_switch: true,
-            chat_hotkey: "Ctrl+Alt+C".into(),
             snip_hotkey: "Ctrl+Alt+S".into(),
-            chat_model: "auto".into(),
             music_dance: true,
-            wake_interrupt: true,
             click_modifier: "ctrl".into(),
             water_minutes: 45,
             posture_minutes: 30,
             alert_volume: 70,
             fx_volume: 35,
-            voice_volume: 100,
             tools_hotkey: "Ctrl+Alt+T".into(),
+            spotlight_hotkey: "Alt+Space".into(),
+            spotlight_web: true,
             island: true,
+            phone: false,
+            break_minutes: 90,
+            lecture_pause: true,
+            distraction_nudge: true,
+            distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"]
+                .map(String::from)
+                .to_vec(),
+            weather_city: String::new(),
+            favourites: Vec::new(),
+            night_kelvin: 3000,
+            night_strength: 35,
+            night_dim: 0,
+            night_schedule: "off".into(),
+            night_from: "21:30".into(),
+            night_to: "07:00".into(),
+            night_fade: 20,
+            night_follow: false,
+            night_hotkey: "Ctrl+Alt+N".into(),
         }
     }
 }
@@ -162,86 +180,28 @@ struct AppState {
     /// Bumped on every summon/dismiss so a stale fallback timer can't hide a
     /// window the user just summoned again.
     dismiss_gen: AtomicU64,
-    voice: voice::Voice,
     /// On the desktop (or about to be).
     shown: AtomicBool,
-    /// In a conversation.
-    focused: AtomicBool,
     /// Clickable areas (the bird), logical pixels inside the window: x, y, w, h.
     hit: Mutex<Vec<[f64; 4]>>,
     /// Off on a perch at a screen edge: moves then aren't his new home.
     away: AtomicBool,
-    /// A screen snip waiting for the chat window (PNG data URL).
-    pending_snip: Mutex<Option<String>>,
 }
 
-fn default_online_voice() -> String {
-    "hannah".into()
+/// A window Kiwi flies over to stand on (physical px): Spotlight when he
+/// opened it, or the distracting app during a focus sprint.
+#[derive(Clone, Serialize)]
+pub struct Perch {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+    pub why: &'static str,
 }
 
-fn voice_config(s: &Settings) -> voice::VoiceConfig {
-    voice::set_volume(s.voice_volume.min(100) as f32 / 100.0);
-    voice::VoiceConfig {
-        engine: s.voice_engine.clone(),
-        voice: s.voice,
-        rate: s.speech_rate,
-        online_voice: s.online_voice.clone(),
-        wake_interrupt: s.wake_interrupt,
-        input_device: s.input_device.clone(),
-        brain: brain::BrainConfig {
-            offline_model: s.brain_model.clone(),
-            online: online_config(s),
-            threads: None,
-        },
-        // CPU threads for the on-device speech engines.
-        threads: match s.mode.as_str() {
-            "eco" => 2,
-            "beast" => 6,
-            _ => 4,
-        },
-    }
-}
-
-/// Online models for talking, best first: the chosen one, then (with
-/// automatic switching) its spare models and every other provider with a
-/// saved key. Empty when online is off.
-fn online_config(s: &Settings) -> Vec<brain::Online> {
-    if brain::provider(&s.online_provider).is_none() {
-        return Vec::new();
-    }
-    let all = keyed_online(s);
-    if s.auto_switch {
-        all
-    } else {
-        all.into_iter().take(1).filter(|o| o.provider == s.online_provider).collect()
-    }
-}
-
-/// Every online model with a saved key: the default provider's first.
-pub(crate) fn keyed_online(s: &Settings) -> Vec<brain::Online> {
-    let mut ids: Vec<&str> = brain::provider(&s.online_provider).map(|p| p.0).into_iter().collect();
-    ids.extend(brain::PROVIDERS.iter().map(|p| p.0).filter(|p| *p != s.online_provider));
-    let mut out = Vec::new();
-    for id in ids {
-        let Some(key) = api_key_entry(id).ok().and_then(|e| e.get_password().ok()) else { continue };
-        let chosen = if id == s.online_provider { s.online_model.as_str() } else { "" };
-        for model in brain::models_for(id, chosen) {
-            out.push(brain::Online { provider: id.into(), model, key: key.clone() });
-        }
-    }
-    out
-}
-
-pub(crate) fn saved_key_providers() -> Vec<String> {
-    brain::PROVIDERS
-        .iter()
-        .filter(|p| api_key_entry(p.0).is_ok_and(|e| e.get_password().is_ok()))
-        .map(|p| p.0.to_string())
-        .collect()
-}
-
-fn api_key_entry(provider: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new("com.kiwi.companion", &format!("{provider}-api-key"))
+#[tauri::command]
+fn open_spotlight(app: AppHandle) {
+    spotlight::open_perched(&app);
 }
 
 // ---------------------------------------------------------------- settings file
@@ -277,20 +237,20 @@ fn parse_shortcut(label: &str, text: &str) -> Result<Shortcut, String> {
 }
 
 /// What each shortcut does, in the order they're stored.
-const ACTIONS: [&str; 5] = ["Talk", "Show / hide", "Chat", "Screen snip", "Toolbox"];
+const ACTIONS: [&str; 5] = ["Show / hide", "Screen snip", "Toolbox", "Spotlight", "Night curtain"];
 
 fn hotkeys(s: &Settings) -> [&str; 5] {
-    [&s.summon_hotkey, &s.show_hotkey, &s.chat_hotkey, &s.snip_hotkey, &s.tools_hotkey]
+    [&s.show_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey, &s.night_hotkey]
 }
 
-/// Swap the registered shortcuts for the ones in `s`. The chat and snip
-/// shortcuts may be left empty to turn them off.
+/// Swap the registered shortcuts for the ones in `s`. All but show / hide
+/// may be left empty to turn them off.
 /// The state lock is never held while talking to the OS, so the shortcut
 /// handler (which also takes the lock) can't deadlock with this.
 fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
     let mut wanted: [Option<Shortcut>; 5] = [None; 5];
     for (i, text) in hotkeys(s).into_iter().enumerate() {
-        if text.is_empty() && i >= 2 {
+        if text.is_empty() && i >= 1 {
             continue;
         }
         let sc = parse_shortcut(ACTIONS[i], text)?;
@@ -326,17 +286,17 @@ fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>;
     let gs = app.global_shortcut();
     let d = Settings::default();
     let spares: [[&str; 2]; 5] = [
-        ["Ctrl+Alt+P", "Ctrl+Shift+Space"],
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
-        ["Ctrl+Alt+M", "Ctrl+Shift+K"],
         ["Ctrl+Alt+X", "Ctrl+Shift+X"],
         ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
+        ["Ctrl+Alt+F", "Ctrl+Alt+G"],
+        ["Ctrl+Alt+M", "Ctrl+Shift+N"],
     ];
     let (mine, defaults) = (hotkeys(s), hotkeys(&d));
     let mut taken: [Option<Shortcut>; 5] = [None; 5];
     let mut names: [Option<String>; 5] = Default::default();
     for i in 0..5 {
-        if mine[i].is_empty() && i >= 2 {
+        if mine[i].is_empty() && i >= 1 {
             names[i] = Some(String::new()); // turned off
             continue;
         }
@@ -362,11 +322,11 @@ fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>;
 fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
     let keys = *app.state::<AppState>().shortcuts.lock().unwrap();
     match keys.iter().position(|k| k.as_ref() == Some(pressed)) {
-        Some(0) => toggle_talk(app),
-        Some(1) => toggle_shown(app),
-        Some(2) => chat::toggle(app),
-        Some(3) => snip::start(app),
-        Some(4) => toggle_tools(app),
+        Some(0) => toggle_shown(app),
+        Some(1) => snip::start(app),
+        Some(2) => toggle_tools(app),
+        Some(3) => spotlight::toggle(app),
+        Some(4) => overlay::toggle(app),
         _ => {}
     }
 }
@@ -392,38 +352,6 @@ pub(crate) fn show(app: &AppHandle) {
     persist(app);
 }
 
-/// Starts a conversation: he turns to you and listens.
-fn focus(app: &AppHandle) {
-    show(app);
-    let state = app.state::<AppState>();
-    state.focused.store(true, Ordering::SeqCst);
-    let _ = app.emit("kiwi://summon", ());
-    state.voice.start();
-}
-
-/// Ends the conversation (shortcut, or nothing said for a while); he goes
-/// back to whatever he was doing.
-pub(crate) fn unfocus(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    state.voice.stop();
-    if state.focused.swap(false, Ordering::SeqCst) {
-        let _ = app.emit("kiwi://unfocus", ());
-    }
-}
-
-fn toggle_talk(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    if !state.focused.load(Ordering::SeqCst) {
-        return focus(app);
-    }
-    // While he talks or thinks, the shortcut interrupts instead of ending.
-    if matches!(state.voice.phase(), voice::Phase::Thinking | voice::Phase::Speaking) {
-        state.voice.interrupt();
-    } else {
-        unfocus(app);
-    }
-}
-
 fn toggle_shown(app: &AppHandle) {
     if app.state::<AppState>().shown.load(Ordering::SeqCst) {
         hide(app);
@@ -437,7 +365,6 @@ fn toggle_shown(app: &AppHandle) {
 fn hide(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.shown.store(false, Ordering::SeqCst);
-    unfocus(app);
     let gen = state.dismiss_gen.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = app.emit("kiwi://hide", ());
     let handle = app.clone();
@@ -454,7 +381,6 @@ fn hide_now(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.dismiss_gen.fetch_add(1, Ordering::SeqCst);
     state.shown.store(false, Ordering::SeqCst);
-    unfocus(app); // closes the microphone
     if let Some(w) = main_window(app) {
         let _ = w.hide();
     }
@@ -473,8 +399,10 @@ fn watch_cursor(app: AppHandle) {
     const LABELS: [&str; 2] = ["main", "island"];
     thread::spawn(move || {
         let mut ignoring: [Option<bool>; 2] = [None; 2];
-        let mut geometry: [Option<(f64, f64, f64, f64, f64)>; 2] = [None; 2]; // x, y, w, h, scale
+        type Geometry = (f64, f64, f64, f64, f64); // x, y, w, h, scale
+        let mut geometry: [Option<Geometry>; 2] = [None; 2];
         let mut tick = 0u32;
+        let mut was_down = false;
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
@@ -496,7 +424,7 @@ fn watch_cursor(app: AppHandle) {
                     continue;
                 }
                 // The island moves with him, so it's re-read more often.
-                if geometry[i].is_none() || tick % if i == 0 { 10 } else { 4 } == 0 {
+                if geometry[i].is_none() || tick.is_multiple_of(if i == 0 { 10 } else { 4 }) {
                     if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.outer_size(), w.scale_factor()) {
                         geometry[i] = Some((p.x as f64, p.y as f64, sz.width as f64, sz.height as f64, sf));
                     }
@@ -508,6 +436,19 @@ fn watch_cursor(app: AppHandle) {
                 let over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
                 if ignoring[i] != Some(!over) && w.set_ignore_cursor_events(!over).is_ok() {
                     ignoring[i] = Some(!over);
+                    // He hears when the mouse comes and goes (the favourites' grace period).
+                    if i == 0 {
+                        let _ = w.emit_to(*label, "kiwi://hover", over);
+                    }
+                }
+                // The island's preview or widget is out: a fresh click outside it folds it up.
+                if i == 1 && island::OPEN.load(Ordering::SeqCst) {
+                    near = true;
+                    let down = sys::mouse_down();
+                    if down && !was_down && !over {
+                        let _ = w.emit("island://outside", ());
+                    }
+                    was_down = down;
                 }
                 // Quick near a window, lazy elsewhere.
                 let m = 80.0;
@@ -538,6 +479,12 @@ fn is_on_a_monitor(w: &WebviewWindow, x: i32, y: i32) -> bool {
 /// `at`, the window's top-left) of the screen `at` is on, standing on the
 /// taskbar. Without `at`: bottom-right of the main screen.
 fn corner(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>) -> Option<(i32, i32)> {
+    spot(w, scale, at, false)
+}
+
+/// Where he settles after `at`: a bottom corner, or (free) right there, landing
+/// on the taskbar when dropped in the bottom fifth of the screen.
+fn spot(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>, free: bool) -> Option<(i32, i32)> {
     let mons = w.available_monitors().ok()?;
     let size_on = |m: &tauri::Monitor| {
         let sf = m.scale_factor();
@@ -559,6 +506,12 @@ fn corner(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>) -> Option<(i32,
     let area = m.work_area();
     let (p, s) = (area.position, area.size);
     let gap = (EDGE_MARGIN * m.scale_factor()) as i32;
+    let ground = p.y + s.height as i32 - wh;
+    if let (true, Some((x, y))) = (free, at) {
+        let x = x.clamp(p.x - ww / 3, p.x + s.width as i32 - ww * 2 / 3);
+        let y = if y + wh > p.y + s.height as i32 * 4 / 5 { ground } else { y.clamp(p.y, ground) };
+        return Some((x, y));
+    }
     let left = at.is_some_and(|(x, _)| x + ww / 2 < p.x + s.width as i32 / 2);
     let x = if left { p.x + gap } else { p.x + s.width as i32 - ww - gap };
     Some((x, p.y + s.height as i32 - wh))
@@ -575,16 +528,20 @@ fn default_position(w: &WebviewWindow, scale: f64) {
 #[tauri::command]
 fn home_corner(app: AppHandle) -> Option<(i32, i32)> {
     let w = main_window(&app)?;
-    let scale = app.state::<AppState>().settings.lock().unwrap().avatar_scale;
+    let (scale, free) = {
+        let st = app.state::<AppState>();
+        let s = st.settings.lock().unwrap();
+        (s.avatar_scale, s.spot_free)
+    };
     let p = w.outer_position().ok()?;
-    corner(&w, scale, Some((p.x, p.y)))
+    spot(&w, scale, Some((p.x, p.y)), free)
 }
 
 fn place_main(app: &AppHandle, s: &Settings) {
     let Some(w) = main_window(app) else { return };
     let _ = w.set_size(window_size(s.avatar_scale));
     // He lives in a bottom corner: the one nearest to where he last was.
-    match s.position.filter(|&(x, y)| is_on_a_monitor(&w, x, y)).and_then(|at| corner(&w, s.avatar_scale, Some(at))) {
+    match s.position.filter(|&(x, y)| is_on_a_monitor(&w, x, y)).and_then(|at| spot(&w, s.avatar_scale, Some(at), s.spot_free)) {
         Some((x, y)) => {
             let _ = w.set_position(PhysicalPosition::new(x, y));
         }
@@ -646,35 +603,22 @@ fn open_settings_window(app: &AppHandle) {
 // ---------------------------------------------------------------- tray
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let talk = MenuItem::with_id(app, "talk", "Talk to Kiwi", true, None::<&str>)?;
+    let spot = MenuItem::with_id(app, "spotlight", "Spotlight", true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", "Show / hide Kiwi", true, None::<&str>)?;
-    let chat = MenuItem::with_id(app, "chat", "Chat with Kiwi", true, None::<&str>)?;
-    let snip = MenuItem::with_id(app, "snip", "Snip the screen and ask", true, None::<&str>)?;
+    let snip = MenuItem::with_id(app, "snip", "Snip the screen", true, None::<&str>)?;
+    let unpin = MenuItem::with_id(app, "unpin", "Close pinned snips", true, None::<&str>)?;
     let tools = MenuItem::with_id(app, "tools", "Toolbox", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let reset = MenuItem::with_id(app, "reset", "Reset position", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Kiwi", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&talk, &chat, &snip, &tools, &toggle, &settings, &reset, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&spot, &snip, &unpin, &tools, &toggle, &settings, &reset, &sep, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id("kiwi")
         .tooltip("Kiwi")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "talk" => toggle_talk(app),
-            "toggle" => toggle_shown(app),
-            "chat" => chat::open(app, false),
-            "snip" => snip::start(app),
-            "tools" => open_tools(app, None),
-            "settings" => open_settings_window(app),
-            "reset" => reset_position(app),
-            "quit" => {
-                persist(app);
-                app.exit(0);
-            }
-            _ => {}
-        })
+        .on_menu_event(|app, event| menu_action(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -714,42 +658,36 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     let mut new = settings;
     new.position = old.position;
     new.avatar_scale = new.avatar_scale.clamp(0.6, 2.0);
-    new.summon_hotkey = new.summon_hotkey.trim().to_string();
     new.show_hotkey = new.show_hotkey.trim().to_string();
-    new.chat_hotkey = new.chat_hotkey.trim().to_string();
     new.snip_hotkey = new.snip_hotkey.trim().to_string();
     new.tools_hotkey = new.tools_hotkey.trim().to_string();
+    new.spotlight_hotkey = new.spotlight_hotkey.trim().to_string();
+    new.night_hotkey = new.night_hotkey.trim().to_string();
+    new.night_strength = new.night_strength.clamp(5, 80);
+    new.night_kelvin = new.night_kelvin.clamp(1200, 6500);
+    new.night_dim = new.night_dim.min(70);
+    new.night_fade = new.night_fade.min(60);
+    if !["off", "sun", "custom"].contains(&new.night_schedule.as_str()) {
+        new.night_schedule = "off".into();
+    }
+    for t in [&mut new.night_from, &mut new.night_to] {
+        if overlay::hhmm(t).is_none() {
+            *t = "00:00".into();
+        }
+    }
+    new.favourites.dedup();
+    new.favourites.truncate(5);
     new.water_minutes = new.water_minutes.min(240);
     new.posture_minutes = new.posture_minutes.min(240);
-    if !["auto", "offline"].contains(&new.chat_model.as_str()) && brain::provider(&new.chat_model).is_none() {
-        new.chat_model = "auto".into();
-    }
+    new.break_minutes = new.break_minutes.min(240);
     new.shown = old.shown;
-    new.speech_rate = new.speech_rate.clamp(0.7, 1.4);
-    if new.online_voice != "off" && !brain::ORPHEUS_VOICES.contains(&new.online_voice.as_str()) {
-        return Err(format!("Unknown online voice \"{}\".", new.online_voice));
-    }
-    new.voice = new.voice.clamp(0, 10);
-    if !voice::ENGINES.contains(&new.voice_engine.as_str()) {
-        return Err(format!("Unknown voice engine \"{}\".", new.voice_engine));
-    }
-    if new.voice_engine != old.voice_engine && !state.voice.engine_installed(&new.voice_engine) {
-        let flag = if new.voice_engine == "kokoro" { "-Kokoro" } else { "" };
-        return Err(format!(
-            "That voice isn't downloaded yet. Run scripts/fetch-models.ps1 {flag} on unmetered Wi-Fi."
-        ));
-    }
-    new.brain_model = new.brain_model.trim().to_string();
-    if new.brain_model.is_empty() {
-        new.brain_model = Settings::default().brain_model;
-    }
-    if new.online_provider != "off" && brain::provider(&new.online_provider).is_none() {
-        return Err(format!("Unknown online provider \"{}\".", new.online_provider));
-    }
-    new.online_model = new.online_model.trim().to_string();
-    if !MODES.contains(&new.mode.as_str()) {
-        return Err(format!("Unknown mode \"{}\".", new.mode));
-    }
+    new.distractions = new
+        .distractions
+        .iter()
+        .map(|d| d.trim().to_lowercase())
+        .filter(|d| !d.is_empty())
+        .take(60)
+        .collect();
 
     if hotkeys(&new) != hotkeys(&old) {
         if let Err(e) = apply_shortcuts(&app, &new) {
@@ -771,11 +709,11 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     }
 
     *state.settings.lock().unwrap() = new.clone();
-    brain::wake_all();
-    state.voice.configure(voice_config(&new));
     write_settings(&state.path, &new)?;
     let _ = app.emit("kiwi://settings", &new);
     island::place(&app);
+    phone::set_enabled(new.phone);
+    overlay::settings_changed(&app);
     Ok(new)
 }
 
@@ -809,14 +747,33 @@ fn come_home(app: AppHandle) {
     }
 }
 
-#[tauri::command]
-fn hide_kiwi(app: AppHandle) {
-    hide(&app);
+/// The tray menu's actions, also run by Spotlight's "> " commands.
+fn menu_action(app: &AppHandle, id: &str) {
+    match id {
+        "spotlight" => spotlight::toggle(app),
+        "toggle" => toggle_shown(app),
+        "snip" => snip::start(app),
+        "unpin" => pin::close_all(app),
+        "tools" => open_tools(app, None),
+        "settings" => open_settings_window(app),
+        "reset" => reset_position(app),
+        "night" => overlay::toggle(app),
+        "quit" => {
+            persist(app);
+            app.exit(0);
+        }
+        _ => {}
+    }
 }
 
 #[tauri::command]
-fn talk(app: AppHandle) {
-    toggle_talk(&app);
+async fn kiwi_action(app: AppHandle, id: String) {
+    menu_action(&app, &id);
+}
+
+#[tauri::command]
+fn hide_kiwi(app: AppHandle) {
+    hide(&app);
 }
 
 /// Where the bird is, so clicks land on him and pass through elsewhere.
@@ -838,77 +795,17 @@ fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
     }
 }
 
-/// Speech bubble on/off from the parrot's menu.
-#[tauri::command]
-fn set_speech_bubble(app: AppHandle, on: bool) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let s = {
-        let mut s = state.settings.lock().unwrap();
-        s.speech_bubble = on;
-        s.clone()
-    };
-    write_settings(&state.path, &s)?;
-    let _ = app.emit("kiwi://settings", &s);
-    Ok(())
-}
-
 #[tauri::command]
 fn open_settings(app: AppHandle) {
     open_settings_window(&app);
 }
 
-/// Settings window "preview" buttons: show the parrot in a given state.
+/// Avatar menu: snip the screen.
 #[tauri::command]
-fn preview_state(app: AppHandle, state: String) {
-    show(&app);
-    let _ = app.emit("kiwi://preview", state);
+fn snip_screen(app: AppHandle) {
+    snip::start(&app);
 }
 
-#[tauri::command]
-fn list_input_devices() -> Vec<String> {
-    voice::input_device_names()
-}
-
-#[tauri::command]
-fn voice_status(app: AppHandle) -> voice::VoiceStatus {
-    app.state::<AppState>().voice.status()
-}
-
-/// Loads newly downloaded voice models without a restart.
-pub(crate) fn reload_voice(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let s = state.settings.lock().unwrap().clone();
-    state.voice.configure(voice_config(&s));
-}
-
-#[tauri::command]
-fn test_voice(app: AppHandle) {
-    app.state::<AppState>().voice.say("Hi, I'm Kiwi. Ready when you are.".into());
-}
-
-/// Saves (or, when `key` is empty, removes) a free-tier API key in Windows
-/// Credential Manager. The key never goes back to the settings page.
-#[tauri::command]
-fn set_api_key(app: AppHandle, provider: String, key: String) -> Result<(), String> {
-    let (id, _, _) = brain::provider(&provider).ok_or("Unknown online provider.")?;
-    let entry = api_key_entry(id).map_err(|e| e.to_string())?;
-    let key = key.trim();
-    if key.is_empty() {
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => return Err(format!("Couldn't remove the key: {e}")),
-        }
-    } else {
-        entry.set_password(key).map_err(|e| format!("Couldn't save the key: {e}"))?;
-    }
-    brain::wake_all();
-    let state = app.state::<AppState>();
-    let s = state.settings.lock().unwrap().clone();
-    state.voice.configure(voice_config(&s));
-    Ok(())
-}
-
-/// Which providers have a saved key.
 #[tauri::command]
 fn library_list() -> Result<Vec<library::Book>, String> {
     library::list()
@@ -937,11 +834,6 @@ fn library_remove(id: i64) -> Result<Vec<library::Book>, String> {
 }
 
 #[tauri::command]
-fn api_keys_saved() -> Vec<String> {
-    saved_key_providers()
-}
-
-#[tauri::command]
 fn open_toolbox(app: AppHandle, tab: Option<String>) {
     open_tools(&app, tab.as_deref());
 }
@@ -953,17 +845,6 @@ fn close_toolbox(app: AppHandle) {
     }
 }
 
-#[tauri::command]
-fn open_chat(app: AppHandle) {
-    chat::open(&app, false);
-}
-
-/// Where the chat window is, if open (the parrot page asks after a reload).
-#[tauri::command]
-fn chat_geometry(app: AppHandle) -> Option<chat::Geometry> {
-    chat::is_open(&app).then(|| chat::geometry(&app)).flatten()
-}
-
 // ---------------------------------------------------------------- entry
 
 pub fn run() {
@@ -972,7 +853,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| match reader::from_args(&args) {
+            Some(f) => reader::open(app, Some(f)),
+            None => show(app),
+        }))
+        .register_asynchronous_uri_scheme_protocol("kpdf", |_ctx, req, responder| reader::serve(req.uri().to_string(), responder))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -986,44 +871,46 @@ pub fn run() {
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
             let settings = read_settings(&path);
-            // Same folder scripts/fetch-models.ps1 downloads into.
+            // Same folder scripts/fetch-models.ps1 downloads Pdfium into.
             let models_dir = app.path().app_local_data_dir()?.join("models");
+            reader::init(models_dir.clone());
+            let args: Vec<String> = std::env::args().collect();
+            if let Some(f) = reader::from_args(&args) {
+                reader::open(app.handle(), Some(f));
+            }
             library::start(
                 app.handle().clone(),
                 app.path().app_local_data_dir()?.join("library.db"),
-                models_dir.clone(),
+                models_dir,
             );
-            let voice = voice::Voice::spawn(app.handle().clone(), models_dir, voice_config(&settings));
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
                 shortcuts: Mutex::new([None; 5]),
                 path,
                 dismiss_gen: AtomicU64::new(0),
-                voice,
                 shown: AtomicBool::new(false),
-                focused: AtomicBool::new(false),
                 hit: Mutex::new(Vec::new()),
                 away: AtomicBool::new(false),
-                pending_snip: Mutex::new(None),
             });
             // The windows are created only now (create: false in tauri.conf.json):
             // their pages call commands that need AppState the moment they load.
             for cfg in app.config().app.windows.clone() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
+            activity::start(app.handle());
 
             let handle = app.handle().clone();
-            let [talk, show_key, chat_key, snip_key, tools_key] = register_startup_shortcuts(&handle, &settings);
+            let [show_key, snip_key, tools_key, spot_key, night_key] = register_startup_shortcuts(&handle, &settings);
             {
                 let state = handle.state::<AppState>();
                 let mut guard = state.settings.lock().unwrap();
                 let s = &mut *guard;
                 for (slot, got) in [
-                    (&mut s.summon_hotkey, talk),
                     (&mut s.show_hotkey, show_key),
-                    (&mut s.chat_hotkey, chat_key),
                     (&mut s.snip_hotkey, snip_key),
                     (&mut s.tools_hotkey, tools_key),
+                    (&mut s.spotlight_hotkey, spot_key),
+                    (&mut s.night_hotkey, night_key),
                 ] {
                     if let Some(k) = got {
                         *slot = k;
@@ -1037,8 +924,13 @@ pub fn run() {
             music::watch(handle.clone());
             agenda::init(&handle);
             focus::init(&handle);
-            agent::init(&handle);
+            apps::init();
+            spotlight::setup(&handle);
+            nudge::watch(handle.clone());
+            overlay::init(&handle);
+            snip::setup(&handle);
             updates::watch(&handle);
+            phone::init(&handle, settings.phone);
             if settings.shown {
                 show(&handle);
             }
@@ -1054,11 +946,6 @@ pub fn run() {
                 }
             }
             WindowEvent::Resized(_) if window.label() == "main" => island::place(window.app_handle()),
-            WindowEvent::Moved(_) if window.label() == "chat" => chat::moved(window.app_handle()),
-            WindowEvent::CloseRequested { api, .. } if window.label() == "chat" => {
-                api.prevent_close();
-                chat::close(window.app_handle());
-            }
             // Closing settings or the toolbox just hides it, so reopening is instant.
             WindowEvent::CloseRequested { api, .. } if matches!(window.label(), "settings" | "tools") => {
                 api.prevent_close();
@@ -1067,39 +954,73 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            spotlight::spotlight_local,
+            spotlight::spotlight_books,
+            spotlight::spotlight_browser,
+            spotlight::spotlight_web,
+            spotlight::spotlight_open,
+            spotlight::spotlight_hide,
+            spotlight::spotlight_size,
+            vault::vault_snip,
+            open_spotlight,
+            snip::snip_preview,
+            snip::snip_dismiss,
+            snip::snip_act,
+            pin::pin_image,
+            pin::pin_zoom,
+            pin::pin_close,
+            pin::pin_ghost,
+            vault::vault_list,
+            vault::vault_image,
+            vault::vault_update,
+            vault::vault_delete,
+            vault::vault_folder,
+            vault::vault_pin,
+            studio::studio_take,
+            studio::studio_pin,
+            studio::studio_vault,
+            studio::studio_save,
+            pdf::pdf_pick,
+            pdf::pdf_info,
+            pdf::pdf_run,
+            weather::weather_now,
+            anki::anki,
+            web::web_peek,
+            reader::reader_open,
+            reader::reader_text,
+            reader::reader_page_text,
+            reader::reader_find,
+            reader::reader_pin,
+            reader::reader_pick,
+            reader::reader_pending,
+            reader::open_reader,
+            reader::reader_is_default,
+            reader::reader_make_default,
+            reader::reader_search,
+            reader::reader_export,
+            reader::reader_open_url,
+            reader::reader_ocr,
+            reader::reader_merge,
+            reader::reader_extract,
+            reader::reader_pick_many,
             get_settings,
             save_settings,
             hide_main,
             hide_kiwi,
             set_away,
-            talk,
             set_hit_rects,
             come_home,
             home_corner,
-            set_speech_bubble,
             open_settings,
-            preview_state,
-            list_input_devices,
-            voice_status,
-            test_voice,
-            updates::download_models,
-            set_api_key,
-            api_keys_saved,
+            snip_screen,
+            kiwi_action,
             library_list,
             library_add,
             library_remove,
-            open_chat,
-            chat_geometry,
-            chat::chat_send,
-            chat::chat_stop,
-            chat::chat_close,
-            chat::chat_take_snip,
-            chat::chat_snip,
             agenda::agenda_list,
             agenda::agenda_done,
             agenda::agenda_remove,
             agenda::agenda_add_task,
-            chat::chat_models,
             agenda::agenda_start_timer,
             agenda::agenda_timer,
             agenda::agenda_add,
@@ -1107,11 +1028,29 @@ pub fn run() {
             focus::focus_pomo,
             focus::focus_watch,
             focus::focus_prefs,
+            focus::focus_card,
+            focus::focus_heat,
+            dict::dict_define,
+            dict::dict_get,
+            pdf::peek_find,
+            pdf::peek_page,
+            overlay::night_toggle,
+            overlay::night_on,
+            overlay::night_look,
+            overlay::night_status,
+            overlay::sticky_current,
+            overlay::sticky_note,
+            overlay::stickies_changed,
             music::music_now,
             music::music_control,
             music::music_open_app,
             island::island_fit,
+            island::island_open,
             island::island_hit,
+            phone::phone_info,
+            phone::phone_new_code,
+            phone::phone_hop,
+            phone::phone_arrived,
             store::store_get,
             store::store_set,
             open_toolbox,

@@ -10,3 +10,4 @@ BLUEPRINT.md
 *.key
 library.db
 release/
+old-ai/

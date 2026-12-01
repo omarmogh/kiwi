@@ -68,6 +68,13 @@ function fmt(ms: number, cs = false) {
   return cs ? `${base}.${String(Math.floor((ms % 1000) / 10)).padStart(2, "0")}` : base;
 }
 
+/** The pill's version: past an hour the seconds stop mattering ("1h 05m"). */
+function short(ms: number) {
+  if (ms < 3_600_000) return fmt(ms);
+  const m = Math.floor(ms / 60_000);
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
 const timerLeft = (t: Item) => (t.paused != null ? t.paused : (t.due ?? now()) - now());
 const timerFrac = (t: Item) => {
   const len = t.length || Math.max(timerLeft(t), 1);
@@ -200,15 +207,15 @@ function segHTML(s: Seg, alone: boolean) {
   if (s.what === "focus" && focus?.pomo) {
     const p = focus.pomo;
     const paused = p.paused != null;
-    return `<div class="seg ${paused ? "paused" : ""}" ${click}>${p.phase === "focus" ? I.tomato : I.cup}<b class="num" data-t="pomo">${fmt(pomoLeft(p))}</b></div>`;
+    return `<div class="seg ${paused ? "paused" : ""}" ${click}>${p.phase === "focus" ? I.tomato : I.cup}<b class="num" data-short data-t="pomo">${short(pomoLeft(p))}</b></div>`;
   }
   if (s.what === "watch" && focus?.watch) {
-    return `<div class="seg ${focus.watch.paused != null ? "paused" : ""}" ${click}>${I.watch}<b class="num" data-t="watch">${fmt(watchMs(focus.watch), false)}</b></div>`;
+    return `<div class="seg ${focus.watch.paused != null ? "paused" : ""}" ${click}>${I.watch}<b class="num" data-short data-t="watch">${short(watchMs(focus.watch))}</b></div>`;
   }
   const t = timers.find((x) => x.id === s.id);
   if (!t) return "";
   const label = t.text && t.text !== "Timer" && alone ? `<small>${esc(t.text)}</small>` : "";
-  return `<div class="seg ${t.paused != null ? "paused" : ""}" ${click}>${ring(timerFrac(t))}<b class="num" data-t="timer-${t.id}">${fmt(timerLeft(t))}</b>${label}${timers.length > 1 ? `<sup>+${timers.length - 1}</sup>` : ""}</div>`;
+  return `<div class="seg ${t.paused != null ? "paused" : ""}" ${click}>${ring(timerFrac(t))}<b class="num" data-short data-t="timer-${t.id}">${short(timerLeft(t))}</b>${label}${timers.length > 1 ? `<sup>+${timers.length - 1}</sup>` : ""}</div>`;
 }
 
 // At most two things show at once; the rest scroll sideways (wheel, touchpad, or the arrow).
@@ -388,11 +395,11 @@ const PEEK: [number, number] = [292, 72];
 // ---------------------------------------------------------------- render
 
 function valid(v: View): View {
-  const segs = segments();
   if (v.kind === "pill") return v;
   const ok =
     v.what === "music" ? showMusic() : v.what === "focus" ? !!focus?.pomo : v.what === "watch" ? !!focus?.watch : timers.length > 0;
-  return ok ? v : segs.length ? { kind: "pill" } : v;
+  // Whatever it showed has ended: back to the pill (which hides itself when empty).
+  return ok ? v : { kind: "pill" };
 }
 
 function structureKey() {
@@ -497,11 +504,15 @@ function setSide(s: "left" | "right") {
 
 /** Times and rings that change every tick, without rebuilding anything. */
 function tickText() {
-  const set = (sel: string, text: string) => isl.querySelectorAll<HTMLElement>(`[data-t="${sel}"]`).forEach((e) => e.textContent !== text && (e.textContent = text));
-  for (const t of timers) set(`timer-${t.id}`, fmt(timerLeft(t)));
-  if (focus?.pomo) set("pomo", fmt(pomoLeft(focus.pomo)));
+  const set = (sel: string, v: number | string) =>
+    isl.querySelectorAll<HTMLElement>(`[data-t="${sel}"]`).forEach((e) => {
+      const text = typeof v === "string" ? v : e.hasAttribute("data-short") ? short(v) : fmt(v);
+      if (e.textContent !== text) e.textContent = text;
+    });
+  for (const t of timers) set(`timer-${t.id}`, timerLeft(t));
+  if (focus?.pomo) set("pomo", pomoLeft(focus.pomo));
   if (focus?.watch) {
-    set("watch", fmt(watchMs(focus.watch)));
+    set("watch", watchMs(focus.watch));
     const big = isl.querySelector<HTMLElement>('[data-t="watch-cs"]');
     if (big) big.innerHTML = watchBig(focus.watch);
   }
@@ -540,12 +551,22 @@ function tickText() {
 
 // ---------------------------------------------------------------- view changes
 
+let toldOpen = false;
 function go(v: View) {
   clearTimeout(peekTimer);
   view = v;
   builtKey = "";
   render();
+  const open = view.kind !== "pill";
+  if (open !== toldOpen) {
+    toldOpen = open;
+    void invoke("island_open", { open });
+  }
 }
+// A click anywhere outside the island folds a preview or widget back to the pill.
+void listen("island://outside", () => {
+  if (view.kind !== "pill" && !dragging) go({ kind: "pill" });
+});
 
 function peek(what: What, id?: number, secs = 5) {
   if (view.kind === "open") return; // don't yank a widget you're using

@@ -2,12 +2,15 @@
 //! through the Windows media controls: the island shows it with the album
 //! art and controls, and Kiwi has a little dance when a new song starts.
 //! Only songs count: lecture videos and podcasts don't.
+//!
+//! Lecture pause (Settings): when a video starts playing while music plays,
+//! the music pauses; a few seconds after the video stops, it plays again.
 
 use serde::Serialize;
 use std::{
     sync::Mutex,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -63,7 +66,15 @@ pub fn watch(app: AppHandle) {
         let mut last_key: Option<String> = None;
         let mut first = true;
         let mut art_tries = 0;
+        let mut lecture = Lecture::default();
         loop {
+            let pause_on = app
+                .try_state::<crate::AppState>()
+                .map(|s| s.settings.lock().unwrap().lecture_pause)
+                .unwrap_or(false);
+            if pause_on || !lecture.paused.is_empty() {
+                lecture.step(pause_on);
+            }
             let mut np = sample();
             let prev = NOW.lock().unwrap().clone();
             if let Some(n) = np.as_mut() {
@@ -101,6 +112,42 @@ pub fn watch(app: AppHandle) {
             thread::sleep(if active { POLL_ACTIVE } else { POLL_IDLE });
         }
     });
+}
+
+/// Music we paused for a video, to play again when it stops.
+#[derive(Default)]
+struct Lecture {
+    on: bool,
+    quiet: Option<Instant>,
+    paused: Vec<String>,
+}
+
+impl Lecture {
+    fn step(&mut self, enabled: bool) {
+        let (music, video) = scan();
+        if enabled && video {
+            self.quiet = None;
+            if !self.on {
+                self.on = true;
+                // Only once per video: play the music again yourself and it stays on.
+                for id in music {
+                    if set_playing(&id, false) {
+                        self.paused.push(id);
+                    }
+                }
+            }
+        } else if self.on || !self.paused.is_empty() {
+            // A short gap (seeking, buffering, the next video) doesn't count.
+            let q = *self.quiet.get_or_insert_with(Instant::now);
+            if !enabled || q.elapsed() > Duration::from_secs(4) {
+                self.on = false;
+                self.quiet = None;
+                for id in self.paused.drain(..) {
+                    set_playing(&id, true);
+                }
+            }
+        }
+    }
 }
 
 /// Something the page can't work out itself: a new song, play/pause,
@@ -252,6 +299,42 @@ mod win {
         found.into_iter().nth(i)
     }
 
+    /// (app ids playing music, whether a video or lecture is playing).
+    pub fn scan() -> (Vec<String>, bool) {
+        let Some((_, list)) = sessions() else { return (Vec::new(), false) };
+        let (mut music, mut video) = (Vec::new(), false);
+        for s in &list {
+            let Ok(info) = s.GetPlaybackInfo() else { continue };
+            if info.PlaybackStatus().ok() != Some(Status::Playing) {
+                continue;
+            }
+            let id = app_id(s);
+            let kind = info.PlaybackType().ok().and_then(|r| r.Value().ok());
+            let props = s.TryGetMediaPropertiesAsync().ok().and_then(|p| p.join().ok());
+            let get = |f: &dyn Fn(&windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> windows::core::Result<windows::core::HSTRING>| {
+                props.as_ref().and_then(|p| f(p).ok()).map(|h| h.to_string()).unwrap_or_default()
+            };
+            let (title, artist, album) = (get(&|p| p.Title()), get(&|p| p.Artist()), get(&|p| p.AlbumTitle()));
+            let is_music = kind == Some(MediaPlaybackType::Music)
+                || MUSIC_APPS.iter().any(|a| id.contains(a))
+                || (!album.trim().is_empty() && !artist.trim().is_empty());
+            if is_music {
+                music.push(id);
+            } else if kind == Some(MediaPlaybackType::Video) || !title.trim().is_empty() {
+                video = true;
+            }
+        }
+        (music, video)
+    }
+
+    /// Plays or pauses one app's session. True if it did.
+    pub fn set_playing(id: &str, play: bool) -> bool {
+        let Some((_, list)) = sessions() else { return false };
+        let Some(s) = list.into_iter().find(|s| app_id(s) == id) else { return false };
+        let r = if play { s.TryPlayAsync() } else { s.TryPauseAsync() };
+        r.and_then(|a| a.join()).unwrap_or(false)
+    }
+
     pub fn sample() -> Option<NowPlaying> {
         pick().map(|f| f.np)
     }
@@ -319,11 +402,19 @@ mod win {
 }
 
 #[cfg(windows)]
-use win::{art, control, sample};
+use win::{art, control, sample, scan, set_playing};
 
 #[cfg(not(windows))]
 fn sample() -> Option<NowPlaying> {
     None
+}
+#[cfg(not(windows))]
+fn scan() -> (Vec<String>, bool) {
+    (Vec::new(), false)
+}
+#[cfg(not(windows))]
+fn set_playing(_: &str, _: bool) -> bool {
+    false
 }
 #[cfg(not(windows))]
 fn art(_: &str, _: &str) -> Option<String> {

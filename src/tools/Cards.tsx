@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { uid, useStore } from "./shared";
+import { call, inTauri, uid, useStore } from "./shared";
+import { Anki } from "./Anki";
 
 type Card = { id: string; f: string; b: string; due: number; ivl: number; ease: number; reps: number; lapses: number };
 type Deck = { id: string; name: string; cards: Card[] };
@@ -56,7 +57,17 @@ export function Cards() {
   const deck = decks.find((d) => d.id === open) ?? null;
   const update = (id: string, fn: (d: Deck) => Deck) => setDecks((ds) => ds.map((d) => (d.id === id ? fn(d) : d)));
 
+  const [src, setSrc] = useState(() => localStorage.getItem("kiwi.cardsSrc") ?? "kiwi");
+  const pick = (v: string) => (setSrc(v), localStorage.setItem("kiwi.cardsSrc", v));
   if (!ready) return null;
+  const seg = (
+    <span className="seg cards-src">
+      <button className={src === "kiwi" ? "on" : ""} onClick={() => pick("kiwi")}>Kiwi decks</button>
+      <button className={src === "anki" ? "on" : ""} onClick={() => pick("anki")}>Anki</button>
+    </span>
+  );
+  if (src === "anki" && !deck) return <>{seg}<Anki /></>;
+  if (!deck) return <>{seg}<DeckList decks={decks} open={setOpen} add={(name) => { const d = { id: uid(), name, cards: [] }; setDecks((ds) => [...ds, d]); setOpen(d.id); }} /></>;
   if (deck && study) return <Study deck={deck} update={(fn) => update(deck.id, fn)} done={() => setStudy(false)} />;
   if (deck) return <DeckView deck={deck} update={(fn) => update(deck.id, fn)} back={() => setOpen(null)} study={() => setStudy(true)} remove={() => { setDecks((ds) => ds.filter((d) => d.id !== deck.id)); setOpen(null); }} />;
   return <DeckList decks={decks} open={setOpen} add={(name) => { const d = { id: uid(), name, cards: [] }; setDecks((ds) => [...ds, d]); setOpen(d.id); }} />;
@@ -199,6 +210,7 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
   const grade = (g: number) => {
     if (!card) return;
     const next = schedule(card, g);
+    if (inTauri) call("focus_card").catch(() => {}); // for the peak-hours heatmap
     update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? next : c)) }));
     setQueue((q) => (g === 0 ? [...q.slice(1), q[0]] : q.slice(1)));
     if (g > 0) setRight((r) => r + 1);

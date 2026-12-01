@@ -1,15 +1,16 @@
 /// <reference types="vite/client" />
 import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
-import { STATES, type KiwiState } from "../shared/settings";
+import { FAV_CHOICES } from "../shared/tools";
 import { bench, bird, branch, paint, perch, restPose, PROPS, HIT, SIZE, type Pose } from "./sprite";
 
 /**
  * Kiwi's patch of desk: a small transparent window above the taskbar.
  *
- * Out of a conversation he lives quietly here: sits, reads a tiny book,
- * perches on a stick, plays with a ball, preens, naps. In a conversation he
- * turns to you and his status gem shows listening / thinking / speaking.
+ * He lives quietly here: sits, reads a tiny book, perches on a stick, plays
+ * with a ball, preens, naps. Ctrl+click him for Spotlight (he flies over and
+ * stands on it); hold for the toolbox. During a focus sprint he stares you
+ * down if you wander onto a distracting app.
  *
  * Cheap by design: one 72x60 canvas, repainted only when something changes
  * (a blink every few seconds, a few frames a second while he walks). No
@@ -41,8 +42,6 @@ canvas.width = SW;
 canvas.height = SH;
 const ctx = canvas.getContext("2d")!;
 
-const gem = document.createElement("div");
-gem.className = "gem";
 const bubble = document.createElement("div");
 bubble.className = "bubble";
 const bubbleText = document.createElement("div");
@@ -54,21 +53,14 @@ bubble.append(bubbleText, more, tail);
 const root = document.getElementById("root")!;
 const pmenu = document.createElement("div");
 pmenu.className = "pmenu";
-root.append(canvas, gem, bubble, pmenu);
+const orbit = document.createElement("div");
+orbit.className = "orbit";
+root.append(canvas, bubble, pmenu, orbit);
 
 const style = document.createElement("style");
 style.textContent = `
   #root { position: relative; height: 100%; overflow: hidden; }
   canvas { position: absolute; image-rendering: pixelated; }
-  .gem { position: absolute; display: none; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
-         background: #3ee07a; pointer-events: none; }
-  .gem.on { display: block; }
-  .gem.listening { background: #3ee07a; animation: pulse 1.4s steps(2, jump-none) infinite; }
-  .gem.thinking { background: #ffc93c; animation: pulse .8s steps(2, jump-none) infinite; }
-  .gem.speaking { background: #4fb4ff; }
-  .gem.waiting { background: #b48cff; }
-  .gem.error { background: #ff5a5a; }
-  @keyframes pulse { 50% { opacity: .3; } }
   .bubble { position: absolute; display: none; background: #fffaf0; color: #23301f; pointer-events: none;
             font-family: "Pixelify Sans", monospace; font-weight: 500; white-space: pre; }
   .bubble.on { display: block; }
@@ -85,6 +77,13 @@ style.textContent = `
   .pmenu div.off { color: #b3ab98; }
   .pmenu div.off:hover { background: none; }
   .pmenu hr { border: 0; background: #e6d9bb; }
+  .orbit button { position: absolute; padding: 0; border: 0; border-radius: 50%; cursor: pointer; line-height: 1;
+                  display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fffef8, #e4f5c6 70%, #cdeca0);
+                  box-shadow: 0 0 0 2px #1f3d1a, 0 3px 0 2px rgba(31,61,26,.28);
+                  transform: scale(.2) translateY(30%); opacity: 0;
+                  transition: transform .26s cubic-bezier(.3,1.7,.5,1), opacity .16s, background .15s; }
+  .orbit.on button { transform: none; opacity: 1; }
+  .orbit.on button:hover { transform: translateY(-2px) scale(1.12); background: radial-gradient(circle at 35% 30%, #ffffff, #c9f27c); }
 `;
 document.head.appendChild(style);
 
@@ -107,6 +106,8 @@ const props = {
   ball: null as null | { x: number },
   phone: null as null | number, // frame while he texts
   glass: null as null | { x: number; level: number },
+  mug: null as null | { x: number },
+  pad: null as null | { x: number; page: number },
 };
 let fx: Fx[] = [];
 /** The stick at a screen edge while he's away on it (art pixels; `off` 1 = tucked away). */
@@ -123,7 +124,10 @@ let top = 0;
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const fit = Math.min(innerWidth / SW, innerHeight / SH);
-  const dev = Math.max(2, Math.floor(fit * dpr + 0.01));
+  let dev = Math.max(1, Math.floor(fit * dpr + 0.01));
+  // Never taller or wider than the window, or his head gets cut off.
+  while (dev > 1 && (SH * dev) / dpr > innerHeight + 0.5) dev--;
+  while (dev > 1 && (SW * dev) / dpr > innerWidth + 0.5) dev--;
   s = dev / dpr;
   left = Math.round((innerWidth - SW * s) / 2);
   top = Math.round(innerHeight - SH * s);
@@ -135,6 +139,20 @@ function resize() {
   dirty();
 }
 addEventListener("resize", resize);
+// The window can be resized from Rust (or move to a screen with another
+// scale) without a resize event reaching the page; watch for both.
+new ResizeObserver(() => resize()).observe(document.documentElement);
+function watchDpr() {
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+    "change",
+    () => {
+      resize();
+      watchDpr();
+    },
+    { once: true },
+  );
+}
+watchDpr();
 
 let frame = 0;
 function dirty() {
@@ -162,7 +180,14 @@ function paintScene() {
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
   if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
+  if (props.mug) paint(ctx, PROPS.mug, props.mug.x, SH - 5, flip);
+  if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
   if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  if (!kiwi.hidden && isNight()) {
+    const h = headTop();
+    // headTop sits a touch toward the beak; the cap centres on the crown.
+    paint(ctx, PROPS.cap, Math.round(h.x - 3.5 - kiwi.face * 1.5), Math.round(h.y) - 4, flip);
+  }
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);
   if (props.apple) {
@@ -171,7 +196,6 @@ function paintScene() {
     paint(ctx, art, Math.round(a.x), Math.round(a.y) + 7 - art.length);
   }
   for (const f of fx) paint(ctx, PROPS[f.kind], Math.round(f.x), Math.round(f.y));
-  placeGem();
   placeBubble();
 
   // Tell the shell where he is, so clicks land on him and pass through elsewhere.
@@ -183,6 +207,19 @@ function paintScene() {
     const b = Math.ceil(border);
     r.push([pmenu.offsetLeft - b, pmenu.offsetTop - b, pmenu.offsetWidth + 2 * b, pmenu.offsetHeight + 2 * b]);
   }
+  // While the favourites are out, he and his circles plus a margin are one
+  // "ghost" zone, so the gaps between them don't count as leaving.
+  if (orbitOpen && r.length && orbit.children.length) {
+    let [x0, y0, x1, y1] = [r[0][0], r[0][1], r[0][0] + r[0][2], r[0][1] + r[0][3]];
+    for (const el of orbit.children as HTMLCollectionOf<HTMLElement>) {
+      x0 = Math.min(x0, el.offsetLeft);
+      y0 = Math.min(y0, el.offsetTop);
+      x1 = Math.max(x1, el.offsetLeft + el.offsetWidth);
+      y1 = Math.max(y1, el.offsetTop + el.offsetHeight);
+    }
+    const m = Math.round(clamp(6 * s, 14, 26));
+    r.push([x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m].map(Math.round));
+  }
   const key = JSON.stringify(r);
   if (key !== sentRects) {
     sentRects = key;
@@ -190,7 +227,7 @@ function paintScene() {
   }
 }
 
-/** Head-top centre in art pixels, for the gem, bubble and effects. */
+/** Head-top centre in art pixels, for the bubble and effects. */
 function headTop() {
   const x = kiwi.x + kiwi.pose.hx * kiwi.face + (kiwi.face > 0 ? 11 : 12);
   return { x, y: kiwi.y + kiwi.pose.hy + 1 };
@@ -345,7 +382,7 @@ async function flyToPerch() {
 
 async function flyDown(x = rand(MIN_X + 4, MAX_X)) {
   await flyTo(Math.round(x), GROUND_Y, "ground");
-  if (props.perch && !focused) {
+  if (props.perch && !staring) {
     await wait(800);
     props.perch = false;
     dirty();
@@ -651,18 +688,176 @@ async function snack() {
 
 const apples: number[] = [];
 
+// ---- time of day: coffee in the morning, a nightcap late at night
+
+function isNight() {
+  const h = new Date().getHours();
+  return h >= 23 || h < 5;
+}
+
+let lastCoffee = 0;
+async function coffee() {
+  lastCoffee = Date.now();
+  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 4, kiwi.face > 0 ? SW - 28 : MAX_X);
+  await walkTo(x);
+  const mx = clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 18 : Math.round(kiwi.x) - 2, 1, SW - 8);
+  props.mug = { x: mx };
+  dirty();
+  const steam = window.setInterval(() => addFx("huff", mx + 2, SH - 9, -0.25, 7), 1600);
+  try {
+    for (let sip = 0; sip < Math.round(rand(3, 5)); sip++) {
+      await wait(rand(4000, 9000));
+      setPose({ beak: "open", hy: 2, hx: 1, eyes: "closed" });
+      sfx.sip();
+      await wait(500);
+      setPose({ eyes: "happy" });
+      await wait(900);
+      setPose({});
+    }
+    await wait(rand(3000, 6000));
+  } finally {
+    clearInterval(steam);
+    props.mug = null;
+    dirty();
+  }
+}
+
+/** The evening's date, so 23:30 and 2 AM count as the same night. */
+function nightKey() {
+  const d = new Date(Date.now() - 12 * 3600000);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function checkLate() {
+  const d = new Date();
+  const h = d.getHours();
+  if (!((h === 23 && d.getMinutes() >= 30) || h < 4)) return;
+  let said = "";
+  try {
+    said = localStorage.getItem("kiwi.lateNight") ?? "";
+  } catch {}
+  if (said === nightKey() || away()) return;
+  try {
+    localStorage.setItem("kiwi.lateNight", nightKey());
+  } catch {}
+  run(yawn);
+}
+
+async function yawn() {
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  setPose({ beak: "open", eyes: "closed", hy: -1, wings: "up" });
+  await wait(1200);
+  setPose({ eyes: "closed", fluff: true });
+  await wait(500);
+  say("Still up? One last chapter?", 4, true);
+  setPose({ eyes: "happy" });
+  await wait(2500);
+  setPose({});
+  await sit(rand(8000, 15000));
+}
+
+// ---- scribbling along while you type notes (Word, Notion, Anki...)
+
+let scribbleOn = false;
+function onScribble(on: boolean) {
+  scribbleOn = on;
+  if (on && deskLife && !away() && !props.pad && !props.glass) run(scribble);
+}
+
+async function scribble() {
+  props.book = null;
+  props.ball = null;
+  if (edge) await returnHome();
+  if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 27 : MAX_X);
+  await walkTo(x);
+  props.pad = { x: clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 19 : Math.round(kiwi.x) - 3, 1, SW - 7), page: 0 };
+  try {
+    let i = 0;
+    let quiet = 0; // keeps going a few seconds after you stop
+    while (quiet < 10) {
+      quiet = scribbleOn ? 0 : quiet + 1;
+      setPose({ eyes: "down", hy: 1 + (i % 2), hx: 1 });
+      if (i % 4 === 0) props.pad.page ^= 1;
+      if (Math.random() < 0.35) addFx("dot", props.pad.x + 2 + Math.round(rand(0, 2)), SH - 6, -0.2, 3);
+      dirty();
+      await wait(rand(220, 340));
+      i++;
+    }
+    setPose({ eyes: "up" });
+    await wait(900);
+  } finally {
+    props.pad = null;
+    dirty();
+  }
+  setPose({});
+}
+
+// ---- deep work: a stand-up nudge after a long stretch, a hop when you're back
+
+let breakMin = 90;
+function onStretch() {
+  if (away()) {
+    window.setTimeout(onStretch, 2 * 60000);
+    return;
+  }
+  run(stretchNudge);
+}
+
+async function stretchNudge() {
+  if (edge) await returnHome();
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  const span = breakMin % 60 === 0 ? `${breakMin / 60} hour${breakMin === 60 ? "" : "s"}` : `${breakMin} minutes`;
+  sfx.nudge();
+  say(`${span} straight! Stand up and stretch for 5?`, 5, true);
+  for (let i = 0; i < 2; i++) {
+    setPose({ wings: "up", hy: -1, eyes: "closed" });
+    await wait(900);
+    setPose({ wings: "down", eyes: "happy" });
+    await wait(500);
+  }
+  setPose({});
+  await sit(rand(8000, 15000));
+}
+
+function onWelcome() {
+  if (!away()) run(welcomeHop);
+}
+
+async function welcomeHop() {
+  if (edge) await returnHome();
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  sfx.trill();
+  say("Welcome back!", 2.5);
+  for (let i = 0; i < 3; i++) {
+    setPose({ eyes: "happy", wings: "up", hy: -1 });
+    kiwi.y -= 3;
+    dirty();
+    await wait(160);
+    kiwi.y += 3;
+    setPose({ eyes: "happy", wings: "fold", hy: 0 });
+    await wait(200);
+  }
+  addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 9);
+  await wait(1200);
+  setPose({});
+}
+
 /** One of his quiet pastimes. Mostly sitting; never anything loud. */
 function chooseActivity(): () => Promise<void> {
   const forced = demoActivity;
   if (forced) return forced;  const hour = new Date().getHours();
   const night = hour >= 23 || hour < 6;
+  const morning = hour >= 6 && hour < 11;
+  const afternoon = hour >= 12 && hour < 18;
   if (props.apple && Math.random() < 0.7) return snack;
   if (!deskLife) return Math.random() < (night ? 0.5 : 0.15) ? nap : () => sit();
   const options: [() => Promise<void>, number][] = [
     [() => sit(), 30],
     [stroll, 12],
     [inTauri ? edgeTrip : perchTime, 14],
-    [study, 14],
+    [study, afternoon ? 26 : 14],
+    [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
     [play, 7],
     [preen, 10],
     [nap, night ? 40 : 9],
@@ -675,11 +870,10 @@ function chooseActivity(): () => Promise<void> {
 
 function next() {
   if (!visible) return;
-  if (focused) return focusPose();
-  if (chatBox) {
+  if (perchBox) {
     return run(async () => {
-      if (!atChat) await goToChat();
-      await (texting ? textOnPhone() : chatSit());
+      if (!atPerch) await goToPerch();
+      await (staring ? stare() : perchSit());
     });
   }
   const act = chooseActivity();
@@ -691,28 +885,33 @@ function next() {
   });
 }
 
-// ---- the chat box: he stands on top of it and texts while he answers
+// ---- perching on a window: Spotlight when he opened it, or the
+// distracting app during a focus sprint (he stares at you from its top edge)
 
 type Geometry = { x: number; y: number; w: number; h: number };
-/** The open chat window (physical px), or null. */
-let chatBox: Geometry | null = null;
-let atChat = false;
-let texting = false;
+type Perch = Geometry & { why: "spotlight" | "stare" };
+/** The window he's going to or standing on (physical px), or null. */
+let perchBox: Perch | null = null;
+let atPerch = false;
+/** Glaring at you until you leave the distracting app. */
+let staring = false;
 const STAND_X = 30;
-/** Gap between the chat window's edge and its card (CSS px, see chat/style). */
+/** Gap between Spotlight's window edge and its card (CSS px, see spotlight.css). */
 const CARD_INSET = 8;
 
-function chatSpot(g: Geometry) {
+function perchSpot(g: Perch) {
   const dpr = window.devicePixelRatio || 1;
-  return {
-    x: Math.round(g.x + g.w * 0.72 - (left + (STAND_X + 12) * s) * dpr),
-    // Feet on the card's top edge.
-    y: Math.round(g.y + CARD_INSET * dpr - (top + (SH - 1) * s) * dpr),
-  };
+  const inset = g.why === "spotlight" ? CARD_INSET * dpr : 0;
+  const x = Math.round(g.x + g.w * 0.72 - (left + (STAND_X + 12) * s) * dpr);
+  // Feet on the top edge; a maximised window's top is the screen's, so he
+  // stands just inside it instead of off screen.
+  const y = Math.round(g.y + inset - (top + (SH - 1) * s) * dpr);
+  const minY = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) * dpr - (top + 4 * s) * dpr);
+  return { x, y: Math.max(y, minY) };
 }
 
-async function goToChat() {
-  const g = chatBox;
+async function goToPerch() {
+  const g = perchBox;
   if (!g || !inTauri) return;
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const p = await getCurrentWindow().outerPosition();
@@ -729,46 +928,46 @@ async function goToChat() {
     edge = null;
   }
   props.perch = false;
-  const t = chatSpot(chatBox ?? g);
+  const t = perchSpot(perchBox ?? g);
   await glide(t.x, t.y);
   await moveWindow(t.x, t.y);
   win = t;
-  atChat = true;
+  atPerch = true;
   await flyTo(STAND_X, GROUND_Y, "ground");
-  kiwi.face = -1; // looking down at the conversation
+  kiwi.face = -1; // looking down at what you're typing
   dirty();
 }
 
-/** Waiting on the chat box between messages. */
-async function chatSit() {
+/** Standing on Spotlight while you search. */
+async function perchSit() {
   if (Math.random() < 0.2) await preen();
   else await sit(rand(20000, 50000));
 }
 
-/** Taps away at his mini phone while the answer comes in. */
-async function textOnPhone() {
-  props.phone = 0;
-  try {
-    let n = 0;
-    while (texting) {
-      setPose({ eyes: "down", hy: 1, hx: 1, beak: n % 4 === 0 ? "open" : "shut" });
-      props.phone = n % 2;
-      dirty();
-      if (n % 6 === 0) {
-        const px = Math.round(kiwi.x) + (kiwi.face < 0 ? 6 : 14);
-        addFx("dot", px + 1 + (n % 12 ? 2 : 0), kiwi.y + 11, -0.3, 4);
-      }
-      n++;
-      await wait(rand(150, 260));
-    }
-  } finally {
-    props.phone = null;
-    dirty();
+/** "!" and a long, judgmental look, until you switch back. */
+async function stare() {
+  const mid = (screen.availWidth || innerWidth) / 2;
+  const me = window.screenX + left + (kiwi.x + 12) * s;
+  kiwi.face = me > mid ? -1 : 1;
+  clearFx();
+  kiwi.y = GROUND_Y - 2;
+  setPose({ feet: "tuck", eyes: "open" });
+  await wait(120);
+  kiwi.y = GROUND_Y;
+  addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 8);
+  sfx.squeak();
+  let n = 0;
+  while (staring) {
+    // A slow tap of the foot, and the odd huff.
+    setPose({ eyes: "cross", hy: n % 2 });
+    if (n % 5 === 4) addFx("huff", headTop().x - kiwi.face * 6, kiwi.y + 2, -0.3, 6);
+    if (n % 9 === 0) addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 6);
+    n++;
+    await wait(900);
   }
-  setPose({ eyes: "happy" }); // sent!
-  await wait(900);
+  setPose({ eyes: "happy" }); // back to work: good
+  await wait(1200);
   setPose({});
-  await sit(rand(15000, 40000));
 }
 
 // ---- music: a short dance at the start of a new song
@@ -777,7 +976,7 @@ let lastJam = 0;
 let jamming = false;
 
 function onMusic() {
-  if (!visible || kiwi.hidden || focused || texting || jamming || voiceState !== "idle") return;
+  if (!visible || kiwi.hidden || staring || jamming) return;
   if (Date.now() - lastJam < 60000) return;
   lastJam = Date.now();
   run(jam);
@@ -845,14 +1044,23 @@ function setReminders(water: number, posture: number) {
   postureMin = posture;
 }
 
+/** Staring you down, mid-song or otherwise not free for a little reaction. */
+function busy() {
+  return !visible || kiwi.hidden || staring || jamming || typing || menuOpen;
+}
+
+/** Free for a desk reaction: also not on the phone or on a window. */
+function away() {
+  return busy() || onPhone || !!perchBox;
+}
+
 function checkReminders() {
   const now = Date.now();
   const water = waterDue && now >= waterDue;
   const posture = postureDue && now >= postureDue;
   if (!water && !posture) return;
-  const busy = !visible || kiwi.hidden || focused || texting || jamming || typing || voiceState !== "idle" || menuOpen;
-  if (busy) {
-    // Not while you're talking to him: a couple of minutes later.
+  if (busy()) {
+    // Not while he's busy: a couple of minutes later.
     if (water) waterDue = now + 2 * 60000;
     if (posture) postureDue = now + 2 * 60000;
     return;
@@ -867,14 +1075,17 @@ function checkReminders() {
     run(sitUpStraight);
   }
 }
-window.setInterval(checkReminders, 30000);
+window.setInterval(() => {
+  checkReminders();
+  checkLate();
+}, 30000);
 
 async function drinkWater() {
   if (edge) await returnHome();
   if (kiwi.where === "perch" && !home) await flyDown();
   if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
   // Room for the glass in front of him.
-  if (!chatBox) await walkTo(clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 26 : MAX_X));
+  if (!perchBox) await walkTo(clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 26 : MAX_X));
   const gx = clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 19 : Math.round(kiwi.x), 1, SW - 6);
   setPose({ eyes: "up" });
   addFx("drop", gx + 1, SH - 14, 0.5, 5);
@@ -974,133 +1185,22 @@ function onAlarm(a: Alarm) {
     if (gentle) sfx.trill();
     else sfx.alarm();
     gentle = false;
-    if (focused || voiceState !== "idle" || !visible) say(line, 10, true);
+    if (staring || !visible) say(line, 10, true);
     else run(() => ringAlarm(line));
   }, 250);
 }
 
-// ---------------------------------------------------------------- talking
+// ---------------------------------------------------------------- state
 
-let focused = false;
 let visible = false;
-let voiceState: KiwiState = "idle";
-// Cosmetic sounds stay quiet while you talk to him (the mic is open) or he is hidden.
-sfx.setFxGate(() => voiceState !== "idle" || !visible);
-let speechLevel: number | null = null;
-let thinkTimer = 0;
+// Cosmetic sounds stay quiet while he is hidden.
+sfx.setFxGate(() => !visible);
 let deskLife = true;
-let bubbleOn = true;
-
-function placeGem() {
-  const on = focused || voiceState === "speaking";
-  gem.classList.toggle("on", on && !kiwi.hidden);
-  if (!on) return;
-  const h = headTop();
-  const size = Math.max(6, Math.round(s * 2.4));
-  gem.style.width = gem.style.height = `${size}px`;
-  gem.style.left = `${Math.round(left + (h.x + kiwi.face * 6) * s - size / 2)}px`;
-  gem.style.top = `${Math.round(top + (h.y - 1) * s - size)}px`;
-}
-
-function focusPose() {
-  clearInterval(thinkTimer);
-  thinkTimer = 0;
-  gem.className = `gem on ${voiceState === "idle" ? "listening" : voiceState}`;
-  switch (voiceState) {
-    case "thinking":
-    case "executing":
-      setPose({ eyes: "up" });
-      thinkTimer = window.setInterval(() => {
-        const h = headTop();
-        for (let i = 0; i < 3; i++) {
-          window.setTimeout(() => addFx("dot", h.x + kiwi.face * (4 + i * 2), h.y - 3, -0.2, 5), i * 220);
-        }
-      }, 1600);
-      break;
-    case "speaking":
-      setPose({ beak: (speechLevel ?? 0) > 0.12 ? "open" : "shut" });
-      if (speechLevel === null) chatter();
-      break;
-    case "error":
-      setPose({ eyes: "cross" });
-      break;
-    default:
-      setPose({});
-  }
-}
-
-/** Beak rhythm for previews, when no real audio level arrives. */
-let chatterTimer = 0;
-function chatter() {
-  clearTimeout(chatterTimer);
-  chatterTimer = window.setTimeout(() => {
-    if (voiceState !== "speaking" || speechLevel !== null) return;
-    kiwi.pose.beak = kiwi.pose.beak === "open" ? "shut" : "open";
-    dirty();
-    chatter();
-  }, rand(110, 200));
-}
-
-function startFocus() {
-  focused = true;
-  voiceState = "listening";
-  run(async () => {
-    if (home && !chatBox) await returnHome();
-    // Turns towards the middle of the screen and perks up.
-    const mid = (screen.availWidth || innerWidth) / 2;
-    const me = window.screenX + left + (kiwi.x + 12) * s;
-    kiwi.face = me > mid ? -1 : 1;
-    clearFx();
-    props.book = null;
-    props.ball = null;
-    if (kiwi.where === "ground") {
-      kiwi.y = GROUND_Y - 2;
-      setPose({ feet: "tuck" });
-      await wait(120);
-      kiwi.y = GROUND_Y;
-    }
-    addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 5);
-    focusPose();
-  }, () => {});
-}
-
-function endFocus() {
-  focused = false;
-  voiceState = "idle";
-  speechLevel = null;
-  clearInterval(thinkTimer);
-  gem.className = "gem";
-  run(() => sit(rand(4000, 9000)));
-}
-
-function onVoiceState(st: KiwiState) {
-  if (st !== "speaking") speechLevel = null;
-  const was = voiceState;
-  voiceState = st;
-  if (focused) {
-    cancel();
-    focusPose();
-  } else if (st === "speaking") {
-    // "Test voice" from settings while he's pottering about.
-    gem.className = "gem on speaking";
-    if (speechLevel === null) chatter();
-  } else if (was === "speaking") {
-    gem.className = "gem";
-    kiwi.pose.beak = "shut";
-    dirty();
-  }
-  if (st === "listening" || st === "thinking") bubbleDone();
-}
-
-function setSpeechLevel(level: number) {
-  speechLevel = level;
-  if (voiceState !== "speaking") return;
-  const open = level > 0.12 ? "open" : "shut";
-  if (kiwi.pose.beak !== open) {
-    kiwi.pose.beak = open;
-    dirty();
-  }
-}
+let favourites: string[] = [];
+let nightOn = false;
+let phoneOn = false;
+/** He is over on the phone holder (the window stays, empty and click-through). */
+let onPhone = false;
 
 // ---------------------------------------------------------------- speech bubble
 
@@ -1196,9 +1296,9 @@ function bubbleLater(ms: number, f: () => void) {
   bubbleTimers.push(window.setTimeout(f, ms));
 }
 
-/** `force`: shown even with the bubble turned off (his reminders). */
-function say(text: string, secs: number, force = false) {
-  if ((!bubbleOn && !force) || !text.trim()) return;
+/** What he says, in the bubble over his head (reminders, alarms, hellos). */
+function say(text: string, secs: number, _force = false) {
+  if (!text.trim()) return;
   lineQueue.push({ text: text.trim(), secs: Math.max(0.6, secs) });
   if (!typing) {
     typing = true;
@@ -1318,8 +1418,8 @@ function poke() {
       setPose({});
       await wait(1200);
     }
-    if (!focused) await sit(rand(6000, 15000));
-  }, focused ? focusPose : next);
+    await sit(rand(6000, 15000));
+  }, next);
 }
 
 let scratchUntil = 0;
@@ -1343,8 +1443,8 @@ function scratch() {
     } finally {
       scratchRunning = false;
     }
-    if (!focused) await sit(rand(8000, 20000));
-  }, focused ? focusPose : next);
+    await sit(rand(8000, 20000));
+  }, next);
 }
 
 async function feed() {
@@ -1352,7 +1452,7 @@ async function feed() {
   const recent = apples.filter((t) => Date.now() - t < 30 * 60 * 1000).length;
   props.apple = { x: 0, y: -20, bite: 0 };
   run(async () => {
-    if (home && !chatBox) await returnHome();
+    if (home && !perchBox) await returnHome();
     props.apple!.x = clamp(kiwi.x + (kiwi.face > 0 ? 18 : -9), 3, SW - 8);
     // It drops onto the desk.
     for (let i = 1; i <= 10; i++) {
@@ -1378,8 +1478,8 @@ async function feed() {
       return;
     }
     await snack();
-    if (!focused) await sit(rand(8000, 15000));
-  }, focused ? focusPose : next);
+    await sit(rand(8000, 15000));
+  }, next);
 }
 
 // Mouse: click = poke, rub back and forth over him = scratches, drag = move him.
@@ -1394,9 +1494,9 @@ function overBird(e: MouseEvent) {
   return ax >= hx && ax < hx + HIT.w && ay >= HIT.y && ay < HIT.y + HIT.h;
 }
 
-// Ctrl+click (key set in Settings) = talk; keep holding = the chat opens.
+// Ctrl+click (key set in Settings) = Spotlight; keep holding = the toolbox.
 let clickModifier = "ctrl";
-const HOLD_FOR_CHAT = 650;
+const HOLD_FOR_TOOLS = 650;
 let gesture: { timer: number; fired: boolean } | null = null;
 function modifierHeld(e: MouseEvent) {
   return clickModifier === "ctrl" ? e.ctrlKey : clickModifier === "alt" ? e.altKey : clickModifier === "shift" ? e.shiftKey : false;
@@ -1408,6 +1508,7 @@ function endGesture() {
 
 addEventListener("mousedown", (e) => {
   if (menuOpen) return closeMenu();
+  if (orbitOpen && !overBird(e)) return hideOrbit();
   if (e.button !== 0 || !overBird(e)) return;
   if (modifierHeld(e)) {
     e.preventDefault();
@@ -1420,8 +1521,8 @@ addEventListener("mousedown", (e) => {
         g.fired = true;
         setPose({});
         sfx.chirp();
-        void invoke("open_chat");
-      }, HOLD_FOR_CHAT),
+        void invoke("open_toolbox");
+      }, HOLD_FOR_TOOLS),
     };
     gesture = g;
     return;
@@ -1434,7 +1535,7 @@ addEventListener("mouseup", (e) => {
     endGesture();
     if (!fired) {
       setPose({});
-      void invoke("talk");
+      void invoke("open_spotlight");
     }
     return;
   }
@@ -1443,6 +1544,9 @@ addEventListener("mouseup", (e) => {
 });
 addEventListener("blur", endGesture);
 addEventListener("mousemove", async (e) => {
+  // Ctrl (the key from Settings) + hover = favourite tools.
+  if (!e.buttons && !gesture && !menuOpen && (clickModifier === "off" ? e.ctrlKey : modifierHeld(e)) && overBird(e)) showOrbit();
+  if (orbitOpen) orbitStay();
   if (press && e.buttons & 1) {
     if (Math.hypot(e.screenX - press.x, e.screenY - press.y) > 4) {
       press = null;
@@ -1474,11 +1578,12 @@ async function carry() {
   cancel();
   let was: Where = kiwi.where === "perch" ? "perch" : "ground";
   if (home) {
-    // Dropped somewhere new: that's home now (and he stays off the chat box).
+    // Dropped somewhere new: that's home now (and he gets off the window).
     home = null;
     edge = null;
-    atChat = false;
-    chatBox = null;
+    atPerch = false;
+    perchBox = null;
+    staring = false;
     props.phone = null;
     was = "ground";
     kiwi.y = GROUND_Y;
@@ -1496,9 +1601,9 @@ async function carry() {
     unlisten?.();
     kiwi.where = was;
     setPose({});
-    focused ? focusPose() : run(() => sit(rand(5000, 12000)));
+    run(() => sit(rand(5000, 12000)));
     // His spot is a bottom corner: he glides to the nearer one and saves it.
-    if (!home && !atChat) {
+    if (!home && !atPerch) {
       void (async () => {
         const c = await invoke<[number, number] | null>("home_corner");
         if (!c) return;
@@ -1529,10 +1634,11 @@ type MenuItem = { label: string; enabled?: boolean; act: () => void } | null;
 function menuItems(): MenuItem[] {
   return [
     { label: "Give an apple", enabled: !props.apple, act: () => feed() },
-    { label: focused ? "End the chat" : "Talk to me", act: () => invoke("talk") },
-    { label: chatBox ? "Close the chat box" : "Chat box", act: () => invoke(chatBox ? "chat_close" : "open_chat") },
-    { label: `Speech bubble: ${bubbleOn ? "on" : "off"}`, act: () => invoke("set_speech_bubble", { on: !bubbleOn }) },
+    { label: "Spotlight", act: () => invoke("open_spotlight") },
+    { label: `Night light: ${nightOn ? "on" : "off"}`, act: () => invoke("night_toggle") },
     { label: "Toolbox", act: () => invoke("open_toolbox") },
+    { label: "Snip the screen", act: () => invoke("snip_screen") },
+    ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
     null,
     { label: "Settings", act: () => invoke("open_settings") },
     { label: "Hide Kiwi", act: () => invoke("hide_kiwi") },
@@ -1600,6 +1706,72 @@ function showMenu() {
 }
 
 pmenu.addEventListener("mousemove", () => menuIdle(4000));
+
+// ---------------------------------------------------------------- favourite tools
+
+let orbitOpen = false;
+let orbitTimer = 0;
+
+/** Up to five favourite tools pop out in little circles over his head. */
+function showOrbit() {
+  if (orbitOpen) return;
+  const tabs = favourites.flatMap((id) => FAV_CHOICES.filter((t) => t[0] === id));
+  if (!tabs.length || kiwi.hidden) return;
+  if (menuOpen) closeMenu();
+  const h = headTop();
+  const d = Math.round(clamp(9 * s, 24, 34));
+  const R = d * 1.5;
+  const cx = left + h.x * s;
+  const cy = top + (h.y + 2) * s;
+  const n = tabs.length;
+  const spread = Math.min(160, 38 * (n - 1));
+  const sa = safeArea();
+  orbit.replaceChildren(
+    ...tabs.map(([id, emoji, name], i) => {
+      const a = ((-90 + (n > 1 ? -spread / 2 + (spread * i) / (n - 1) : 0)) * Math.PI) / 180;
+      const b = document.createElement("button");
+      b.textContent = emoji;
+      b.title = name;
+      b.style.cssText = `width:${d}px;height:${d}px;font-size:${Math.round(d * 0.52)}px;transition-delay:${i * 35}ms;` +
+        `left:${Math.round(clamp(cx + R * Math.cos(a) - d / 2, sa.l, sa.r - d))}px;top:${Math.round(clamp(cy + R * Math.sin(a) - d / 2, sa.t, innerHeight - d - 4))}px`;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        hideOrbit();
+        sfx.chirp();
+        void invoke("open_toolbox", id === "toolbox" ? {} : { tab: id });
+      });
+      return b;
+    }),
+  );
+  orbitOpen = true;
+  requestAnimationFrame(() => orbit.classList.add("on"));
+  dirty();
+  orbitStay();
+}
+
+/** The mouse is still around: keep them out (a long fallback in case the leave is missed). */
+function orbitStay() {
+  clearTimeout(orbitTimer);
+  orbitTimer = window.setTimeout(hideOrbit, 12000);
+}
+
+/** The mouse left him and his circles: they drift away after a short grace. */
+function orbitLeave() {
+  if (!orbitOpen) return;
+  clearTimeout(orbitTimer);
+  orbitTimer = window.setTimeout(hideOrbit, 700);
+}
+
+function hideOrbit() {
+  if (!orbitOpen) return;
+  orbitOpen = false;
+  clearTimeout(orbitTimer);
+  orbit.classList.remove("on");
+  dirty();
+  setTimeout(() => orbitOpen || orbit.replaceChildren(), 250);
+}
+
+orbit.addEventListener("mousedown", (e) => e.stopPropagation());
 pmenu.addEventListener("mousedown", (e) => e.stopPropagation());
 
 // ---------------------------------------------------------------- show / hide
@@ -1648,18 +1820,43 @@ function flyAway() {
   }, () => {});
 }
 
+/** Flies up and off the screen, then shows up on the phone. */
+function toPhone() {
+  if (onPhone) return;
+  onPhone = true;
+  if (!visible) return void invoke("phone_arrived");
+  run(async () => {
+    say("Off to your phone!", 2);
+    await wait(600);
+    kiwi.face = 1;
+    for (let i = 0; i < 14; i++) {
+      kiwi.x += 1.5;
+      kiwi.y -= 3;
+      setPose({ wings: i % 2 ? "up" : "down", feet: "tuck" });
+      await wait(55);
+    }
+    vanish();
+    await invoke("phone_arrived");
+  }, () => {});
+}
+/** Something needs him here (Show Kiwi): call him back from the phone. */
+function fromPhone() {
+  if (!onPhone) return;
+  onPhone = false;
+  void invoke("phone_hop", { to: "laptop" });
+}
+
 function vanish() {
   visible = false;
   cancel();
   clearTimeout(blinkTimer);
-  clearInterval(thinkTimer);
   clearInterval(zTimer);
   clearFx();
   bubbleDone();
   bubble.classList.remove("on");
   closeMenu();
-  focused = false;
-  gem.className = "gem";
+  staring = false;
+  perchBox = null;
   // Back home for next time.
   kiwi.x = HOME_X;
   kiwi.y = GROUND_Y;
@@ -1670,7 +1867,7 @@ function vanish() {
   props.ball = null;
   props.phone = null;
   props.glass = null;
-  atChat = false;
+  atPerch = false;
   edge = null;
   if (home) {
     const h = home;
@@ -1683,13 +1880,15 @@ function vanish() {
 // ---------------------------------------------------------------- wiring
 
 type ShellSettings = {
-  speechBubble: boolean;
   deskLife: boolean;
+  favourites?: string[];
   waterMinutes?: number;
   postureMinutes?: number;
   alertVolume?: number;
   fxVolume?: number;
   clickModifier?: string;
+  phone?: boolean;
+  breakMinutes?: number;
 };
 let lastVolumes: [number, number] | null = null;
 let sampleTimer = 0;
@@ -1707,76 +1906,62 @@ function applySettings(st: ShellSettings) {
     sampleTimer = window.setTimeout(() => sfx.chirp(), 250);
   }
   lastVolumes = [av, fv];
-  bubbleOn = st.speechBubble;
   deskLife = st.deskLife;
+  favourites = st.favourites ?? [];
+  if (orbitOpen) hideOrbit();
+  phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
-  if (!bubbleOn) {
-    bubbleDone();
-    bubble.classList.remove("on");
-  }
+  breakMin = st.breakMinutes ?? 90;
 }
 
 async function connectTauri() {
   const { listen } = await import("@tauri-apps/api/event");
   await invoke("come_home"); // a reload mid-trip forgets where home was
-  const open = await invoke<Geometry | null>("chat_geometry");
-  if (open) chatBox = open;
   const st = await invoke<ShellSettings>("get_settings");
   if (st) applySettings(st);
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
-  await listen("kiwi://shown", () => appear());
+  nightOn = !!(await invoke<boolean>("night_on").catch(() => false));
+  await listen<boolean>("night://state", (e) => (nightOn = e.payload));
+  await listen<boolean>("kiwi://hover", (e) => {
+    if (!e.payload) orbitLeave();
+    else if (orbitOpen) orbitStay();
+  });
+  await listen("kiwi://shown", () => {
+    fromPhone();
+    appear();
+  });
+  await listen<string>("kiwi://hop", (e) => {
+    if (e.payload === "phone") return toPhone();
+    onPhone = false;
+    if (!visible) appear();
+  });
   await listen("kiwi://hide", () => flyAway());
   await listen("kiwi://hidden", () => vanish());
-  await listen("kiwi://summon", () => {
-    if (!visible) appear();
-    startFocus();
-  });
-  await listen("kiwi://unfocus", () => endFocus());
   await listen("kiwi://feed", () => feed());
-  await listen<string>("kiwi://state", (e) => {
-    const s = e.payload as KiwiState;
-    if ((STATES as string[]).includes(s)) onVoiceState(s);
-  });
-  await listen<number>("kiwi://level", (e) => setSpeechLevel(e.payload));
-  await listen<[string, number]>("kiwi://line", (e) => say(e.payload[0], e.payload[1]));
   await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
   await listen("kiwi://music", () => onMusic());
+  await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
+  await listen("kiwi://stretch", () => onStretch());
+  await listen("kiwi://welcome", () => onWelcome());
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {
-    if (visible && !focused) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
+    if (visible && !staring) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
   });
-  await listen<Geometry>("kiwi://chat", (e) => {
-    chatBox = e.payload;
-    if (atChat) {
-      // The chat window moved: he rides along.
-      win = chatSpot(chatBox);
-      void moveWindow(win.x, win.y);
-    } else if (visible && !focused) next();
+  await listen<Perch>("kiwi://perch", (e) => {
+    if (!visible || onPhone) return;
+    if (e.payload.why === "stare") staring = true;
+    else if (staring) return; // the glare wins
+    perchBox = e.payload;
+    next();
   });
-  await listen("kiwi://chat-closed", () => {
-    const was = chatBox || atChat;
-    chatBox = null;
-    atChat = false;
-    texting = false;
-    if (was && visible && !focused) run(returnHome);
-  });
-  await listen<boolean>("kiwi://texting", (e) => {
-    const was = texting;
-    texting = e.payload;
-    if (texting !== was && atChat && visible && !focused) next();
-  });
-  await listen<string>("kiwi://preview", (e) => {
-    if (!(STATES as string[]).includes(e.payload)) return;
-    const s = e.payload as KiwiState;
-    if (focused) return onVoiceState(s);
-    // Show the state for a few seconds, then back to his day.
-    focused = true;
-    onVoiceState(s);
-    if (s === "speaking") say("Hi! This is how I look while I'm talking to you.", 3);
-    window.setTimeout(() => {
-      if (voiceState === s) endFocus();
-    }, 4000);
+  await listen<string>("kiwi://perch-off", (e) => {
+    if (!perchBox || perchBox.why !== e.payload) return;
+    const was = atPerch;
+    perchBox = null;
+    atPerch = false;
+    if (e.payload === "stare") staring = false; // stare() ends and he flies home
+    if (was && visible) run(returnHome);
   });
   // If the window is already on screen (dev reload), start living.
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -1791,6 +1976,8 @@ function browserDemo() {
   const q = new URLSearchParams(location.search);
   const acts: Record<string, () => Promise<void>> = {
     study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(),
+    coffee, yawn, stretch: stretchNudge, welcome: welcomeHop,
+    scribble: () => ((scribbleOn = true), setTimeout(() => (scribbleOn = false), 6000), scribble()),
   };
   demoActivity = acts[q.get("act") ?? ""] ?? null;
   root.style.width = `${SW * 3 * Number(q.get("scale") ?? 1)}px`;
@@ -1801,14 +1988,14 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "f focus · m menu · 1-9 state · a apple · p poke · s scratch · t talk · h hide/show";
+  label.textContent = "f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
   Object.defineProperty(window, "innerWidth", { get: () => root.clientWidth });
   Object.defineProperty(window, "innerHeight", { get: () => root.clientHeight });
   addEventListener("keydown", (e) => {
-    if (e.key === "f") focused ? endFocus() : startFocus();
+    if (e.key === "f") (staring = !staring) && run(stare);
     else if (e.key === "a") feed();
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
@@ -1816,15 +2003,7 @@ function browserDemo() {
     else if (e.key === "t")
       say("Your Guyton says on page 412 that cardiac output equals heart rate times stroke volume, so both matter here.", 6);
     else if (e.key === "h") (visible ? (flyAway(), setTimeout(vanish, 800)) : appear());
-    else {
-      const i = Number(e.key) - 1;
-      if (i >= 0 && i < STATES.length) onVoiceState(STATES[i]);
-    }
   });
-  if (q.get("state")) {
-    startFocus();
-    onVoiceState(q.get("state") as KiwiState);
-  }
   appear();
 }
 
@@ -1832,7 +2011,7 @@ function browserDemo() {
 if (import.meta.env.DEV) {
   Object.assign(window, {
     __kiwi: {
-      state: () => ({ kiwi, home, edge: edge && { ...edge, rows: edge.rows.length }, win, visible, focused, s, left, top }),
+      state: () => ({ kiwi, home, edge: edge && { ...edge, rows: edge.rows.length }, win, visible, staring, s, left, top }),
       trip: () => run(edgeTrip),
       back: () => run(returnHome),
       feed,
@@ -1842,7 +2021,7 @@ if (import.meta.env.DEV) {
       posture: () => run(sitUpStraight),
       say: (t: string) => say(t, 4, true),
       alarm: (text = "Timer") => onAlarm({ id: 0, kind: "timer", text, late: false }),
-      chat: () => ({ chatBox, atChat, texting }),
+      perch: () => ({ perchBox, atPerch, staring }),
     },
   });
 }

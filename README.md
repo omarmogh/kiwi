@@ -2,21 +2,22 @@
 
 A tiny pixel parrot that lives on your Windows desktop and studies with you.
 
-- **Talk to him.** Ctrl+click Kiwi and speak; hold Ctrl+click to open the chat. Say "Kiwi" while he talks to interrupt. Speech recognition (Parakeet) and his voice (Supertonic/Kokoro) run on your computer.
-- **Your books, cited.** Add PDFs, EPUBs and notes. He answers from them with printed page numbers and can open a book at a topic.
-- **Does things.** Timers, reminders, music on Spotify or YouTube, opening and closing apps, weather, web search, and "snip the screen and ask" (Ctrl+Alt+S).
-- **Live island.** A little pill beside him shows what's running: timers, the Pomodoro, the stopwatch and the song playing (with album art). Click it for a timer with controls, a focus dial, or a full music card with seek, skip, shuffle and repeat. Ask "what song is this?" and it pops up.
-- **Toolbox (Ctrl+Alt+T).** Ten study tools in one window: Pomodoro with stats and streaks, stopwatch with laps, timers, tasks and reminders, spaced-repetition flashcards with bulk import, notes, 20 medical calculators (eGFR, anion gap, A-a gradient, QTc, CHA₂DS₂-VASc...), a lab and unit converter, exam countdowns and ambient sounds made on your PC.
-- **Desk life.** Naps, reads, dances to new songs, reminds you to drink water and sit up straight.
-- **Free and private.** Free tiers of Gemini, Groq and OpenRouter with your own keys (stored in Windows Credential Manager), falling back to an offline model via Ollama.
+- **Toolbox (Ctrl+Alt+T).** Pomodoro with stats and streaks, stopwatch, timers and reminders, tasks, spaced-repetition flashcards (plus a read-only Anki bridge), notes, medical calculators, a lab and unit converter, exam countdowns, a calendar, ambient sounds made on your PC, the snip Vault, an image Studio and PDF tools (extract, merge, photos to PDF, organize, shrink, unlock).
+- **Phone companion.** Pair your phone from Settings → Phone (same Wi-Fi, no app). It becomes a desk clock with Kiwi on his perch, shows the Pomodoro and the song playing with controls, and the 📷 button sends photos straight to the Vault tagged #phone.
+- **Spotlight (Alt+Space).** Apps, files, your textbooks, browser history and a dictionary in one box. Plain lookups, no AI.
+- **Kiwi Reader.** A PDF reader that uses the printed page numbers.
+- **Snips (Ctrl+Alt+S).** Copy text from any part of the screen, pin it on top, edit it in Studio or keep it in the Vault. Ghost sticky notes attach to a window or PDF.
+- **Live island.** A little pill beside Kiwi shows timers, the Pomodoro and the song playing; click it for full controls.
+- **Night curtain (Ctrl+Alt+N).** A warm tint over glaring pages late at night.
+- **Desk life.** Naps, reads, dances to new songs, coffee in the morning, a nightcap at night, reminders to drink water and sit up straight.
+- **Free and private.** No account, no keys, no cloud. Everything runs on your computer.
 
 **Download:** [the latest release](../../releases/latest), or the project page on GitHub Pages.
 
 ## Install
 
 1. Run `Kiwi_x.y.z_x64-setup.exe`. Windows SmartScreen may warn because the app is unsigned: **More info → Run anyway**.
-2. Open Settings (right-click Kiwi) and press **Download voice models** (about 730 MB, once; it waits for unmetered Wi-Fi).
-3. Paste a free Gemini or Groq key, or install [Ollama](https://ollama.com) for fully offline use.
+2. Optional: pair your phone in Settings → Phone (right-click Kiwi for Settings).
 
 Kiwi checks for updates once a day and tells you when one is ready; install it from Settings → Updates.
 
@@ -24,7 +25,7 @@ Kiwi checks for updates once a day and tells you when one is ready; install it f
 
 ```powershell
 npm install
-.\scripts\fetch-models.ps1   # voice models into the app data folder
+.\scripts\fetch-models.ps1   # Pdfium into the app data folder
 npm run tauri dev
 ```
 
@@ -33,7 +34,7 @@ Tauri 2 (Rust) + React/TypeScript + Vite. The site lives in `docs/` (GitHub Page
 ## Release
 
 ```powershell
-.\scripts\release.ps1 -Version 0.2.0 -Notes "What changed"
+.\scripts\release.ps1 -Version 0.3.0 -Notes "What changed"
 ```
 
 Builds, signs with the local updater key (`~\.kiwi-release\updater.key`, never committed), uploads the installer and `latest.json`, and pushes.

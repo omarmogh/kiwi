@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { uid, useStore } from "./shared";
+import { useEffect, useRef, useState } from "react";
+import { call, inTauri, uid, useStore } from "./shared";
 
 type Note = { id: string; text: string; pinned?: boolean; updated: number };
 
@@ -15,10 +15,66 @@ function ago(ms: number) {
 }
 
 export function Notes() {
+  const [kind, setKind] = useState(() => localStorage.getItem("kiwi.notesKind") ?? "notes");
+  const pick = (k: string) => (setKind(k), localStorage.setItem("kiwi.notesKind", k));
+  const [inNote, setInNote] = useState(false);
+  return (
+    <>
+      {!inNote && (
+        <span className="seg cards-src">
+          <button className={kind === "notes" ? "on" : ""} onClick={() => pick("notes")}>Notes</button>
+          <button className={kind === "apps" ? "on" : ""} onClick={() => pick("apps")}>On apps</button>
+        </span>
+      )}
+      {kind === "apps" ? <Stickies /> : <Pad onOpen={setInNote} />}
+    </>
+  );
+}
+
+type Sticky = { id: string; match: string; text: string };
+
+/** Ghost sticky notes: each shows on the window whose title or app matches. */
+function Stickies() {
+  const [notes, setNotes] = useState<Sticky[] | null>(null);
+  const timer = useRef(0);
+  useEffect(() => {
+    if (!inTauri) return setNotes([]);
+    call<Sticky[] | null>("store_get", { name: "stickies" }).then((n) => setNotes(n ?? []));
+  }, []);
+  const put = (n: Sticky[]) => {
+    setNotes(n);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => call("store_set", { name: "stickies", value: n }).then(() => call("stickies_changed")), 400);
+  };
+  if (!notes) return null;
+  const edit = (id: string, p: Partial<Sticky>) => put(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
+  return (
+    <>
+      <p className="small muted" style={{ margin: "0 0 8px" }}>A note appears on the window whose title or app name contains its words (say “Guyton.pdf” or “Anki”) and fades when you switch away.</p>
+      {notes.length === 0 && <div className="empty"><b>No app notes yet</b>Pin a reminder to a book, a site or an app.</div>}
+      <div className="list">
+        {notes.map((n) => (
+          <div key={n.id} className="stickyitem">
+            <div className="row">
+              <input className="grow" value={n.match} placeholder="Window or app… e.g. Guyton.pdf" spellCheck={false} onChange={(e) => edit(n.id, { match: e.target.value })} />
+              <button className="x" title="Delete note" onClick={() => put(notes.filter((x) => x.id !== n.id))}>×</button>
+            </div>
+            <textarea rows={2} value={n.text} placeholder="Check renal table before Friday" onChange={(e) => edit(n.id, { text: e.target.value })} />
+          </div>
+        ))}
+      </div>
+      <div className="sp" />
+      <button className="btn pri" onClick={() => put([...notes, { id: crypto.randomUUID(), match: "", text: "" }])}>＋ Note on an app</button>
+    </>
+  );
+}
+
+function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
   const [notes, setNotes, ready] = useStore<Note[]>("notes", []);
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const note = notes.find((n) => n.id === open);
+  useEffect(() => onOpen(!!note), [!!note]);
 
   if (!ready) return null;
 

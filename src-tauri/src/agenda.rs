@@ -214,23 +214,6 @@ pub fn remove(id: u64) -> Option<Item> {
     Some(it)
 }
 
-/// One line for Kiwi to say about an item.
-pub fn describe(it: &Item) -> String {
-    let left = |t: i64| sys::describe_secs(((t - sys::now_ms()) / 1000).max(0));
-    match (it.kind.as_str(), it.due) {
-        ("timer", Some(t)) => {
-            let name = if it.text.is_empty() || it.text == "Timer" { String::new() } else { format!(" ({})", it.text) };
-            match it.paused {
-                Some(p) => format!("#{} timer{name}: paused with {} left", it.id, sys::describe_secs((p / 1000).max(0))),
-                None => format!("#{} timer{name}: {} left", it.id, left(t)),
-            }
-        }
-        ("reminder", Some(t)) => format!("#{} reminder at {}: {}", it.id, sys::describe_when(t), it.text),
-        (_, Some(t)) => format!("#{} task{} due {}: {}", it.id, if it.done { " (done)" } else { "" }, sys::describe_when(t), it.text),
-        _ => format!("#{} task{}: {}", it.id, if it.done { " (done)" } else { "" }, it.text),
-    }
-}
-
 // ---------------------------------------------------------------- time words
 
 const NUMBERS: [(&str, f64); 24] = [
@@ -400,11 +383,10 @@ pub fn parse_when(text: &str) -> Option<i64> {
                 if let Some((h, m, used)) = clock(&words[i..]) {
                     let mut h = h;
                     // "tonight at 8" means 20:00
-                    if words.contains(&"tonight") || words.contains(&"evening") {
-                        if h < 12 {
+                    if (words.contains(&"tonight") || words.contains(&"evening"))
+                        && h < 12 {
                             h += 12;
                         }
-                    }
                     time = Some((h, m));
                     i += used;
                     continue;

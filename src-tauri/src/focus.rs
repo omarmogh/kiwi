@@ -70,6 +70,24 @@ struct State {
     watch: Option<Watch>,
     /// "YYYY-MM-DD" -> what you did that day.
     days: BTreeMap<String, Day>,
+    /// Focus minutes by weekday x hour (7 x 24, Sunday first), credited
+    /// at the hour a sprint or count-up session ends.
+    heat: Vec<f64>,
+    /// Flashcards answered by weekday x hour.
+    cards: Vec<u32>,
+}
+
+/// When in the week you actually get work done.
+#[derive(Clone, Serialize)]
+pub struct Heat {
+    pub focus: Vec<f64>,
+    pub cards: Vec<u32>,
+}
+
+/// Index into a 7 x 24 heat grid for this moment.
+fn slot(ms: i64) -> usize {
+    let (.., h, _, wd) = sys::local_parts(ms);
+    (wd * 24 + h) as usize
 }
 
 /// What the pages show.
@@ -97,6 +115,11 @@ struct Alarm {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
+
+/// A Pomodoro focus phase is running (not paused, not a break).
+pub fn in_focus() -> bool {
+    STATE.lock().unwrap().as_ref().and_then(|s| s.pomo.as_ref()).is_some_and(|p| p.phase == "focus" && p.paused.is_none())
+}
 
 pub fn init(app: &AppHandle) {
     let mut st = State::default();
@@ -144,7 +167,10 @@ fn day_key(ms: i64) -> String {
 }
 
 fn credit(st: &mut State, ms: i64, pomodoro: bool) {
-    let d = st.days.entry(day_key(sys::now_ms())).or_default();
+    let now = sys::now_ms();
+    st.heat.resize(168, 0.0);
+    st.heat[slot(now)] += ms as f64 / 60_000.0;
+    let d = st.days.entry(day_key(now)).or_default();
     d.minutes += ms as f64 / 60_000.0;
     if pomodoro {
         d.pomodoros += 1;
@@ -303,11 +329,10 @@ pub fn watch(action: &str) -> View {
     with(|st| {
         let elapsed = |w: &Watch| w.paused.unwrap_or(now - w.start);
         match action {
-            "start" => {
-                if st.watch.is_none() {
+            "start"
+                if st.watch.is_none() => {
                     st.watch = Some(Watch { start: now, paused: None, laps: Vec::new() });
                 }
-            }
             "pause" => {
                 if let Some(w) = st.watch.as_mut().filter(|w| w.paused.is_none()) {
                     w.paused = Some(now - w.start);
@@ -373,4 +398,25 @@ pub fn focus_prefs(prefs: Prefs) -> View {
     });
     changed();
     view()
+}
+
+/// One flashcard answered (for the heatmap).
+#[tauri::command]
+pub fn focus_card() {
+    with(|st| {
+        st.cards.resize(168, 0);
+        st.cards[slot(sys::now_ms())] += 1;
+        save(st);
+    });
+}
+
+#[tauri::command]
+pub fn focus_heat() -> Heat {
+    with(|st| {
+        let mut focus = st.heat.clone();
+        let mut cards = st.cards.clone();
+        focus.resize(168, 0.0);
+        cards.resize(168, 0);
+        Heat { focus, cards }
+    })
 }

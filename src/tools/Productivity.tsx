@@ -1,6 +1,118 @@
-import { call, fmt, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
+/**
+ * Productivity: Pomodoro, Count up (a stopwatch) and Stats in one tool.
+ * Both clocks add to the same daily focus minutes.
+ */
+import { Fragment, useEffect, useState } from "react";
+import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
+export type Mode = "pomo" | "watch" | "stats";
+const MODES: [Mode, string][] = [
+  ["pomo", "Pomodoro"],
+  ["watch", "Count up"],
+  ["stats", "Stats"],
+];
+
+export function Productivity({ mode, setMode, ...p }: P & { mode: Mode; setMode: (m: Mode) => void }) {
+  const pomoLive = !!p.f?.pomo && p.f.pomo.paused == null;
+  const watchLive = !!p.f?.watch && p.f.watch.paused == null;
+  return (
+    <>
+      <div className="seg">
+        {MODES.map(([id, name]) => (
+          <button key={id} className={mode === id ? "on" : ""} onClick={() => setMode(id)}>
+            {name}
+            {((id === "pomo" && pomoLive) || (id === "watch" && watchLive)) && <i />}
+          </button>
+        ))}
+      </div>
+      <div className="sp" />
+      {mode === "pomo" && <Pomodoro {...p} />}
+      {mode === "watch" && <Stopwatch {...p} />}
+      {mode === "stats" && <Stats f={p.f} />}
+    </>
+  );
+}
+
+function Stats({ f }: { f: FocusView | null }) {
+  if (!f) return null;
+  const maxDay = Math.max(30, ...f.week.map((w) => w[1]));
+  const week = f.week.reduce((a, w) => a + w[1], 0);
+  return (
+    <>
+      <h4 style={{ marginTop: 0 }}>Today</h4>
+      <div className="stats">
+        <div className="stat"><b className="num">{minutes(f.today.minutes)}</b><span>focused</span></div>
+        <div className="stat"><b className="num">{f.today.pomodoros}</b><span>pomodoros</span></div>
+        <div className="stat"><b className="num">{f.streak}🔥</b><span>day streak</span></div>
+      </div>
+      <h4>This week · {minutes(week)}</h4>
+      <div className="bars">
+        {f.week.map(([d, m], i) => (
+          <div key={i} className={i === f.week.length - 1 ? "today" : ""} title={minutes(m)}>
+            <i style={{ height: `${Math.max(3, (m / maxDay) * 100)}%` }} />
+            <span>{d}</span>
+          </div>
+        ))}
+      </div>
+      <p className="ref">Pomodoro focus time and count-up sessions over a minute both count here.</p>
+      <Heatmap />
+    </>
+  );
+}
+
+type Heat = { focus: number[]; cards: number[] };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const hour = (h: number) => (h % 12 || 12) + (h < 12 ? "am" : "pm");
+
+/** GitHub-style grid: when in the week you actually finish focus and cards. */
+function Heatmap() {
+  const [heat, setHeat] = useState<Heat | null>(null);
+  const [kind, setKind] = useState<"focus" | "cards">("focus");
+  useEffect(() => {
+    if (inTauri) call<Heat>("focus_heat").then(setHeat).catch(() => {});
+  }, []);
+  if (!heat) return null;
+  const v = (kind === "focus" ? heat.focus : heat.cards).concat(Array(168).fill(0)).slice(0, 168);
+  const max = Math.max(...v);
+  // Peak: the best 2-hour window across all days.
+  const byHour = Array.from({ length: 24 }, (_, h) => DAYS.reduce((a, _, d) => a + v[d * 24 + h], 0));
+  let best = 0;
+  for (let h = 1; h < 24; h++) if (byHour[h] + byHour[(h + 1) % 24] > byHour[best] + byHour[(best + 1) % 24]) best = h;
+  const byDay = DAYS.map((_, d) => v.slice(d * 24, d * 24 + 24).reduce((a, b) => a + b, 0));
+  const bestDay = byDay.indexOf(Math.max(...byDay));
+  const unit = kind === "focus" ? (n: number) => minutes(n) : (n: number) => `${n} card${n === 1 ? "" : "s"}`;
+  return (
+    <>
+      <h4 className="heat-h">
+        Peak hours
+        <span className="seg">
+          <button className={kind === "focus" ? "on" : ""} onClick={() => setKind("focus")}>Focus</button>
+          <button className={kind === "cards" ? "on" : ""} onClick={() => setKind("cards")}>Cards</button>
+        </span>
+      </h4>
+      <div className="heat">
+        <span />
+        {Array.from({ length: 24 }, (_, h) => <span key={h} className="hl">{h % 6 === 0 ? hour(h) : ""}</span>)}
+        {DAYS.map((d, di) => (
+          <Fragment key={d}>
+            <span className="dl">{d[0]}</span>
+            {Array.from({ length: 24 }, (_, h) => {
+              const n = v[di * 24 + h];
+              const lvl = !n || !max ? 0 : Math.min(4, Math.ceil((n / max) * 4));
+              return <i key={`${d}${h}`} className={`l${lvl}`} title={`${d} ${hour(h)}: ${unit(n)}`} />;
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <p className="ref">
+        {max
+          ? <>You get the most done around <b>{hour(best)}–{hour((best + 2) % 24)}</b>, and <b>{DAYS[bestDay]}</b> is your strongest day.</>
+          : kind === "focus" ? "Finish a few focus sprints and your peak hours show up here." : "Review some flashcards and your peak hours show up here."}
+      </p>
+    </>
+  );
+}
 
 const PRESETS: [string, number, number][] = [
   ["Classic", 25, 5],
@@ -10,7 +122,7 @@ const PRESETS: [string, number, number][] = [
 
 const PHASE: Record<string, string> = { focus: "Focus", short: "Short break", long: "Long break" };
 
-export function Focus({ f, set }: P) {
+function Pomodoro({ f, set }: P) {
   const p = f?.pomo ?? null;
   useTick(250, !!p && p.paused == null);
   if (!f) return null;
@@ -22,7 +134,6 @@ export function Focus({ f, set }: P) {
   const pomo = (action: string) => call<FocusView>("focus_pomo", { action }).then(set);
   const setPrefs = (next: Partial<Prefs>) => call<FocusView>("focus_prefs", { prefs: { ...prefs, ...next } }).then(set);
 
-  const maxDay = Math.max(30, ...f.week.map((w) => w[1]));
   const round = p?.round ?? 0;
 
   return (
@@ -58,23 +169,6 @@ export function Focus({ f, set }: P) {
         )}
       </div>
 
-      <h4>Today</h4>
-      <div className="stats">
-        <div className="stat"><b className="num">{minutes(f.today.minutes)}</b><span>focused</span></div>
-        <div className="stat"><b className="num">{f.today.pomodoros}</b><span>pomodoros</span></div>
-        <div className="stat"><b className="num">{f.streak}🔥</b><span>day streak</span></div>
-      </div>
-
-      <h4>This week</h4>
-      <div className="bars">
-        {f.week.map(([d, m], i) => (
-          <div key={i} className={i === f.week.length - 1 ? "today" : ""} title={minutes(m)}>
-            <i style={{ height: `${Math.max(3, (m / maxDay) * 100)}%` }} />
-            <span>{d}</span>
-          </div>
-        ))}
-      </div>
-
       <h4>Rhythm</h4>
       <div className="chips">
         {PRESETS.map(([name, a, b]) => (
@@ -92,7 +186,7 @@ export function Focus({ f, set }: P) {
         <span>Start the next phase by itself</span>
         <input type="checkbox" checked={prefs.auto_start} onChange={(e) => setPrefs({ auto_start: e.target.checked })} />
       </label>
-      <p className="ref">Tip: say "start a pomodoro" or "pause the pomodoro" to Kiwi. Changes apply from the next phase.</p>
+      <p className="ref">Tip: type "&gt; pomodoro" in Spotlight to start one. Changes apply from the next phase.</p>
     </>
   );
 }
@@ -111,7 +205,7 @@ function Step({ label, value, unit, min, max, on }: { label: string; value: numb
   );
 }
 
-export function Stopwatch({ f, set }: P) {
+function Stopwatch({ f, set }: P) {
   const w = f?.watch ?? null;
   const running = !!w && w.paused == null;
   useTick(37, running);

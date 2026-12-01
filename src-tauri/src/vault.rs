@@ -3,7 +3,7 @@
 //! Plain utility, no model involved.
 
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{fs, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -24,11 +24,11 @@ fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(d)
 }
 
-fn read(d: &PathBuf) -> Vec<Snip> {
+fn read(d: &Path) -> Vec<Snip> {
     fs::read(d.join("vault.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn write(d: &PathBuf, all: &[Snip]) -> Result<(), String> {
+fn write(d: &Path, all: &[Snip]) -> Result<(), String> {
     let tmp = d.join("vault.json.tmp");
     fs::write(&tmp, serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     fs::rename(tmp, d.join("vault.json")).map_err(|e| e.to_string())
@@ -94,7 +94,7 @@ pub fn vault_snip(app: AppHandle) {
 pub fn vault_list(app: AppHandle) -> Result<Vec<Snip>, String> {
     let _g = LOCK.lock().unwrap();
     let mut all = read(&dir(&app)?);
-    all.sort_by(|a, b| b.at.cmp(&a.at));
+    all.sort_by_key(|s| std::cmp::Reverse(s.at));
     Ok(all)
 }
 

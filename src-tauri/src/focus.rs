@@ -329,11 +329,10 @@ pub fn watch(action: &str) -> View {
     with(|st| {
         let elapsed = |w: &Watch| w.paused.unwrap_or(now - w.start);
         match action {
-            "start" => {
-                if st.watch.is_none() {
+            "start"
+                if st.watch.is_none() => {
                     st.watch = Some(Watch { start: now, paused: None, laps: Vec::new() });
                 }
-            }
             "pause" => {
                 if let Some(w) = st.watch.as_mut().filter(|w| w.paused.is_none()) {
                     w.paused = Some(now - w.start);

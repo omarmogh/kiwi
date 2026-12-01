@@ -268,7 +268,7 @@ impl Job<'_> {
 
     /// Updates progress; errors out if the book was removed meanwhile.
     fn progress(&self, done: usize, total: usize) -> Result<(), String> {
-        let pct = if total == 0 { 100 } else { done * 100 / total };
+        let pct = (done * 100).checked_div(total).unwrap_or(100);
         let n = self
             .conn
             .execute(

@@ -481,7 +481,7 @@ fn search_browser(q: &str) -> Vec<Item> {
             }
         }
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|x| std::cmp::Reverse(x.0));
     out.into_iter().take(6).map(|(_, i)| i).collect()
 }
 

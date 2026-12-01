@@ -383,11 +383,10 @@ pub fn parse_when(text: &str) -> Option<i64> {
                 if let Some((h, m, used)) = clock(&words[i..]) {
                     let mut h = h;
                     // "tonight at 8" means 20:00
-                    if words.contains(&"tonight") || words.contains(&"evening") {
-                        if h < 12 {
+                    if (words.contains(&"tonight") || words.contains(&"evening"))
+                        && h < 12 {
                             h += 12;
                         }
-                    }
                     time = Some((h, m));
                     i += used;
                     continue;

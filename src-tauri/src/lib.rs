@@ -399,7 +399,8 @@ fn watch_cursor(app: AppHandle) {
     const LABELS: [&str; 2] = ["main", "island"];
     thread::spawn(move || {
         let mut ignoring: [Option<bool>; 2] = [None; 2];
-        let mut geometry: [Option<(f64, f64, f64, f64, f64)>; 2] = [None; 2]; // x, y, w, h, scale
+        type Geometry = (f64, f64, f64, f64, f64); // x, y, w, h, scale
+        let mut geometry: [Option<Geometry>; 2] = [None; 2];
         let mut tick = 0u32;
         let mut was_down = false;
         loop {
@@ -423,7 +424,7 @@ fn watch_cursor(app: AppHandle) {
                     continue;
                 }
                 // The island moves with him, so it's re-read more often.
-                if geometry[i].is_none() || tick % if i == 0 { 10 } else { 4 } == 0 {
+                if geometry[i].is_none() || tick.is_multiple_of(if i == 0 { 10 } else { 4 }) {
                     if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.outer_size(), w.scale_factor()) {
                         geometry[i] = Some((p.x as f64, p.y as f64, sz.width as f64, sz.height as f64, sf));
                     }

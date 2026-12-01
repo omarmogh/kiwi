@@ -33,7 +33,9 @@ pub struct Note {
 /// Notes, reread only when the file changes.
 static NOTES: Mutex<(Option<SystemTime>, Vec<Note>)> = Mutex::new((None, Vec::new()));
 /// What the sticky window is showing now.
-static SHOWING: Mutex<Option<(String, (i32, i32, i32, i32))>> = Mutex::new(None);
+/// Note id and the window rectangle it is pinned to.
+type Showing = (String, (i32, i32, i32, i32));
+static SHOWING: Mutex<Option<Showing>> = Mutex::new(None);
 
 fn settings(app: &AppHandle) -> crate::Settings {
     app.state::<crate::AppState>().settings.lock().unwrap().clone()

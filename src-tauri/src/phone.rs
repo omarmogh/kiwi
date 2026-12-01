@@ -431,7 +431,7 @@ pub fn phone_info() -> Info {
     let on = RUNNING.load(Ordering::SeqCst);
     Info {
         on,
-        url: on.then(|| host_name()).flatten().map(|h| format!("http://{h}.local:{PORT}/#k={}", *TOKEN.lock().unwrap())),
+        url: on.then(host_name).flatten().map(|h| format!("http://{h}.local:{PORT}/#k={}", *TOKEN.lock().unwrap())),
         ip_url: on
             .then(lan_ip)
             .flatten()

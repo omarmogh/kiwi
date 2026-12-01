@@ -63,13 +63,12 @@ fn watch(app: AppHandle) {
         keyish.push_back(input && !moved);
         let keys = keyish.iter().filter(|k| **k).count();
 
-        if keys >= 6 || typing {
-            if app_checked.elapsed() > Duration::from_secs(2) {
+        if (keys >= 6 || typing)
+            && app_checked.elapsed() > Duration::from_secs(2) {
                 app_checked = Instant::now();
                 let exe = sys::foreground_exe();
                 in_app = NOTE_APPS.contains(&exe.as_str());
             }
-        }
         let now_typing = if typing { keys >= 2 && in_app } else { keys >= 6 && in_app };
         if now_typing != typing {
             typing = now_typing;

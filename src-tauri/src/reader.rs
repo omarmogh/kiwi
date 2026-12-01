@@ -504,7 +504,7 @@ fn color(hex: &str, alpha: u8) -> PdfColor {
     PdfColor::new(v(0), v(2), v(4), alpha)
 }
 
-fn markup<'a, A: PdfPageAnnotationCommon>(an: &mut A, a: &Ann, bounds: PdfRect) -> Result<(), String> {
+fn markup<A: PdfPageAnnotationCommon>(an: &mut A, a: &Ann, bounds: PdfRect) -> Result<(), String> {
     an.set_bounds(bounds).map_err(err)?;
     let _ = an.set_stroke_color(color(&a.color, 255));
     if let Some(t) = a.text.as_deref().filter(|t| !t.is_empty()) {
@@ -674,7 +674,7 @@ fn ocr_find(path: &str, page: i32, needle: &str) -> Option<Found> {
             }
         }
     }
-    (!rects.is_empty()).then(|| Found { page, rects, snippet })
+    (!rects.is_empty()).then_some(Found { page, rects, snippet })
 }
 
 /// Reads a scanned page with Windows' own offline OCR, once; later visits

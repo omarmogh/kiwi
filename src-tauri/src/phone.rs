@@ -1,6 +1,7 @@
 //! The phone holder: Kiwi serves a small web app to your iPhone over the home
 //! Wi-Fi. It shows widgets (clock, the song playing, Pomodoro, timers,
 //! stopwatch) that control the laptop, and Kiwi's side, where he can visit.
+//! Photos taken with the phone's camera go to the Snip Vault, tagged "phone".
 //!
 //! Off unless turned on in Settings. Only devices on the local network can
 //! connect, and only a phone that scanned the pairing code can see or do
@@ -268,9 +269,13 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
             }
         }
     }
-    let mut body = vec![0u8; len.min(65_536)];
-    r.read_exact(&mut body)?;
     let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+    let cap = if path == "/api/photo" { PHOTO_MAX } else { 65_536 };
+    if len > cap {
+        return respond(&mut s, "413 Payload Too Large", "application/json", b"{\"error\":\"too big\"}");
+    }
+    let mut body = vec![0u8; len];
+    r.read_exact(&mut body)?;
     let key = query.split('&').find_map(|p| p.strip_prefix("k=")).unwrap_or("");
     let authed = !key.is_empty() && key == *TOKEN.lock().unwrap();
 
@@ -284,6 +289,10 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
             };
             respond(&mut s, code, "application/json", v.to_string().as_bytes())
         }
+        ("POST", "/api/photo") if authed => match photo(&body) {
+            Ok(()) => respond(&mut s, "200 OK", "application/json", b"{\"ok\":true}"),
+            Err(e) => respond(&mut s, "400 Bad Request", "application/json", json!({ "error": e }).to_string().as_bytes()),
+        },
         (_, p) if p.starts_with("/api/") => respond(&mut s, "401 Unauthorized", "application/json", b"{\"error\":\"pair\"}"),
         ("GET", p) => file(&mut s, p),
         _ => respond(&mut s, "405 Method Not Allowed", "text/plain", b""),
@@ -352,6 +361,21 @@ fn file(s: &mut TcpStream, path: &str) -> std::io::Result<()> {
         Some(a) => respond(s, "200 OK", &a.mime_type, &a.bytes),
         None => respond(s, "404 Not Found", "text/plain", b""),
     }
+}
+
+// ---------------------------------------------------------------- photos from the phone
+
+/// The phone shrinks photos to PNGs of a few MB before sending.
+const PHOTO_MAX: usize = 24 << 20;
+
+/// Keeps a phone photo in the Vault, tagged "phone". The Vault tab refreshes
+/// if it's open; nothing pops up on the laptop.
+fn photo(png: &[u8]) -> Result<(), String> {
+    crate::studio::png_size(png).ok_or("not a PNG")?;
+    let app = APP.get().ok_or("not ready")?;
+    crate::vault::store(app, png, &["phone".to_string()])?;
+    let _ = app.emit("vault://added", ());
+    Ok(())
 }
 
 // ---------------------------------------------------------------- commands from the phone

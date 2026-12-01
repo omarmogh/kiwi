@@ -578,10 +578,11 @@ export class Scene {
   private holdT = 0;
   private held = false;
   private pressing = false;
-  private voice = "idle";
-  /** The laptop voice state, so he moves his beak while he talks. */
-  setVoice(s: string) {
-    this.voice = s;
+  /** Something nice happened (a photo reached the laptop): a happy chirp. */
+  cheer() {
+    if (!this.here) return;
+    this.happy(1.5);
+    this.o.chirp();
     this.kick();
   }
   private up(_e: PointerEvent) {
@@ -647,8 +648,6 @@ export class Scene {
         this.lastBusy = now;
       } else this.idle(now);
       if (now < this.happyUntil && !this.asleep && this.pose.eyes === "open") this.pose.eyes = "happy";
-      if (this.voice === "speaking" && !this.asleep) this.pose.beak = Math.floor(now / 180) % 2 ? "open" : "shut";
-      else if (this.voice === "listening" && !this.asleep) this.pose.hx = -1;
     }
 
     // Things.
@@ -720,7 +719,16 @@ export class Scene {
     if (this.here) {
       const g = bird(this.pose);
       if (this.hang != null) paint(c, g.slice().reverse(), Math.round(this.x), Math.round(this.hang), this.face < 0);
-      else paint(c, g, Math.round(this.x), Math.round(this.y) - 21 - this.lift, this.face < 0);
+      else {
+        const top = Math.round(this.y) - 21 - this.lift;
+        paint(c, g, Math.round(this.x), top, this.face < 0);
+        // A nightcap late at night, like on the laptop.
+        const h = new Date().getHours();
+        if (h >= 23 || h < 5) {
+          const hx = this.x + this.pose.hx * this.face + (this.face > 0 ? 11 : 12);
+          paint(c, PROPS.cap, Math.round(hx - 3.5 - this.face * 1.5), top + this.pose.hy - 3, this.face < 0);
+        }
+      }
     }
     for (const t of this.bits) {
       const rows = PROPS[t.p];

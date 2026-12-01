@@ -6,7 +6,8 @@ import { Scene } from "./scene";
 
 /**
  * Kiwi's phone holder: widgets that drive the laptop (clock, music, Pomodoro,
- * timers, stopwatch) and Kiwi's side, where he plays and naps.
+ * timers, stopwatch) and Kiwi's side, where he plays and naps. The camera
+ * button sends a photo to the laptop's Snip Vault, tagged "phone".
  *
  * Battery first: nothing animates for its own sake. Times are recomputed
  * from timestamps once a second (ten times a second only for a running,
@@ -73,8 +74,6 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.t === "state") onState(m as State);
     else if (m.t === "alarm") onAlarm(m.text);
-    else if (m.t === "voice") onVoice(m.s);
-    else if (m.t === "line" && m.text) toast("🦜", "Kiwi", m.text, pageIx);
   };
   es.onerror = () => {
     setOnline(false);
@@ -157,11 +156,13 @@ document.body.innerHTML = `
     <section id="nest">
       <div id="status"><i></i><span>Looking for your laptop…</span></div>
       <div id="toys">
+        <button data-toy="photo" title="Photo to Vault">📷</button>
         <button data-toy="feed" title="Feed him">🍎</button>
         <button data-toy="ball" title="Ball">⚽</button>
         <button data-toy="sleep" title="Bedtime">🌙</button>
         <button data-toy="send" title="Send to laptop">💻</button>
       </div>
+      <input id="cam" type="file" accept="image/*" capture="environment" hidden />
       <div id="away"><p class="px">Kiwi's on your laptop</p><button class="btn wide go" data-call>Call Kiwi</button></div>
     </section>
   </div>`;
@@ -392,14 +393,6 @@ function setOnline(ok: boolean) {
   el.classList.toggle("ok", ok);
 }
 
-// ---------------------------------------------------------------- voice (talking to him from the phone)
-
-const VOICE: Record<string, string> = { listening: "Listening…", thinking: "Thinking…", speaking: "Talking" };
-function onVoice(s: string) {
-  scene.setVoice(s);
-  if (VOICE[s] && s !== "speaking") toast(s === "listening" ? "🎙️" : "💭", VOICE[s], "Tap Kiwi again to stop", pageIx);
-}
-
 // ---------------------------------------------------------------- toast
 
 let toastTimer = 0;
@@ -468,9 +461,46 @@ document.addEventListener("click", (e) => {
   } else if (d.toy === "feed") scene.feed();
   else if (d.toy === "ball") el.classList.toggle("on", scene.ball());
   else if (d.toy === "sleep") el.classList.toggle("on", scene.bedtime());
+  else if (d.toy === "photo") $<HTMLInputElement>("#cam").click();
   else if (d.toy === "send") scene.leave(() => cmd("hop", { to: "laptop" }));
   else if (d.call !== undefined) cmd("hop", { to: "phone" });
 });
+
+// ---------------------------------------------------------------- photo to the Vault
+
+/** Longest side sent to the laptop: sharp enough to read notes, a few MB as PNG. */
+const PHOTO_SIDE = 2048;
+
+$<HTMLInputElement>("#cam").addEventListener("change", async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  touch();
+  toast("📷", "Sending to your laptop…", "Snip Vault · #phone", pageIx);
+  try {
+    const png = await toPng(file);
+    const r = await fetch(`/api/photo?k=${encodeURIComponent(key)}`, { method: "POST", body: png });
+    if (r.status === 401) return showPair();
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    toast("✅", "Saved to Vault", "Tagged #phone", pageIx);
+    scene.cheer();
+  } catch (err) {
+    toast("⚠️", "Couldn't send the photo", String((err as Error)?.message || err), pageIx);
+  }
+});
+
+/** The photo as a PNG, upright and at most PHOTO_SIDE on its longest side. */
+async function toPng(file: File): Promise<Blob> {
+  const img = await createImageBitmap(file, { imageOrientation: "from-image" } as ImageBitmapOptions);
+  const k = Math.min(1, PHOTO_SIDE / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("couldn't read the photo"))), "image/png"));
+}
 
 // Seek by dragging along the progress bar.
 document.addEventListener("pointerdown", (e) => {
@@ -657,7 +687,7 @@ const scene = new Scene($<HTMLCanvasElement>("#scene"), {
   tap: () => cmd("talk"),
   hold: () => {
     cmd("chat");
-    toast("💬", "Chat opened", "on your laptop", pageIx);
+    toast("🧰", "Toolbox opened", "on your laptop", pageIx);
   },
   bed: (on) => $('[data-toy="sleep"]').classList.toggle("on", on),
 });

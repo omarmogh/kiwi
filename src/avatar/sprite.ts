@@ -46,6 +46,7 @@ export const PALETTE: Record<string, string> = {
   j: "#c98a12", // gold
   J: "#ffe27a", // gold shine
   V: "#b05cff", // gem
+  I: "#c7d0d9", // dumbbell bar
 };
 
 /** Kiwi as a phoenix: the same drawing, re-inked in fire. */
@@ -345,6 +346,8 @@ export const PROPS: Record<string, string[]> = {
   // Notepad while he scribbles along with your typing (two frames).
   pad: ["oooooo", "occcco", "oggcco", "occcco", "oooooo"],
   pad2: ["oooooo", "ogggco", "oggcco", "ogcgco", "oooooo"],
+  // A wrapped candy.
+  candy: ["oo.ooo.oo", "oyopEpoyo", "oyopppoyo", "oo.ooo.oo"],
 };
 
 // ---------------------------------------------------------------- things he wears
@@ -527,4 +530,145 @@ export function paint(
       ctx.fillRect(x + (flip ? w - 1 - c : c), y + r, 1, 1);
     }
   }
+}
+
+// ---- chubby Kiwi: three candies in half an hour turn him into a round,
+// front-facing ball with no legs to speak of. Then the gym, then a glow-up.
+
+export type FatFace = "open" | "closed" | "mouth" | "flat" | "strain";
+export type FatArms = "rest" | "down" | "up";
+
+/** Both are 34 wide (room for dumbbells either side), centred on column 16.5. */
+const FW = 34;
+const MID = 16.5;
+const grid = (w: number, h: number) => Array.from({ length: h }, () => Array<string>(w).fill("."));
+
+function put(g: string[][], rows: string[], ox: number, oy: number, mirror = false) {
+  rows.forEach((row, r) => {
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[mirror ? row.length - 1 - c : c];
+      const x = ox + c;
+      if (ch !== "." && g[oy + r] && x >= 0 && x < g[0].length) g[oy + r][x] = ch;
+    }
+  });
+}
+
+function blob(g: string[][], cx: number, cy: number, rx: number, ry: number, ch: string, only?: string) {
+  for (let y = 0; y < g.length; y++)
+    for (let x = 0; x < g[0].length; x++)
+      if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1 && (!only || only.includes(g[y][x]))) g[y][x] = ch;
+}
+
+/** Inks the outer edge: a filled pixel next to an empty one. */
+function ink(g: string[][]) {
+  const h = g.length;
+  const w = g[0].length;
+  const empty = (x: number, y: number) => x < 0 || y < 0 || x >= w || y >= h || g[y][x] === ".";
+  const edge: [number, number][] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++)
+      if (!empty(x, y) && (empty(x - 1, y) || empty(x + 1, y) || empty(x, y - 1) || empty(x, y + 1))) edge.push([x, y]);
+  for (const [x, y] of edge) g[y][x] = "o";
+}
+
+const FAT_EYE: Record<FatFace, string[]> = {
+  open: [".OO.", "OkEO", "OkkO", ".OO."],
+  mouth: [".OO.", "OkEO", "OkkO", ".OO."],
+  closed: ["....", "....", "kkkk", "...."],
+  flat: ["....", "kkkk", "OkkO", ".OO."],
+  strain: ["kk..", "..kk", "kk..", "...."],
+};
+const FAT_BEAK = [".oooo.", "oRLRRo", "oRRRRo", ".orro.", "..oo.."];
+const FAT_MOUTH = [".oooo.", "oRLRRo", "okkkko", "okhhko", ".orro.", "..oo.."];
+const STUB = [".oo.", "oSSo", "oSDo", "oSDo", ".oSo", "..o."];
+const STUB_UP = [...STUB].reverse();
+const BELL = ["kk...kk", "kkIIIkk", "kk...kk"];
+
+export function fatKiwi(face: FatFace, arms: FatArms = "rest"): string[] {
+  const g = grid(FW, 23);
+  blob(g, MID, 11, 13, 11.6, "G");
+  blob(g, MID - 6, 3.2, 4.5, 2.2, "H", "G");
+  blob(g, MID, 17.5, 8, 5, "Y", "GH");
+  ink(g);
+  put(g, FAT_EYE[face], 10, 6);
+  put(g, FAT_EYE[face], 20, 6, true);
+  for (const x of [9, 10, 23, 24]) g[11][x] = "P";
+  put(g, face === "mouth" ? FAT_MOUTH : FAT_BEAK, 14, 9);
+  if (arms === "rest") {
+    put(g, STUB, 3, 12);
+    put(g, STUB, 27, 12, true);
+  } else if (arms === "down") {
+    put(g, BELL, 0, 18);
+    put(g, BELL, 27, 18);
+    put(g, STUB, 2, 13);
+    put(g, STUB, 28, 13, true);
+  } else {
+    put(g, BELL, 0, 4);
+    put(g, BELL, 27, 4);
+    put(g, STUB_UP, 2, 6);
+    put(g, STUB_UP, 28, 6, true);
+  }
+  return g.map((r) => r.join(""));
+}
+
+/** After the gym: lean, front-facing, a double-biceps flex and a smirk. */
+export function buffKiwi(flex: number): string[] {
+  const g = grid(FW, 25);
+  blob(g, MID, 6, 6.8, 6.6, "G");
+  blob(g, MID - 2.5, 2.5, 3, 1.6, "H", "G");
+  for (let y = 12; y <= 21; y++) {
+    const hw = 8.5 - (y - 12) * 0.45;
+    for (let x = Math.ceil(MID - hw); x <= Math.floor(MID + hw); x++) g[y][x] = "G";
+  }
+  const r = flex ? 3.3 : 2.5;
+  for (const side of [0, 1]) {
+    const X = (x: number) => (side ? FW - 1 - x : x);
+    for (let y = 12; y <= 15; y++) for (let x = 3; x <= 9; x++) g[y][X(x)] = "S";
+    for (let y = 4; y <= 13; y++) for (let x = 1; x <= 4; x++) g[y][X(x)] = "S";
+    for (let y = 1; y <= 4; y++) for (let x = 0; x <= 5; x++) if (y > 1 || x % 2 === 0) g[y][X(x)] = "S";
+    blob(g, X(6.5), 11.5, r, r, "S");
+  }
+  blob(g, MID, 18.5, 4, 2.6, "Y", "G");
+  ink(g);
+  for (const side of [0, 1]) {
+    const X = (x: number) => (side ? FW - 1 - x : x);
+    g[Math.round(11.5 - r) + 1][X(6)] = "H";
+    g[Math.round(11.5 - r) + 1][X(7)] = "H";
+    for (let y = 5; y <= 11; y++) g[y][X(3)] = "D";
+    for (const x of [1, 3]) g[2][X(x)] = "H";
+  }
+  for (let x = 12; x <= 21; x++) g[12][x] = "P";
+  for (const x of [11, 12, 13, 14, 15, 18, 19, 20, 21, 22]) g[16][x] = "D";
+  for (let y = 13; y <= 16; y++) g[y][16] = g[y][17] = "D";
+  for (const x of [14, 15, 18, 19]) g[18][x] = g[20][x] = "D";
+  // Rizz: one lid low, one brow up, a smirk.
+  put(g, ["....", "kkkk", "OkkO", ".OO."], 11, 4);
+  put(g, [".OO.", "OkEO", "OkkO", ".OO."], 19, 4, true);
+  g[3][19] = "k";
+  g[2][20] = g[2][21] = "k";
+  put(g, [".oo.", "oLRo", "oRRo", ".ork", "...k"], 15, 7);
+  for (const [x, y] of [[14, 22], [14, 23], [19, 22], [19, 23]]) g[y][x] = "F";
+  for (const x of [12, 13, 14, 15, 18, 19, 20, 21]) g[24][x] = "F";
+  return g.map((row) => row.join(""));
+}
+
+/** A quarter turn clockwise. */
+export function rot90(rows: string[]): string[] {
+  const h = rows.length;
+  const w = rows[0].length;
+  return Array.from({ length: w }, (_, r) => Array.from({ length: h }, (_, c) => rows[h - 1 - c][r]).join(""));
+}
+
+/** Drops empty rows and columns around the art. */
+export function trim(rows: string[]): string[] {
+  let t = 0;
+  let b = rows.length - 1;
+  while (t < b && !/[^.]/.test(rows[t])) t++;
+  while (b > t && !/[^.]/.test(rows[b])) b--;
+  const cut = rows.slice(t, b + 1);
+  let l = 0;
+  let r = cut[0].length - 1;
+  while (l < r && cut.every((row) => row[l] === ".")) l++;
+  while (r > l && cut.every((row) => row[r] === ".")) r--;
+  return cut.map((row) => row.slice(l, r + 1));
 }

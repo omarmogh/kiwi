@@ -4,7 +4,7 @@ import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
 import {
-  bench, bird, branch, glasses, paint, perch, recolor, restPose, rod,
+  bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HELD_BOOK_AT, HIT, NIGHTCAP_AT,
   PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
@@ -119,7 +119,14 @@ const props = {
   balloon: null as null | { x: number; y: number; sway: number },
   /** The cloud he climbs down from, and how far its rope reaches (art px). */
   rope: null as null | { y: number; len: number },
+  candy: null as null | { x: number; y: number },
 };
+/** Chubby Kiwi (three candies in half an hour): until when, and the gym reps so far. */
+let chubby: null | { until: number; reps: number } = null;
+/** How he looks while chubby or buff; null = his usual self. */
+let fat: null | { face: FatFace; arms: FatArms; rot: number; dx: number; dy: number; buff: number | null } = null;
+/** Where the ball was last drawn (art px), for clicks and the bubble. */
+let fatBox = { x: 0, y: 0, w: 0, h: 0 };
 /** What he has on for reading: big glasses and a book in his wings. (The
  * teacher's cap and pointer come with the tour.) */
 const wear = {
@@ -210,7 +217,8 @@ function paintScene() {
     paint(ctx, TAILFIRE[flame % 2], flip ? bx + SIZE : bx - 7, by + 16, flip, PHOENIX);
     paint(ctx, bird(shownPose()), bx, by, flip, PHOENIX);
     paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
-  } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  } else if (!kiwi.hidden && fat) paintFat();
+  else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
   if (props.rope && !kiwi.hidden) {
     const rx = ropeX();
@@ -218,9 +226,10 @@ function paintScene() {
     ctx.fillStyle = "#7a4a24";
     ctx.fillRect(rx, Math.round(props.rope.y) + 5, 1, Math.max(0, Math.round(props.rope.len)));
   }
-  if (!kiwi.hidden && !phoenix) paintWear();
+  if (!kiwi.hidden && !phoenix && !fat) paintWear();
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);
+  if (props.candy) paint(ctx, PROPS.candy, Math.round(props.candy.x), Math.round(props.candy.y));
   if (props.apple) {
     const a = props.apple;
     const art = [PROPS.apple, PROPS.apple1, PROPS.apple2, PROPS.apple3][a.bite];
@@ -242,7 +251,9 @@ function paintScene() {
   const hx = flip ? SIZE - HIT.x - HIT.w : HIT.x;
   const r = kiwi.hidden
     ? []
-    : [[left + (kiwi.x + hx) * s, top + (kiwi.y + HIT.y) * s, HIT.w * s, HIT.h * s].map(Math.round)];
+    : fat
+      ? [[left + (fatBox.x + 2) * s, top + fatBox.y * s, (fatBox.w - 4) * s, fatBox.h * s].map(Math.round)]
+      : [[left + (kiwi.x + hx) * s, top + (kiwi.y + HIT.y) * s, HIT.w * s, HIT.h * s].map(Math.round)];
   // Falling feathers in the phoenix's game can be clicked.
   for (const f of feathers) r.push([left + (f.x - 2) * s, top + (f.y - 2) * s, 8 * s, 10 * s].map(Math.round));
   if (menuOpen) {
@@ -271,6 +282,19 @@ function paintScene() {
     sentRects = key;
     invoke("set_hit_rects", { rects: r });
   }
+}
+
+/** Chubby (or buff) Kiwi: front-facing, sitting on the desk, maybe mid-roll. */
+function paintFat() {
+  const f = fat!;
+  const face = kiwi.blink && f.face === "open" ? "closed" : f.face;
+  let rows = f.buff !== null ? buffKiwi(f.buff) : fatKiwi(face, f.arms);
+  for (let i = 0; i < f.rot; i++) rows = rot90(rows);
+  rows = trim(rows);
+  const w = rows[0].length;
+  const cx = clamp(Math.round(kiwi.x) + 12 + f.dx, Math.ceil(w / 2), SW - Math.ceil(w / 2));
+  fatBox = { x: Math.round(cx - w / 2), y: SH - 1 - rows.length + f.dy, w, h: rows.length };
+  paint(ctx, rows, fatBox.x, fatBox.y);
 }
 
 /** Draws art that sits on him at (ox, oy) in his 24x24 frame, following his facing. */
@@ -336,6 +360,7 @@ function ropeX() {
 
 /** Head-top centre in art pixels, for the bubble and effects. */
 function headTop() {
+  if (fat) return { x: fatBox.x + fatBox.w / 2, y: fatBox.y + 2 };
   const x = kiwi.x + kiwi.pose.hx * kiwi.face + (kiwi.face > 0 ? 11 : 12);
   return { x, y: kiwi.y + kiwi.pose.hy + 1 };
 }
@@ -372,6 +397,8 @@ function run(job: () => Promise<void>, then: () => void = next) {
   // Mid-transformation nothing else may interrupt (you're usually still
   // clicking him when it starts).
   if (igniting) return;
+  // A chubby bird can't do much: only his own routine.
+  if (chubby && !FAT_JOBS.has(job)) return;
   cancel();
   // A hop or a peekaboo cut short leaves him above or below the desk; on the
   // ground he always starts the next thing standing on it.
@@ -1252,6 +1279,7 @@ function chooseActivity(): () => Promise<void> {
 
 function next() {
   if (!visible) return;
+  if (chubby) return run(chubbyTime);
   if (perchBox) {
     return run(async () => {
       if (!atPerch) await goToPerch();
@@ -1860,6 +1888,219 @@ async function scorch() {
   await wait(1500);
 }
 
+// ---- chubby Kiwi: three candies within half an hour and he's a ball for a
+// few minutes. Can't walk, only roll (head under, "uhmm.."), begs for a
+// cookie, spends the last minute curling dumbbells, then a glow-up.
+
+let chubbyMs = 5 * 60000;
+const GYM_MS = 60000;
+const candies: number[] = [];
+const FAT_JOBS = new Set<() => Promise<void>>([chubbyTime, fatJiggle]);
+
+function giveCandy() {
+  if (props.candy || chubby || phoenix) return;
+  props.candy = { x: 0, y: -20 };
+  run(async () => {
+    if (home && !perchBox) await returnHome();
+    const c = props.candy!;
+    c.x = clamp(kiwi.x + (kiwi.face > 0 ? 18 : -9), 3, SW - 10);
+    for (let i = 1; i <= 10; i++) {
+      c.y = -6 + (SH - 5 + 6) * Math.pow(i / 10, 2);
+      dirty();
+      await wait(45);
+    }
+    c.y = SH - 5;
+    sfx.thud();
+    dirty();
+    await wait(400);
+    if (kiwi.where !== "ground") await flyDown(c.x - 15);
+    await walkTo(c.x > kiwi.x ? c.x - 14 : c.x - 2);
+    faceTo(c.x + 4);
+    for (let i = 0; i < 2; i++) {
+      setPose({ beak: "open", hy: 2, hx: 1 });
+      sfx.crunch();
+      await wait(240);
+      setPose({ hy: 1, hx: 1 });
+      await wait(280);
+    }
+    props.candy = null;
+    const now = Date.now();
+    while (candies.length && now - candies[0] > 30 * 60000) candies.shift();
+    candies.push(now);
+    setPose({ eyes: "happy" });
+    sfx.trill();
+    if (candies.length >= 3) {
+      candies.length = 0;
+      say("Uh oh... my tummy...", 2.5);
+      await wait(1800);
+      await becomeChubby();
+      return;
+    }
+    say(candies.length === 1 ? pick(["Sugar!!", "Candy! Yum!"]) : "Mmm... I feel a bit round.", 2.5);
+    addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 9);
+    await wait(1500);
+    setPose({});
+    await sit(rand(8000, 15000));
+  });
+}
+
+async function becomeChubby() {
+  kiwi.x = clamp(kiwi.x, 6, SW - 32);
+  kiwi.y = GROUND_Y;
+  kiwi.where = "ground";
+  setPose({});
+  for (let i = 0; i < 6; i++) addFx("huff", kiwi.x + 12 + rand(-12, 12), kiwi.y + rand(0, 16), -0.4, 7);
+  sfx.huff();
+  fat = { face: "closed", arms: "rest", rot: 0, dx: 0, dy: 0, buff: null };
+  chubby = { until: Date.now() + chubbyMs, reps: 0 };
+  sfx.thud();
+  dirty();
+  await wait(900);
+  fat.face = "open";
+  dirty();
+}
+
+/** He's back to normal without the show (hidden, off to the phone). */
+function endChubby() {
+  if (!chubby && !fat) return;
+  chubby = null;
+  fat = null;
+  dirty();
+}
+
+function setFat(p: Partial<NonNullable<typeof fat>>) {
+  if (fat) Object.assign(fat, p);
+  dirty();
+}
+
+async function chubbyTime() {
+  if (!fat) fat = { face: "open", arms: "rest", rot: 0, dx: 0, dy: 0, buff: null };
+  setFat({ rot: 0, dx: 0, dy: 0, arms: "rest", face: "open" });
+  while (chubby) {
+    const left = chubby.until - Date.now() - GYM_MS;
+    if (left <= 0) return gym();
+    const r = Math.random();
+    if (r < 0.35) await wait(Math.min(left, rand(4000, 8000)));
+    else if (r < 0.65) await beg();
+    else await roll();
+  }
+}
+
+async function beg() {
+  setFat({ face: "mouth" });
+  say(pick(["Give cookie..", "Give cookie..", "Cookie..?", "Give cookie.. pls"]), 3);
+  await wait(3000);
+  setFat({ face: "open" });
+  await wait(rand(1500, 3000));
+}
+
+/** Tries to walk, rolls instead: a half turn onto his head, "uhmm..", and back up. */
+async function roll() {
+  const d = kiwi.x < 22 ? 1 : kiwi.x > SW - 40 ? -1 : pick([1, -1]);
+  setFat({ face: "strain" });
+  sfx.huff();
+  for (let i = 0; i < 4; i++) {
+    setFat({ dx: i % 2 ? d : 0 });
+    await wait(140);
+  }
+  setFat({ dx: 0 });
+  const step = async (rot: number) => {
+    kiwi.x = clamp(kiwi.x + 3 * d, 6, SW - 32);
+    setFat({ rot: (rot + 4) % 4 });
+    sfx.thud();
+    await wait(220);
+  };
+  await step(d);
+  await step(2 * d);
+  setFat({ face: "flat" });
+  await wait(900);
+  say("uhmm..", 2.5);
+  await wait(2600);
+  setFat({ face: "strain" });
+  await step(3 * d);
+  await step(0);
+  setFat({ face: "flat" });
+  await wait(1200);
+  setFat({ face: "open" });
+  await wait(rand(1500, 3000));
+}
+
+/** Poked while chubby: he wobbles. */
+async function fatJiggle() {
+  if (!fat) fat = { face: "open", arms: "rest", rot: 0, dx: 0, dy: 0, buff: null };
+  setFat({ rot: 0, dx: 0, arms: "rest", face: "closed" });
+  sfx.squeak();
+  for (const dy of [-2, 0, -1, 0]) {
+    setFat({ dy });
+    await wait(110);
+  }
+  say(pick(["Oof.", "Squishy..", "Cookie?", "Don't poke the belly"]), 1.8);
+  await wait(1200);
+  setFat({ face: "open" });
+}
+
+/** The last minute: biceps curls. */
+async function gym() {
+  setFat({ rot: 0, dx: 0, dy: 0, face: "open", arms: "down" });
+  if (!chubby!.reps) {
+    say("Gym time.", 2.5);
+    await wait(2000);
+  }
+  while (chubby && Date.now() < chubby.until) {
+    setFat({ arms: "up", face: "strain" });
+    sfx.huff();
+    if (Math.random() < 0.5) addFx("drop", fatBox.x + rand(4, fatBox.w - 6), fatBox.y + 2, 0.5, 6);
+    await wait(700);
+    setFat({ arms: "down", face: "open" });
+    chubby!.reps++;
+    say(chubby!.reps % 10 ? String(chubby!.reps) : `${chubby!.reps}!!`, 0.9);
+    await wait(800);
+  }
+  await glowUp();
+}
+
+/** Done: sparkles, a lean new Kiwi, a flex, and he sits back down as himself. */
+async function glowUp() {
+  igniting = true;
+  try {
+    setFat({ arms: "rest", face: "closed" });
+    sfx.thud();
+    await wait(600);
+    const sparkle = (n: number) => {
+      for (let i = 0; i < n; i++) addFx("spark", fatBox.x + rand(0, fatBox.w - 3), fatBox.y + rand(0, fatBox.h - 3), -rand(0.1, 0.5), Math.round(rand(5, 10)));
+    };
+    for (let i = 0; i < 8; i++) {
+      setFat({ buff: i % 2 ? 0 : null });
+      sparkle(2);
+      await wait(150 - i * 8);
+    }
+    setFat({ buff: 0 });
+    sfx.trill();
+    sparkle(10);
+    say("Glow up.", 2);
+    await wait(1800);
+    for (let i = 0; i < 3; i++) {
+      setFat({ buff: 1 });
+      sparkle(3);
+      await wait(500);
+      setFat({ buff: 0 });
+      await wait(350);
+    }
+    setFat({ buff: 1 });
+    say(pick(["Hey. Come here often?", "Still want the cookie? Didn't think so.", "Yeah. I lift."]), 3.5);
+    await wait(3500);
+    chubby = null;
+    fat = null;
+    kiwi.face = -1;
+    setPose({ eyes: "happy", fluff: true });
+    sfx.chirp();
+    await wait(1200);
+    setPose({});
+  } finally {
+    igniting = false;
+  }
+}
+
 // ---- reminders: water and posture
 
 let waterMin = 45;
@@ -1879,7 +2120,7 @@ function setReminders(water: number, posture: number) {
 
 /** Staring you down, mid-song or otherwise not free for a little reaction. */
 function busy() {
-  return !visible || kiwi.hidden || staring || jamming || typing || menuOpen;
+  return !visible || kiwi.hidden || staring || jamming || typing || menuOpen || !!chubby;
 }
 
 /** Free for a desk reaction: also not on the phone or on a window. */
@@ -2071,7 +2312,7 @@ function onAlarm(a: Alarm) {
     if (gentle) sfx.trill();
     else sfx.alarm();
     gentle = false;
-    if (staring || !visible) say(line, 10, true);
+    if (staring || !visible || chubby) say(line, 10, true);
     else run(() => ringAlarm(line));
   }, 250);
 }
@@ -2295,6 +2536,7 @@ function poke() {
   while (rage.length && now - rage[0] > 15000) rage.shift();
   rage.push(now);
   if (phoenix) return run(scorch);
+  if (chubby) return run(fatJiggle);
   tourSaw("poke");
   // Way too many pokes: he flies up and comes back as a phoenix.
   if (rage.length >= 12 && visible && !onPhone && !perchBox) return run(ignite);
@@ -2453,7 +2695,7 @@ addEventListener("mouseup", (e) => {
 addEventListener("blur", endGesture);
 addEventListener("dblclick", (e) => {
   // Fast pokes count as double-clicks too; those aren't a peekaboo.
-  if (overBird(e) && !phoenix && pokes.length < 3) run(peekaboo);
+  if (overBird(e) && !phoenix && !chubby && pokes.length < 3) run(peekaboo);
 });
 // Still a phoenix from before a restart? Pick up where he left off.
 try {
@@ -2554,16 +2796,17 @@ type MenuItem = { label: string; icon?: string; enabled?: boolean; act: () => vo
 
 function menuItems(): MenuItem[] {
   return [
-    { label: "Give an apple", icon: "leaf", enabled: !props.apple, act: () => feed() },
+    { label: "Give an apple", icon: "leaf", enabled: !props.apple && !chubby, act: () => feed() },
+    { label: "Give a candy", icon: "sparkle", enabled: !props.candy && !chubby && !phoenix, act: () => giveCandy() },
     { label: "Spotlight", icon: "search", act: () => invoke("open_spotlight") },
     { label: `Night light: ${nightOn ? "on" : "off"}`, icon: "moon", act: () => invoke("night_toggle") },
     { label: "Toolbox", icon: "toolbox", act: openToolbox },
     { label: "Snip the screen", icon: "scissors", act: () => invoke("snip_screen") },
     ...(phoneOn ? [{ label: "Go to my phone", icon: "bell", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
-    { label: dancing ? "Stop dancing" : "Dance!", icon: "note", act: () => setDance(!dancing) },
+    { label: dancing ? "Stop dancing" : "Dance!", icon: "note", enabled: !chubby, act: () => setDance(!dancing) },
     ...(phoenix ? [{ label: `Calm down (${Math.max(1, Math.round((phoenix.until - Date.now()) / 60000))} min left)`, icon: "feather", act: () => run(cooldown) }] : []),
     null,
-    { label: "Show me around", icon: "star", enabled: !tourActive(), act: showMeAround },
+    { label: "Show me around", icon: "star", enabled: !tourActive() && !chubby, act: showMeAround },
     { label: "Settings", icon: "gear", act: () => invoke("open_settings") },
     { label: "Hide Kiwi", icon: "eye", act: () => invoke("hide_kiwi") },
   ];
@@ -2774,6 +3017,7 @@ function appear() {
 }
 
 function flyAway() {
+  endChubby();
   run(async () => {
     kiwi.face = 1;
     for (let i = 0; i < 12; i++) {
@@ -2791,6 +3035,7 @@ function flyAway() {
 /** Flies up and off the screen, then shows up on the phone. */
 function toPhone() {
   if (onPhone) return;
+  endChubby();
   onPhone = true;
   if (!visible) return void invoke("phone_arrived");
   run(async () => {
@@ -2960,6 +3205,7 @@ function browserDemo() {
     scribble: () => ((scribbleOn = true), setTimeout(() => (scribbleOn = false), 6000), scribble()),
   };
   demoActivity = acts[q.get("act") ?? ""] ?? null;
+  if (q.get("fat")) chubbyMs = Number(q.get("fat")) * 1000;
   root.style.width = `${SW * 3 * Number(q.get("scale") ?? 1)}px`;
   root.style.height = `${SH * 3 * Number(q.get("scale") ?? 1)}px`;
   root.style.position = "absolute";
@@ -2968,7 +3214,7 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "w tour · f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · k peekaboo · d dance · g feathers";
+  label.textContent = "w tour · f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -2977,6 +3223,7 @@ function browserDemo() {
   addEventListener("keydown", (e) => {
     if (e.key === "f") (staring = !staring) && run(stare);
     else if (e.key === "a") feed();
+    else if (e.key === "c") giveCandy();
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
     else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));

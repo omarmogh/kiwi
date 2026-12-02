@@ -18,6 +18,8 @@ export interface Settings {
   spotlightHotkey: string;
   /** Google suggestions in Spotlight (sends what you type to Google). */
   spotlightWeb: boolean;
+  /** The web panel beside Spotlight: Kiwi's light results, or the real Google / Bing page. */
+  webEngine: "kiwi" | "google" | "bing";
   /** The live island next to him. */
   island: boolean;
   /** Serves the phone holder page on this Wi-Fi. */
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toolsHotkey: "Ctrl+Alt+T",
   spotlightHotkey: "Alt+Space",
   spotlightWeb: true,
+  webEngine: "kiwi",
   island: true,
   phone: false,
   musicDance: true,

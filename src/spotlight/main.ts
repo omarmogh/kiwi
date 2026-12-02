@@ -490,6 +490,36 @@ function loadPeek(q: string) {
   }, 380);
 }
 
+/** "kiwi": our own light results. "google" / "bing": their real page, docked over the panel. */
+let engine: "kiwi" | "google" | "bing" = "kiwi";
+let docked = "";
+let dockTimer = 0;
+let sizing: Promise<unknown> = Promise.resolve();
+
+function enginePanel(q: string) {
+  const name = engine === "google" ? "Google" : "Bing";
+  return `<div class="wq">${esc(q)}</div><div class="docking">Opening ${name}…</div><div class="skel"><i></i><i></i><i style="width:70%"></i></div>`;
+}
+
+/** Put the engine's page over the panel (after Spotlight has finished resizing). */
+function dock(q: string | null) {
+  clearTimeout(dockTimer);
+  if (!q) {
+    if (docked) {
+      docked = "";
+      void call("web_panel_hide").catch(() => {});
+    }
+    return;
+  }
+  dockTimer = window.setTimeout(async () => {
+    await sizing;
+    await new Promise(requestAnimationFrame);
+    const r = pv.getBoundingClientRect();
+    docked = q;
+    void call("web_panel", { query: q, x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+  }, docked ? 300 : 120);
+}
+
 /** The panel beside the list: a definition, or a peek at the web. */
 function side() {
   const r = rows[sel];
@@ -505,13 +535,19 @@ function side() {
     pv.innerHTML = preview(r.e);
     pv.scrollTop = 0;
     upgrade(r.e);
+  } else if (q && inTauri && engine !== "kiwi") {
+    pv.innerHTML = enginePanel(q);
+    pv.scrollTop = 0;
   } else if (q && inTauri) {
     pv.innerHTML = webPreview(q);
     pv.scrollTop = 0;
     loadPeek(q);
   }
   card.classList.toggle("split", on);
+  const engineQ = !d && r?.type !== "dict" && !!q && engine !== "kiwi";
+  card.classList.toggle("dock", engineQ);
   fit();
+  if (inTauri) dock(!d && r?.type !== "dict" && q && engine !== "kiwi" ? q : null);
 }
 
 function hint(r: Row) {
@@ -547,11 +583,11 @@ let lastW = 680;
 function fit() {
   requestAnimationFrame(() => {
     const h = Math.ceil(card.getBoundingClientRect().height) + 24;
-    const w = card.classList.contains("split") ? 940 : 680;
+    const w = card.classList.contains("dock") ? 980 : card.classList.contains("split") ? 940 : 680;
     if ((h !== lastH || w !== lastW) && inTauri) {
       lastH = h;
       lastW = w;
-      call("spotlight_size", { height: h, width: w }).catch(() => {});
+      sizing = call("spotlight_size", { height: h, width: w }).catch(() => {});
     }
   });
 }
@@ -640,7 +676,17 @@ list.addEventListener("click", (e) => {
 
 async function connect() {
   const { listen } = await import("@tauri-apps/api/event");
+  const loadEngine = () =>
+    call<{ webEngine?: string }>("get_settings")
+      .then((st) => {
+        const e = st?.webEngine;
+        engine = e === "google" || e === "bing" ? e : "kiwi";
+      })
+      .catch(() => {});
+  await loadEngine();
   await listen("spot://show", () => {
+    docked = "";
+    void loadEngine();
     reset();
     setTimeout(() => input.focus(), 30);
   });

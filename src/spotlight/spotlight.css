@@ -181,3 +181,9 @@ html.demo body { background: #9aa596; padding-top: 40px; }
 .pv .acts button.main { background: var(--accent); color: #fff; }
 .pv .acts button:active { transform: translateY(2px); box-shadow: none; }
 .pv .acts small { display: block; font-weight: 400; opacity: .75; margin-top: 1px; }
+
+/* Google / Bing docked over the panel: a taller panel; the real page covers it. */
+.sp.split.dock .pv { height: 600px; max-height: none; overflow: hidden; padding: 0; }
+.sp.split.dock .pv .wq { margin: 18px 26px 8px; }
+.sp.split.dock .pv .docking { margin: 0 26px 12px; font: 500 12px "Pixelify Sans", sans-serif; opacity: .7; }
+.sp.split.dock .pv .skel { margin: 0 26px; }

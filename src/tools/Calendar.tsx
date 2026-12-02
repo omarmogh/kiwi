@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { uid, useAgenda, useStore } from "./shared";
 
 type Event = { id: string; date: string; time?: string; text: string };
-type Exam = { id: string; name: string; date: string };
+type Exam = { id: string; name: string; date: string; time?: string };
 type Deck = { id: string; name: string; cards: { due: number; state: string }[] };
 type Mark = { key: string; text: string; time?: string; kind: "event" | "exam" | "task" | "reminder"; done?: boolean; id?: string };
 
@@ -32,7 +32,7 @@ export function Calendar() {
     const m = new Map<string, Mark[]>();
     const put = (date: string, x: Mark) => m.set(date, [...(m.get(date) ?? []), x]);
     for (const e of events) put(e.date, { key: e.id, text: e.text, time: e.time, kind: "event", id: e.id });
-    for (const e of exams) put(e.date, { key: `x${e.id}`, text: e.name, kind: "exam" });
+    for (const e of exams) put(e.date, { key: `x${e.id}`, text: e.name, time: e.time, kind: "exam" });
     for (const it of items)
       if (it.due && (it.kind === "task" || it.kind === "reminder")) {
         const d = new Date(it.due);

@@ -5,6 +5,7 @@ import NoSleep from "nosleep.js";
 import { Scene } from "./scene";
 import { label, preview, type Grade, type Memory } from "../tools/fsrs";
 import { pxHtml } from "../shared/pxicons";
+import { examLeft, upcoming, type Exam } from "../shared/exams";
 
 /**
  * Kiwi's phone holder: widgets that drive the laptop (clock, music, Pomodoro,
@@ -851,26 +852,29 @@ function addTask() {
 
 // ---------------------------------------------------------------- exam countdown
 
-type Exam = { id: string; name: string; date: string };
 let exams: Exam[] = [];
 let examsAt = 0;
 async function loadExams() {
-  if (Date.now() - examsAt < 60_000) return;
+  if (Date.now() - examsAt < 60_000) return renderExams();
   examsAt = Date.now();
   const r = await ask<{ exams: Exam[] | null }>("exams");
   exams = Array.isArray(r?.exams) ? r!.exams : [];
   renderExams();
 }
 function renderExams() {
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-  const days = (e: Exam) => Math.round((new Date(`${e.date}T00:00`).getTime() - t0.getTime()) / 864e5);
-  const up = exams.filter((e) => days(e) >= 0).sort((a, b) => days(a) - days(b));
-  const html = !up.length
-    ? `<div class="k">Exams</div><div class="muted" style="margin-top:12px">No exams coming up.<br>Add them in the Countdown tab on your laptop.</div>`
-    : `<div class="k">Next exam</div><div class="ex-big num">${days(up[0])}</div><div class="ex-unit">${days(up[0]) === 1 ? "day" : "days"} to <b>${esc(up[0].name)}</b></div>
-      <div class="ex-list">${up.slice(1, 5).map((e) => `<div><span>${esc(e.name)}</span><b class="num">${days(e)}d</b></div>`).join("")}</div>`;
+  // Exams that have started drop off; the next one takes the big number.
+  const up = upcoming(exams);
+  let html: string;
+  if (!up.length) html = `<div class="k">Exams</div><div class="muted" style="margin-top:12px">No exams coming up.<br>Add them in the Countdown tab on your laptop.</div>`;
+  else {
+    const l = examLeft(up[0]);
+    html = `<div class="k">Next exam</div><div class="ex-big num${l.big.length > 3 ? " long" : ""}">${esc(l.big)}</div><div class="ex-unit">${esc(l.unit)}: <b>${esc(up[0].name)}</b>${up[0].time ? ` at ${esc(up[0].time)}` : ""}</div>
+      <div class="ex-list">${up.slice(1, 5).map((e) => `<div><span>${esc(e.name)}</span><b class="num">${esc(examLeft(e).short)}</b></div>`).join("")}</div>`;
+  }
   if (P.exams.innerHTML !== html) P.exams.innerHTML = html;
 }
+// Keep the countdown live while the page is showing.
+setInterval(() => curId() === "exams" && renderExams(), 15_000);
 
 // ---------------------------------------------------------------- vault
 
@@ -887,7 +891,7 @@ async function loadVault() {
 const fileUrl = (id: string) => `/api/vault/file?k=${encodeURIComponent(key)}&id=${id}`;
 function renderVault() {
   const el = P.vault;
-  const head = `<div class="vhead"><div class="k">Vault</div><button class="btn sm" data-v="pdf">${pxHtml("pdf", 16)} PDF</button><button class="btn sm" data-v="photo" title="Take a photo">${pxHtml("studio", 16)} Camera</button><button class="btn sm" data-v="gallery" title="Pick from your gallery">${pxHtml("folder", 16)} Gallery</button><button class="btn sm ic" data-v="load" title="Refresh">↻</button></div>`;
+  const head = `<div class="vhead"><div class="k">Vault</div><button class="btn sm ic" data-v="load" title="Refresh">↻</button></div><div class="vbtns"><button class="btn sm" data-v="photo" title="Take a photo">${pxHtml("studio", 16)} Camera</button><button class="btn sm" data-v="gallery" title="Pick from your gallery">${pxHtml("folder", 16)} Gallery</button><button class="btn sm" data-v="pdf">${pxHtml("pdf", 16)} PDF</button></div>`;
   let html: string;
   if (vault.open) {
     const v = vault.open;

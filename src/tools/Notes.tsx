@@ -25,7 +25,7 @@ export function Notes() {
       {!inNote && (
         <span className="seg cards-src">
           <button className={kind === "notes" ? "on" : ""} onClick={() => pick("notes")}>Notes</button>
-          <button className={kind === "apps" ? "on" : ""} onClick={() => pick("apps")}>On apps</button>
+          <button className={kind === "apps" ? "on" : ""} onClick={() => pick("apps")}>On apps & desktop</button>
         </span>
       )}
       {kind === "apps" ? <Stickies /> : <Pad onOpen={setInNote} />}
@@ -33,7 +33,14 @@ export function Notes() {
   );
 }
 
-type Sticky = { id: string; match: string; text: string };
+type Sticky = { id: string; match: string; text: string; desk?: boolean };
+
+/** Copies a note onto the desktop as a sticky note. */
+async function toDesktop(text: string) {
+  const list = (await call<Sticky[] | null>("store_get", { name: "stickies" })) ?? [];
+  await call("store_set", { name: "stickies", value: [...list, { id: crypto.randomUUID(), match: "", text, desk: true }] });
+  await call("stickies_changed");
+}
 
 /** Ghost sticky notes: each shows on the window whose title or app matches. */
 type Win = { id: number; title: string; exe: string };
@@ -62,14 +69,18 @@ function Stickies() {
   const edit = (id: string, p: Partial<Sticky>) => put(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
   return (
     <>
-      <p className="small muted" style={{ margin: "0 0 8px" }}>A note appears on the window whose title or app name contains its words (say “Guyton.pdf” or “Anki”) and fades when you switch away.</p>
-      {notes.length === 0 && <div className="empty"><b>No app notes yet</b>Pin a reminder to a book, a site or an app.</div>}
+      <p className="small muted" style={{ margin: "0 0 8px" }}>An app note appears on the window whose title or app name contains its words (say “Guyton.pdf” or “Anki”) and fades when you switch away. A desktop note sits on your desktop behind your windows; drag it where you like.</p>
+      {notes.length === 0 && <div className="empty"><b>No pinned notes yet</b>Pin a reminder to a book, a site, an app or your desktop.</div>}
       <div className="list">
         {notes.map((n) => (
           <div key={n.id} className="stickyitem">
             <div className="row">
-              <input className="grow" value={n.match} placeholder="Window or app… e.g. Guyton.pdf" spellCheck={false} onChange={(e) => edit(n.id, { match: e.target.value })} />
-              {wins.length > 0 && (
+              <span className="seg">
+                <button className={n.desk ? "" : "on"} onClick={() => edit(n.id, { desk: false })}>App</button>
+                <button className={n.desk ? "on" : ""} onClick={() => edit(n.id, { desk: true })}>Desktop</button>
+              </span>
+              {n.desk ? <span className="grow small muted">On your desktop</span> : <input className="grow" value={n.match} placeholder="Window or app… e.g. Guyton.pdf" spellCheck={false} onChange={(e) => edit(n.id, { match: e.target.value })} />}
+              {!n.desk && wins.length > 0 && (
                 <select className="winpick" value="" title="Pick an open window" onChange={(e) => { const w = wins.find((x) => x.id === +e.target.value); if (w) edit(n.id, { match: keyOf(w) }); }}>
                   <option value="">Open windows…</option>
                   {wins.map((w) => <option key={w.id} value={w.id}>{w.title.length > 50 ? w.title.slice(0, 48) + "…" : w.title}</option>)}
@@ -82,7 +93,10 @@ function Stickies() {
         ))}
       </div>
       <div className="sp" />
-      <button className="btn pri" onClick={() => put([...notes, { id: crypto.randomUUID(), match: "", text: "" }])}>＋ Note on an app</button>
+      <div className="row">
+        <button className="btn pri" onClick={() => put([...notes, { id: crypto.randomUUID(), match: "", text: "" }])}>＋ Note on an app</button>
+        <button className="btn" onClick={() => put([...notes, { id: crypto.randomUUID(), match: "", text: "", desk: true }])}>＋ Note on the desktop</button>
+      </div>
     </>
   );
 }
@@ -92,6 +106,7 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [view, setView] = useState(false);
+  const [sent, setSent] = useState(false);
   const note = notes.find((n) => n.id === open);
   useEffect(() => onOpen(!!note), [!!note]);
 
@@ -107,6 +122,7 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
           <span className="grow" />
           <button className="btn ghost" title={note.pinned ? "Unpin" : "Pin to top"} onClick={() => edit({ pinned: !note.pinned })}><Px id="pin" size={16} />{note.pinned ? "Pinned" : "Pin"}</button>
           <button className={`btn ghost ${view ? "on" : ""}`} title="Show the note formatted (Markdown)" onClick={() => setView(!view)}>{view ? "Edit" : "Preview"}</button>
+          <button className="btn ghost" title="Put a copy of this note on your desktop (manage it under On apps & desktop)" disabled={!note.text.trim() || sent || !inTauri} onClick={() => void toDesktop(note.text).then(() => { setSent(true); setTimeout(() => setSent(false), 2500); })}>{sent ? "On desktop" : "To desktop"}</button>
           <button className="btn ghost" title="Copy" onClick={() => navigator.clipboard.writeText(note.text)}>Copy</button>
           <button className="btn ghost danger" onClick={() => { setNotes((ns) => ns.filter((n) => n.id !== note.id)); setOpen(null); }}>Delete</button>
         </div>

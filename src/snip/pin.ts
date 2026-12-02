@@ -19,6 +19,9 @@ document.body.innerHTML = `
     <button class="ghost" title="Click-through: clicks go to what's under it. Hold Ctrl over it to get it back.">
       <svg viewBox="0 0 24 24"><path d="M6 20V10a6 6 0 0 1 12 0v10l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5z"/><circle cx="10" cy="10" r=".8"/><circle cx="14" cy="10" r=".8"/></svg>
     </button>
+    <button class="desk" title="Stick to the desktop: it sits behind your windows and comes back after a restart">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>
+    </button>
     <button class="close" title="Close">×</button>
   </div>
   <div class="grip" title="Drag to resize"></div>`;
@@ -32,8 +35,24 @@ let scale = 1; // window width / picture width
 let zooming = 0; // when the last scroll-zoom happened
 let ghost = false;
 
-void invoke<{ url: string; w: number; h: number } | null>("pin_image").then((p) => {
+const deskBtn = document.querySelector<HTMLButtonElement>(".desk")!;
+let onDesk = false;
+const showDesk = () => {
+  deskBtn.classList.toggle("on", onDesk);
+  deskBtn.title = onDesk ? "On the desktop. Click to float it on top again." : "Stick to the desktop: it sits behind your windows and comes back after a restart";
+};
+deskBtn.onclick = async () => {
+  try {
+    await invoke("pin_desktop", { on: !onDesk });
+    onDesk = !onDesk;
+    showDesk();
+  } catch {}
+};
+
+void invoke<{ url: string; w: number; h: number; desk: boolean } | null>("pin_image").then((p) => {
   if (!p) return close();
+  onDesk = p.desk;
+  showDesk();
   pic.src = p.url;
   natural = p.w;
   scale = (innerWidth * devicePixelRatio) / natural;

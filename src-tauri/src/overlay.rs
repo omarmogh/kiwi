@@ -3,7 +3,8 @@
 //!   just the window you're reading in), so white scanned pages stop glaring
 //!   at 2 AM without touching Windows' display settings;
 //! - ghost sticky notes: a note pinned to a window or PDF title appears on
-//!   that window while it's in front and vanishes as soon as you switch away.
+//!   that window while it's in front and vanishes as soon as you switch away;
+//!   or one stuck to the desktop, which sits behind your windows all the time.
 //!
 //! One small thread polls the foreground window twice a second, and only
 //! while there's something to do (curtain following a window, or notes saved).
@@ -28,6 +29,9 @@ pub struct Note {
     /// Words in the window title or app name ("guyton.pdf").
     pub r#match: String,
     pub text: String,
+    /// On the desktop instead of on a window.
+    #[serde(default)]
+    pub desk: bool,
 }
 
 /// Notes, reread only when the file changes.
@@ -287,13 +291,58 @@ pub fn sticky_current() -> Option<String> {
 }
 
 /// Starts the poller if notes exist (called at start and when notes change).
+/// Async: it may close desktop-note windows, and destroying a window inside
+/// a sync command deadlocks on Windows.
 #[tauri::command]
-pub fn stickies_changed(app: AppHandle) {
+pub async fn stickies_changed(app: AppHandle) {
     start(&app);
+    desk_notes(&app);
+}
+
+/// One small window per desktop note, kept behind everything else.
+fn desk_notes(app: &AppHandle) {
+    let want: Vec<Note> = notes(app).into_iter().filter(|n| n.desk && !n.text.trim().is_empty()).collect();
+    let label = |n: &Note| format!("desknote-{}", n.id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect::<String>());
+    let keep: Vec<String> = want.iter().map(label).collect();
+    for (l, w) in app.webview_windows() {
+        if l.starts_with("desknote-") && !keep.contains(&l) {
+            let _ = w.destroy();
+        }
+    }
+    for (i, n) in want.iter().enumerate() {
+        let l = label(n);
+        if app.get_webview_window(&l).is_some() {
+            let _ = app.emit_to(l.as_str(), "desknote://show", n);
+            continue;
+        }
+        let Ok(w) = WebviewWindowBuilder::new(app, &l, WebviewUrl::App("index.html#desknote".into()))
+            .title("Desktop note")
+            .transparent(true)
+            .decorations(false)
+            .shadow(false)
+            .always_on_bottom(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .inner_size(NOTE_W as f64, NOTE_H as f64)
+            .visible(false)
+            .build()
+        else {
+            continue;
+        };
+        // A first spot: down the right side of the main screen. The page moves
+        // it to wherever you last dragged it.
+        if let Ok(Some(m)) = w.primary_monitor() {
+            let (a, sc) = (m.work_area(), m.scale_factor());
+            let x = a.position.x + a.size.width as i32 - ((NOTE_W as f64 + 40.0) * sc) as i32;
+            let y = a.position.y + ((40.0 + (NOTE_H as f64 + 12.0) * (i % 5) as f64) * sc) as i32;
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+    }
 }
 
 pub fn init(app: &AppHandle) {
     start(app);
+    desk_notes(app);
     scheduler(app.clone());
 }
 
@@ -332,7 +381,7 @@ fn poll(app: AppHandle) {
         let exe = crate::sys::foreground_exe().to_lowercase();
         let hit = notes.iter().find(|n| {
             let m = n.r#match.trim().to_lowercase();
-            !m.is_empty() && !n.text.trim().is_empty() && (title.contains(&m) || exe.contains(&m))
+            !n.desk && !m.is_empty() && !n.text.trim().is_empty() && (title.contains(&m) || exe.contains(&m))
         });
         match (hit, rect) {
             (Some(n), Some(r)) => show_note(&app, n, r),

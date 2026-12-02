@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { call, fmt, uid, useStore, useTick, type Item } from "./shared";
+import { examDays, examLeft, examOver, examStart, examWhen, upcoming, type Exam } from "../shared/exams";
 import { Px } from "../shared/Px";
 import { plan } from "./planner";
 
@@ -187,45 +188,44 @@ function Row({ t, now }: { t: Item; now: number }) {
 
 // ---------------------------------------------------------------- exam countdowns
 
-type Exam = { id: string; name: string; date: string; topics?: string };
 type CalEvent = { id: string; date: string; time?: string; text: string; plan?: string };
-
-function daysTo(date: string) {
-  const [y, m, d] = date.split("-").map(Number);
-  const target = new Date(y, m - 1, d).getTime();
-  const t = new Date();
-  const today = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-  return Math.round((target - today) / 86_400_000);
-}
 
 export function Countdown() {
   const [exams, setExams] = useStore<Exam[]>("countdowns", []);
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
-  useTick(60_000);
-  const list = [...exams].sort((a, b) => a.date.localeCompare(b.date));
-  const next = list.find((e) => daysTo(e.date) >= 0);
+  const [time, setTime] = useState("");
+  const now = Date.now();
+  const list = [...exams].sort((a, b) => examStart(a) - examStart(b));
+  // The first one that hasn't started yet; once it starts, the next takes over.
+  const next = upcoming(exams, now)[0];
+  const close = next && examStart(next) - now < 86_400_000;
+  useTick(close ? 5_000 : 60_000);
   const add = () => {
     if (!name.trim() || !date) return;
-    setExams((x) => [...x, { id: uid(), name: name.trim(), date }]);
+    setExams((x) => [...x, { id: uid(), name: name.trim(), date, ...(time ? { time } : {}) }]);
     setName("");
     setDate("");
+    setTime("");
   };
 
   let hero = null;
   if (next) {
-    const d = daysTo(next.date);
+    const left = examLeft(next, now);
+    const ms = Math.max(0, examStart(next) - now);
+    const d = next.time ? Math.floor(ms / 86_400_000) : examDays(next, now);
+    const hours = next.time ? Math.floor(ms / 3_600_000) : d * 24;
     const weeks = Math.floor(d / 7);
     const pomos = Math.round((d * 4 * 60) / 30);
     hero = (
       <div className="hero">
-        <div className="d num">{d === 0 ? <Px id="target" size={56} className="mid" /> : d}</div>
-        <div className="u">{d === 0 ? "it's today, you've got this" : d === 1 ? "day to go" : "days to go"}</div>
-        <div className="n">{next.name}</div>
+        <div className="d num">{left.today && !next.time ? <Px id="target" size={56} className="mid" /> : left.big}</div>
+        <div className="u">{left.today && !next.time ? "it's today, you've got this" : left.unit}</div>
+        <div className="n">{next.name}{next.time ? ` · ${next.time}` : ""}</div>
         {d > 0 && (
           <div className="hm">
             <div><b className="num">{weeks}</b><span>weeks</span></div>
-            <div><b className="num">{d * 24}</b><span>hours</span></div>
+            <div><b className="num">{hours}</b><span>hours</span></div>
             <div><b className="num">{pomos}</b><span>pomodoros at 4 h/day</span></div>
           </div>
         )}
@@ -235,12 +235,13 @@ export function Countdown() {
 
   return (
     <>
-      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>No exams yet</b>Add one and Kiwi counts down with you.</div>}
-      {next && daysTo(next.date) > 0 && <StudyPlan exam={next} save={(topics) => setExams((x) => x.map((e) => (e.id === next.id ? { ...e, topics } : e)))} />}
+      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>{exams.length ? "No exams coming up" : "No exams yet"}</b>Add one and Kiwi counts down with you.</div>}
+      {next && !examLeft(next, now).today && <StudyPlan exam={next} save={(topics) => setExams((x) => x.map((e) => (e.id === next.id ? { ...e, topics } : e)))} />}
       <h4>Add</h4>
-      <div className="row">
+      <div className="row" style={{ flexWrap: "wrap" }}>
         <input className="grow" placeholder="e.g. Cardio block exam" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input type="time" value={time} title="Start time (optional): counts down in hours and minutes on the day" onChange={(e) => setTime(e.target.value)} />
         <button className="btn pri" onClick={add}>Add</button>
       </div>
       {list.length > 0 && (
@@ -248,14 +249,15 @@ export function Countdown() {
           <h4>All</h4>
           <div className="list">
             {list.map((e) => {
-              const d = daysTo(e.date);
+              const over = examOver(e) <= now;
+              const left = examLeft(e, now);
               return (
-                <div className={`li ${d < 0 ? "done" : ""}`} key={e.id}>
+                <div className={`li ${over ? "done" : ""}`} key={e.id}>
                   <div className="grow">
                     <div className="t">{e.name}</div>
-                    <div className="due">{new Date(e.date + "T00:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" })}</div>
+                    <div className="due">{examWhen(e)}</div>
                   </div>
-                  <span className={`badge ${d < 0 ? "zero" : ""}`}>{d < 0 ? "done" : d === 0 ? "today" : `${d}d`}</span>
+                  <span className={`badge ${over ? "zero" : ""}`}>{over ? "done" : left.short}</span>
                   <button className="x" title="Delete" onClick={() => setExams((x) => x.filter((y) => y.id !== e.id))}><X /></button>
                 </div>
               );

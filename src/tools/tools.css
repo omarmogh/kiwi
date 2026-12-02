@@ -105,7 +105,10 @@
 .tb nav button.on { background: var(--card); border-color: var(--ink); color: var(--text); box-shadow: 0 2px 0 var(--ink); transform: translateY(-1px); }
 .tb nav button.on img.px { transform: scale(1.08); }
 .tb nav button i { position: absolute; top: 3px; right: 6px; width: 7px; height: 7px; background: var(--tomato); box-shadow: 0 0 0 2px var(--card); animation: tbBlink 1.6s steps(2) infinite; }
-.tb nav button .beta { position: absolute; top: -5px; left: 50%; transform: translateX(-50%); }
+/* beta: a small lilac corner mark instead of a tag on every tile */
+.tb nav button .bdot { position: absolute; top: 3px; left: 5px; width: 6px; height: 6px; background: var(--lilac); box-shadow: 0 0 0 1px var(--ink); pointer-events: none; }
+.tb nav button.drag, .tb .cats .chip.drag { opacity: 0.55; border-style: dashed; border-color: var(--accent); }
+.tb nav button, .tb .cats .chip { touch-action: none; user-select: none; }
 
 /* the BETA tag: experimental, may change or go away */
 .tb .beta {
@@ -511,7 +514,8 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 /* shelves: chips that filter the tool picker */
 .tb .cats { display: flex; gap: 4px; padding: 6px 10px 2px; overflow-x: auto; scrollbar-width: none; }
 .tb .cats .chip { flex: none; font: 500 11px "Pixelify Sans", sans-serif; padding: 2px 8px; }
-.tb nav { max-height: 196px; overflow-y: auto; scrollbar-width: thin; padding-top: 8px; }
+/* two and a half rows: the cut-off half row says "scroll for more" */
+.tb nav { max-height: 146px; overflow-y: auto; scrollbar-width: thin; padding-top: 6px; align-content: start; }
 
 /* the beta kit tools */
 .tb .kit-drop { border: 2px dashed var(--edge); border-radius: var(--r); padding: 18px; text-align: center; color: var(--muted); background: var(--soft); cursor: pointer; }

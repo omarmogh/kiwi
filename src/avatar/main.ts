@@ -299,15 +299,17 @@ function paintWear() {
 
 const tourShown = () => tourActive() && !kiwi.hidden && !menuOpen && !orbitOpen;
 
-/** The tour card sits at the top of his window, over his head; it steps aside for the menu and favourites. */
+/** The tour card sits just over his head (clear of his cap); it steps aside for the menu and favourites. */
 function placeTour() {
   if (!tourActive()) return;
   tourEl.classList.toggle("hide", !tourShown());
   const sa = safeArea();
   const w = Math.min(sa.r - sa.l, Math.round(70 * s));
+  const head = headTop();
   tourEl.style.width = `${w}px`;
-  tourEl.style.left = `${Math.round(clamp(left + headTop().x * s - w / 2, sa.l, sa.r - w))}px`;
-  tourEl.style.top = `${sa.t}px`;
+  tourEl.style.left = `${Math.round(clamp(left + head.x * s - w / 2, sa.l, sa.r - w))}px`;
+  const over = top + (head.y - 7) * s - tourEl.offsetHeight;
+  tourEl.style.top = `${Math.round(Math.max(sa.t, over))}px`;
 }
 
 function showMeAround() {

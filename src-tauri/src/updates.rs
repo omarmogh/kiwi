@@ -23,8 +23,7 @@ pub fn watch(app: &AppHandle) {
                     eprintln!("updates: version {v} is available{}", if urgent { " (urgent)" } else { "" });
                     if urgent {
                         let _ = app.emit("kiwi://update-urgent", v.clone());
-                        let _ = app.emit_to("settings", "settings://page", "about");
-                        crate::open_settings_window(&app);
+                        crate::open_settings_window(&app, Some("about"));
                     } else {
                         let _ = app.emit("kiwi://update", v.clone());
                     }

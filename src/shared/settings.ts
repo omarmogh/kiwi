@@ -1,3 +1,4 @@
+import type { Place } from "./places";
 // Mirrors `Settings` in src-tauri/src/lib.rs (camelCase over the wire).
 export interface Settings {
   /** Show / hide Kiwi on the desktop. */
@@ -47,6 +48,14 @@ export interface Settings {
   distractions: string[];
   /** City for the weather chip; empty hides it. */
   weatherCity: string;
+  /** The city picked from Kiwi's list (weather, sunset and prayer times use it). */
+  place: Place | null;
+  /** Prayer-time reminders in his bubble. */
+  prayer: boolean;
+  /** "auto" (the country's own authority) or a method id. */
+  prayerMethod: string;
+  /** Hanafi Asr (shadow twice the length). */
+  prayerHanafi: boolean;
   /** Toolbox tabs that pop out around Kiwi on a click (at most 5). */
   favourites: string[];
   /** Night light: colour temperature (K), warmth (5-80 %), dimming (0-70 %), schedule, fade (min). */
@@ -90,6 +99,10 @@ export const DEFAULT_SETTINGS: Settings = {
   distractionNudge: true,
   distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"],
   weatherCity: "",
+  place: null,
+  prayer: false,
+  prayerMethod: "auto",
+  prayerHanafi: false,
   favourites: [],
   nightKelvin: 3000,
   nightStrength: 35,

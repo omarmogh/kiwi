@@ -12,9 +12,13 @@ function keyName(code: string): string {
   return code;
 }
 
+/** How a key shows on screen. */
+export const keyLabel = (k: string) => (k === "PrintScreen" ? "PrtSc" : k);
+
 /**
  * Click, then press the combination you want. Requires at least one modifier
- * (Ctrl/Alt/Shift/Win) unless it's a function key, so it can't hijack typing.
+ * (Ctrl/Alt/Shift/Win) unless it's a function key or Print Screen, so it
+ * can't hijack typing.
  */
 export function HotkeyInput({ value, onChange, optional }: { value: string; onChange: (v: string) => void; optional?: boolean }) {
   const [recording, setRecording] = useState(false);
@@ -22,6 +26,7 @@ export function HotkeyInput({ value, onChange, optional }: { value: string; onCh
 
   function onKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     if (!recording) return;
+    if (e.type === "keyup" && e.code !== "PrintScreen") return; // Windows sends Print Screen only on release
     e.preventDefault();
     if (e.code === "Escape" && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
       setRecording(false);
@@ -30,7 +35,7 @@ export function HotkeyInput({ value, onChange, optional }: { value: string; onCh
     if (MODIFIER_CODES.has(e.code)) return; // wait for the actual key
     const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"]
       .filter(Boolean) as string[];
-    const isFn = /^F\d{1,2}$/.test(e.code);
+    const isFn = /^F\d{1,2}$/.test(e.code) || e.code === "PrintScreen";
     if (mods.length === 0 && !isFn) {
       setHint("Add Ctrl, Alt, Shift or Win");
       return;
@@ -47,8 +52,9 @@ export function HotkeyInput({ value, onChange, optional }: { value: string; onCh
         onClick={() => setRecording(true)}
         onBlur={() => setRecording(false)}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyDown}
       >
-        {recording ? "Press keys…" : value ? value.split("+").map((k) => <kbd key={k}>{k}</kbd>) : <span className="off">Off</span>}
+        {recording ? "Press keys…" : value ? value.split("+").map((k) => <kbd key={k}>{keyLabel(k)}</kbd>) : <span className="off">Off</span>}
       </button>
       {optional && value && !recording && (
         <button className="clr" title="Turn this shortcut off" onClick={() => onChange("")}>×</button>

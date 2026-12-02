@@ -347,6 +347,115 @@ export const PROPS: Record<string, string[]> = {
   pad2: ["oooooo", "ogggco", "oggcco", "ogcgco", "oooooo"],
 };
 
+// ---------------------------------------------------------------- things he wears
+// Drawn over the bird at a spot in his 24x24 frame (facing right); the head
+// ones move with the head offset.
+
+/**
+ * Big round reading glasses, 11x6, at head (4, 3). The lenses cover his eye,
+ * so the pupils drawn here make it look huge (and a bit silly).
+ */
+export function glasses(eyes: Eyes): string[] {
+  const g = [
+    "....kkkkkk.",
+    "....kEEEEEk",
+    "kkkkkEEEEEk",
+    "....kEEEEEk",
+    "....kEEEEEk",
+    "....kkkkkk.",
+  ].map((r) => [...r]);
+  const dot = (cells: [number, number][]) => cells.forEach(([x, y]) => (g[y][x] = "k"));
+  switch (eyes) {
+    case "closed":
+      dot([[6, 3], [7, 3], [8, 3], [9, 3]]);
+      break;
+    case "happy":
+      dot([[6, 3], [7, 2], [8, 2], [9, 3]]);
+      break;
+    case "down":
+      dot([[7, 3], [8, 3], [7, 4], [8, 4], [9, 4]]);
+      break;
+    case "up":
+      dot([[7, 1], [8, 1], [9, 1], [7, 2], [8, 2]]);
+      break;
+    case "cross":
+      dot([[5, 1], [6, 1], [7, 2], [7, 3], [8, 3]]);
+      break;
+    default: // a big pupil with a shine, looking ahead
+      dot([[7, 2], [8, 2], [9, 2], [7, 3], [8, 3], [9, 3]]);
+      g[2][9] = "E";
+  }
+  return g.map((r) => r.join(""));
+}
+export const GLASSES_AT = { x: 4, y: 3 };
+
+/** A graduation cap with its tassel at the back, 11x6, at head (4, -4). */
+export const GRADCAP = [
+  "...kkkkk...",
+  ".kkkkkkkkkk",
+  "kkkkkkkkkk.",
+  "y..kkkkk...",
+  "y..kkkkk...",
+  "yy.........",
+];
+export const GRADCAP_AT = { x: 4, y: -4 };
+
+/** The nightcap, at head (6, -3). */
+export const NIGHTCAP_AT = { x: 6, y: -3 };
+
+/** A teacher's pointer held at his chest: up at the board, or out ahead. */
+export const POINTER_UP = stick(9, 12);
+export const POINTER_OUT = stick(12, 4);
+export const POINTER_AT = { up: { x: 14, y: 5 }, out: { x: 14, y: 13 } };
+
+function stick(w: number, h: number): string[] {
+  const rows = Array.from({ length: h }, () => Array<string>(w).fill("."));
+  for (let i = 0; i < Math.max(w, h); i++) {
+    const t = i / (Math.max(w, h) - 1);
+    const x = Math.round(t * (w - 1));
+    const y = Math.round((1 - t) * (h - 1));
+    rows[y][x] = i > Math.max(w, h) - 3 ? "c" : "m";
+  }
+  return rows.map((r) => r.join(""));
+}
+
+/** A book in another cover colour (palette letter). */
+export function recolor(rows: string[], to: string, from = "b"): string[] {
+  return rows.map((r) => r.split(from).join(to));
+}
+export const BOOK_COVERS = ["b", "a", "l", "V"];
+
+/** The book held open up at his chest (11x5, at body (13, 12)). */
+export const HELD_BOOK_AT = { x: 13, y: 12 };
+export const CLOSED_BOOK = [".oooooo.", "obbbbbbo", "obbbbbbo", "occcccco", ".oooooo."];
+
+/** A little rocket he rides (9x14); its top is where he sits. */
+export const ROCKET = [
+  "....o....",
+  "...oao...",
+  "..oaaao..",
+  "..occco..",
+  "..ocqco..",
+  "..oqqqo..",
+  "..ocqco..",
+  "..occco..",
+  "..occco..",
+  "..occco..",
+  ".oaocoao.",
+  "oaaocoaao",
+  "oaoooooao",
+  "oo.....oo",
+];
+
+/** A small cloud a rope hangs from (13x5). */
+export const CLOUD = [
+  "....ooo......",
+  "..oozzzoo....",
+  ".ozzzzzzzoo..",
+  "ozzzzzzzzzzo.",
+  ".ooooooooooo.",
+];
+
 /** A T-shaped wooden perch, `height` pixels tall. */
 export function perch(height: number): string[] {
   const rows = ["mmmmmmmmmmmmmmmm", "owwwwwwwwwwwwwwo"];

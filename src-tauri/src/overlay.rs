@@ -131,7 +131,7 @@ pub fn hhmm(t: &str) -> Option<u32> {
 /// weather city when set; otherwise guesses the longitude from the time zone.
 fn sun_times(s: &crate::Settings) -> (u32, u32) {
     let off = crate::sys::utc_offset_min() as f64;
-    let (lat, lon) = crate::weather::coords(&s.weather_city).unwrap_or((30.0, off / 4.0));
+    let (lat, lon) = s.coords().unwrap_or((30.0, off / 4.0));
     let (y, m, d, ..) = crate::sys::local_parts(crate::sys::now_ms());
     let n = (crate::sys::days_from_civil(y, m, d) - crate::sys::days_from_civil(y, 1, 1) + 1) as f64;
     let tau = std::f64::consts::TAU;

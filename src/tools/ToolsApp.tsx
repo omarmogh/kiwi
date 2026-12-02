@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
-import { BETA, CATEGORIES, inCat, TOOL_TABS, type CatId } from "../shared/tools";
+import { BETA, CATEGORIES, DEFAULT_TOOLS, inCat, TOOL_EXAMPLE, TOOL_TABS, type CatId } from "../shared/tools";
+import { isPage, SettingsPanel, type Page } from "../settings/SettingsApp";
 import { Px } from "../shared/Px";
 import "../shared/lights.css";
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
@@ -47,8 +48,17 @@ const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
 /** Old tab ids that now live inside another tool. */
 const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], pomo: ["focus", "pomo"] };
 
-type Layout = { order: string[]; hidden: string[]; cats?: string[] };
-const LAYOUT: Layout = { order: [], hidden: [], cats: [] };
+/** `v` 2: the short starter set (DEFAULT_TOOLS) shows, the rest waits behind +. */
+type Layout = { order: string[]; hidden: string[]; cats?: string[]; v?: number };
+const starter = (cats: string[] = []): Layout => ({
+  order: [...DEFAULT_TOOLS, ...TOOL_TABS.map((t) => t[0]).filter((t) => !DEFAULT_TOOLS.includes(t))],
+  hidden: TOOL_TABS.map((t) => t[0]).filter((t) => !DEFAULT_TOOLS.includes(t)),
+  cats,
+  v: 2,
+});
+const LAYOUT = starter();
+/** With this many tools or fewer the shelf chips just add clutter. */
+const CHIPS_FROM = 13;
 const CAT_IDS = CATEGORIES.map((c) => c[0]);
 const isCat = (c: string): c is CatId => (CAT_IDS as string[]).includes(c);
 
@@ -135,6 +145,8 @@ const remember = (key: string, v: string) => {
   } catch {}
 };
 const isMode = (m: string): m is Mode => m === "pomo" || m === "watch" || m === "stats";
+type View = "tools" | "settings";
+const isView = (v: string): v is View => v === "tools" || v === "settings";
 
 function Face() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -186,7 +198,21 @@ export function ToolsApp() {
   const [tab, setTab] = useState<Tab>(() => SOLO?.tab ?? remembered("kiwi.tools.tab", isTab, "focus"));
   const [full, setFull] = useState(!!SOLO?.full);
   const [mode, setModeState] = useState<Mode>(() => remembered("kiwi.tools.mode", isMode, "pomo"));
-  const [layout, setLayout] = useStore<Layout>("toolbox", LAYOUT);
+  const [layout, setLayout, layoutReady] = useStore<Layout>("toolbox", LAYOUT);
+  const [view, setViewState] = useState<View>(() => (SOLO ? "tools" : remembered("kiwi.view", isView, "tools")));
+  const [page, setPageState] = useState<Page>(() => remembered("kiwi.settings.page", isPage, "kiwi"));
+  const setView = (v: View) => {
+    setViewState(v);
+    remember("kiwi.view", v);
+  };
+  const setPage = (p: Page) => {
+    setPageState(p);
+    remember("kiwi.settings.page", p);
+  };
+  // A toolbox saved before the starter set: trim it down to the starter set once.
+  useEffect(() => {
+    if (layoutReady && layout.v !== 2) setLayout(starter(layout.cats));
+  }, [layoutReady]);
   const [editing, setEditing] = useState(false);
   const [cat, setCatState] = useState<CatId | "all">(() => remembered("kiwi.tools.cat", (c): c is CatId | "all" => c === "all" || CATEGORIES.some((x) => x[0] === c), "all"));
   const setCat = (c: CatId | "all") => {
@@ -207,7 +233,16 @@ export function ToolsApp() {
     setModeState(m);
     remember("kiwi.tools.mode", m);
   };
+  /** `tools://open`: a tool id, "settings" or "settings:<page>", or "" to just show the window. */
   const open = (id: string) => {
+    if (id.startsWith("settings")) {
+      setView("settings");
+      const p = id.split(":")[1] ?? "";
+      if (isPage(p)) setPage(p);
+      return;
+    }
+    if (!id) return;
+    setView("tools");
     const [t, m] = ALIAS[id] ?? (isTab(id) ? [id] : []);
     if (!t) return;
     go(t);
@@ -243,7 +278,7 @@ export function ToolsApp() {
   const shown = order.filter((t) => !layout.hidden.includes(t));
   // A hidden tool can still be opened from Spotlight or the snip bar.
   const all = shown.includes(tab) ? shown : [...shown, tab];
-  const nav = cat === "all" ? all : all.filter((id) => inCat(cat, id));
+  const nav = cat === "all" || shown.length < CHIPS_FROM ? all : all.filter((id) => inCat(cat, id));
   const info = (id: Tab) => TABS.find((t) => t[0] === id)!;
 
   // Little dots on tabs with something live.
@@ -254,12 +289,12 @@ export function ToolsApp() {
 
   const pane = (
     <div className="pane" key={tab}>
-      {BETA.has(tab) && (
-        <div className="betanote">
-          <em className="beta" style={{ margin: 0 }}>beta</em>
-          <span>Still being worked on. It may change, and feedback helps.</span>
-        </div>
-      )}
+      <div className="example" title="What it does">
+        <span>{TOOL_EXAMPLE[tab][0]}</span>
+        <b>→</b>
+        <span className="after">{TOOL_EXAMPLE[tab][1]}</span>
+        {BETA.has(tab) && <em className="beta" title="Still being worked on. It may change, and feedback helps.">beta</em>}
+      </div>
       {tab === "focus" && <Productivity f={focus} set={setFocus} mode={mode} setMode={setMode} />}
       {tab === "timer" && <Timers items={items} />}
       {tab === "tasks" && <Tasks items={items} />}
@@ -316,12 +351,18 @@ export function ToolsApp() {
       <div className="card">
         <header data-tauri-drag-region>
           <Face />
-          <b data-tauri-drag-region>Kiwi's toolbox</b>
+          <span className="views">
+            <button className={view === "tools" ? "on" : ""} onClick={() => setView("tools")}>Tools</button>
+            <button className={view === "settings" ? "on" : ""} onClick={() => setView("settings")}>Settings</button>
+          </span>
+          <i className="grow" data-tauri-drag-region />
           <WeatherChip />
-          <button className={`ic ${editing ? "on" : ""}`} title="Choose and order tools" onClick={() => setEditing(!editing)}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-          </button>
-          {!editing && (
+          {view === "tools" && (
+            <button className={`ic ${editing ? "on" : ""}`} title="Choose and order tools" onClick={() => setEditing(!editing)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
+            </button>
+          )}
+          {view === "tools" && !editing && (
             <>
               <button className="ic" title={`Pop ${info(tab)[2]} out into its own window`} onClick={() => pop("pop")}>{I.pop}</button>
               <button className="ic" title={`Open ${info(tab)[2]} full screen`} onClick={() => pop("full")}>{I.full}</button>
@@ -329,7 +370,8 @@ export function ToolsApp() {
           )}
           <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>{I.close}</button>
         </header>
-        {!editing && (
+        {view === "settings" && <SettingsPanel page={page} go={setPage} />}
+        {view === "tools" && !editing && shown.length >= CHIPS_FROM && (
           <div className="cats" onWheel={(e) => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY; }}>
             <button className={`chip ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>All</button>
             {cats.map((id) => (
@@ -349,7 +391,7 @@ export function ToolsApp() {
             ))}
           </div>
         )}
-        {!editing && (
+        {view === "tools" && !editing && (
           <nav>
             {nav.map((id) => {
               const [, icon, name] = info(id);
@@ -372,15 +414,19 @@ export function ToolsApp() {
                 </button>
               );
             })}
+            <button className="more" title="Add or hide tools" onClick={() => setEditing(true)}>
+              <span className="plus">+</span>
+              <span className="nm">More</span>
+            </button>
           </nav>
         )}
-        <main>
+        {view === "tools" && <main>
           {editing ? (
             <Customize order={order} hidden={layout.hidden} save={(l) => setLayout({ ...layout, ...l })} done={() => setEditing(false)} />
           ) : (
             pane
           )}
-        </main>
+        </main>}
       </div>
     </div>
   );

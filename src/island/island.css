@@ -219,7 +219,8 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 #isl.open { border-radius: 14px; }
 #isl.music { box-shadow: 0 0 0 2px #0f0d16, inset 0 0 0 1px rgba(255,255,255,0.12), 0 4px 0 rgba(0,0,0,0.45), 0 10px 26px rgba(var(--tint), 0.25); }
 .top .k, .peek .k { font: 500 12px "Pixelify Sans", sans-serif; letter-spacing: 1px; }
-.seg b, .dial .mid b, .big-time, .peek .big, .times { font-family: "Pixelify Sans", sans-serif; font-weight: 500; }
+/* Numbers in one clean sans everywhere (pixel digits blur small); words stay pixel. */
+.seg b, .dial .mid b, .big-time, .peek .big, .times { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mus .meta .t { font: 600 16px "Pixelify Sans", sans-serif; letter-spacing: 0.2px; }
 .cover .sq { border-radius: 8px; box-shadow: 0 0 0 2px #0f0d16, 0 4px 0 rgba(0,0,0,0.5); }
 .peek .art { border-radius: 8px; box-shadow: 0 0 0 2px #0f0d16, 0 3px 0 rgba(0,0,0,0.5); }
@@ -255,22 +256,24 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 .cover .sq { box-shadow: 0 4px 0 rgba(0,0,0,.35); }
 .peek .art { box-shadow: 0 3px 0 rgba(0,0,0,.35); }
 
-/* ---------------------------------------------------------------- big, high-contrast pill
+/* ---------------------------------------------------------------- the pill: readable, not shouty
    Readable from across the desk; ghosts to 12% while the cursor is on it. */
 #isl { transition: width 0.42s var(--spring), height 0.42s var(--spring), border-radius 0.42s var(--spring),
     opacity 0.12s ease, transform 0.42s var(--spring), box-shadow 0.4s ease; }
 body.ghost #isl.on { opacity: 0.12; }
-#isl:not(.open) { border-radius: 29px; background: #000; box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 1.5px rgba(255,255,255,.16) inset; }
-.pill { padding: 0 8px; }
-.seg.big { position: relative; height: 48px; gap: 9px; padding: 0 14px 0 8px; border-radius: 24px; overflow: hidden; }
-.seg.big + .seg { border-radius: 0 24px 24px 0; }
-.seg.big .st { display: flex; flex-direction: column; line-height: 1; gap: 3px; }
-.seg.big b { font-size: 24px; font-weight: 800; color: #fff; letter-spacing: .3px; }
-.seg.big small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .9px; color: rgba(255,255,255,.78); max-width: 120px; }
+#isl:not(.open) { border-radius: 17px; background: rgba(16, 14, 22, 0.86); box-shadow: 0 2px 8px rgba(0,0,0,.28), 0 0 0 1px rgba(255,255,255,.1) inset; }
+.pill { padding: 0 6px; }
+/* One slim line: icon, time, a quiet label. */
+.seg.big { position: relative; height: 28px; gap: 6px; padding: 0 10px 0 5px; border-radius: 14px; overflow: hidden; }
+.seg.big + .seg { border-radius: 0 14px 14px 0; }
+.seg.big .st { display: flex; flex-direction: row; align-items: baseline; line-height: 1; gap: 6px; }
+/* Digits in a clean sans (pixel digits blur at this size); the label stays pixel. */
+.seg.big b { font: 600 14.5px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #fff; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.seg.big small { font: 500 10px/1 "Pixelify Sans", sans-serif; text-transform: lowercase; letter-spacing: .4px; color: rgba(255,255,255,.55); max-width: 90px; }
 .seg.big.paused b { color: rgba(255,255,255,.55); }
-.seg.big .ico { width: 24px; height: 24px; }
-.seg.big .ring { width: 26px; height: 26px; }
-.seg.big .pf { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--kiwi); box-shadow: 0 0 8px var(--kiwi); border-radius: 0 2px 2px 0; transition: width .5s linear; }
-.seg.big.focus .pf { background: var(--tomato); box-shadow: 0 0 8px var(--tomato); }
-.seg.big.break .pf { background: var(--break); box-shadow: 0 0 8px var(--break); }
-.seg.big.watch .pf { background: #f2c14e; box-shadow: 0 0 8px #f2c14e; }
+.seg.big .ico { width: 16px; height: 16px; }
+.seg.big .ring { width: 17px; height: 17px; }
+.seg.big .pf { position: absolute; left: 10px; bottom: 2px; height: 2px; max-width: calc(100% - 20px); width: 0; background: var(--kiwi); border-radius: 1px; opacity: .8; transition: width .5s linear; }
+.seg.big.focus .pf { background: var(--tomato); }
+.seg.big.break .pf { background: var(--break); }
+.seg.big.watch .pf { background: #f2c14e; }

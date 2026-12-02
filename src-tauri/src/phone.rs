@@ -480,7 +480,7 @@ fn run(cmd: Cmd) -> Result<Value, String> {
         "timerCancel" => crate::agenda::agenda_remove(a["id"].as_u64().ok_or("which timer?")?),
         "hop" => hop(if s("to") == "phone" { "phone" } else { "laptop" }),
         // Tap him on the phone: Spotlight on the laptop; hold him: the toolbox.
-        "talk" => crate::spotlight::open_perched(APP.get().ok_or("not ready")?),
+        "talk" => crate::spotlight::open(APP.get().ok_or("not ready")?),
         "chat" => crate::open_tools(APP.get().ok_or("not ready")?, None),
         // Flashcards on the phone: the due cards, and a graded card back.
         "cards" => return cards_due(),

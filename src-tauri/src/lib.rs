@@ -119,6 +119,15 @@ pub struct Settings {
     pub distractions: Vec<String>,
     /// City for the weather chip; empty hides it (no location lookup).
     pub weather_city: String,
+    /// The city picked from Kiwi's list, with its coordinates (sunset, prayer
+    /// times and the weather chip use these instead of looking the name up).
+    pub place: Option<Place>,
+    /// Prayer-time reminders in his speech bubble.
+    pub prayer: bool,
+    /// "auto" (the country's own authority) or a method id from prayer.ts.
+    pub prayer_method: String,
+    /// Asr when a shadow is twice its object's length (Hanafi).
+    pub prayer_hanafi: bool,
     /// Toolbox tabs that pop up around him on a click (at most 5).
     pub favourites: Vec<String>,
     /// Night light colour temperature in kelvin (1200 candle .. 6500 daylight).
@@ -142,6 +151,28 @@ pub struct Settings {
     pub card_hotkey: String,
     /// "system", "light" or "dark": every Kiwi window follows it.
     pub theme: String,
+    /// Bumped when default shortcuts change, to move old setups over once.
+    /// Missing from a settings file means it predates this (0).
+    #[serde(default)]
+    pub keys_v: u32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Place {
+    pub city: String,
+    pub country: String,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+impl Settings {
+    /// Where the laptop is: the picked city, else the typed one looked up online.
+    pub fn coords(&self) -> Option<(f64, f64)> {
+        match &self.place {
+            Some(p) => Some((p.lat, p.lon)),
+            None => weather::coords(&self.weather_city),
+        }
+    }
 }
 
 impl Default for Settings {
@@ -154,7 +185,7 @@ impl Default for Settings {
             spot_free: false,
             launch_at_startup: false,
             position: None,
-            snip_hotkey: "Ctrl+Alt+S".into(),
+            snip_hotkey: "PrintScreen".into(),
             music_dance: true,
             click_modifier: "ctrl".into(),
             water_minutes: 45,
@@ -175,6 +206,10 @@ impl Default for Settings {
                 .map(String::from)
                 .to_vec(),
             weather_city: String::new(),
+            place: None,
+            prayer: false,
+            prayer_method: "auto".into(),
+            prayer_hanafi: false,
             favourites: Vec::new(),
             night_kelvin: 3000,
             night_strength: 35,
@@ -187,6 +222,7 @@ impl Default for Settings {
             night_hotkey: "Ctrl+Alt+N".into(),
             card_hotkey: "Ctrl+Shift+C".into(),
             theme: "system".into(),
+            keys_v: KEYS_V,
         }
     }
 }
@@ -207,8 +243,8 @@ struct AppState {
     away: AtomicBool,
 }
 
-/// A window Kiwi flies over to stand on (physical px): Spotlight when he
-/// opened it, or the distracting app during a focus sprint.
+/// A window Kiwi flies over to stand on (physical px): the distracting app
+/// during a focus sprint.
 #[derive(Clone, Serialize)]
 pub struct Perch {
     pub x: i32,
@@ -220,16 +256,26 @@ pub struct Perch {
 
 #[tauri::command]
 fn open_spotlight(app: AppHandle) {
-    spotlight::open_perched(&app);
+    spotlight::open(&app);
 }
 
 // ---------------------------------------------------------------- settings file
 
+const KEYS_V: u32 = 2;
+
 fn read_settings(path: &Path) -> Settings {
-    fs::read_to_string(path)
+    let mut s: Settings = fs::read_to_string(path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if s.keys_v < 2 {
+        // Snipping moved to one key: Print Screen (unless you'd picked your own).
+        if s.snip_hotkey == "Ctrl+Alt+S" {
+            s.snip_hotkey = "PrintScreen".into();
+        }
+        s.keys_v = KEYS_V;
+    }
+    s
 }
 
 fn write_settings(path: &Path, s: &Settings) -> Result<(), String> {
@@ -307,7 +353,7 @@ fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>;
     let d = Settings::default();
     let spares: [[&str; 2]; KEYS] = [
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
-        ["Ctrl+Alt+X", "Ctrl+Shift+X"],
+        ["Ctrl+Alt+S", "Ctrl+Shift+X"],
         ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
         ["Ctrl+Alt+F", "Ctrl+Alt+G"],
         ["Ctrl+Alt+M", "Ctrl+Shift+N"],
@@ -651,12 +697,13 @@ fn toggle_tools(app: &AppHandle) {
     }
 }
 
-fn open_settings_window(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window("settings") {
-        let _ = w.show();
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
+/// Settings live in the tools window, on their own tab; `page` picks the page.
+pub(crate) fn open_settings_window(app: &AppHandle, page: Option<&str>) {
+    let tab = match page {
+        Some(p) => format!("settings:{p}"),
+        None => "settings".into(),
+    };
+    open_tools(app, Some(&tab));
 }
 
 // ---------------------------------------------------------------- tray
@@ -825,7 +872,7 @@ fn menu_action(app: &AppHandle, id: &str) {
         "snip" => snip::start(app),
         "unpin" => pin::close_all(app),
         "tools" => open_tools(app, None),
-        "settings" => open_settings_window(app),
+        "settings" => open_settings_window(app, None),
         "reset" => reset_position(app),
         "night" => overlay::toggle(app),
         "quit" => {
@@ -875,7 +922,58 @@ fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
 
 #[tauri::command]
 fn open_settings(app: AppHandle) {
-    open_settings_window(&app);
+    open_settings_window(&app, None);
+}
+
+/// Windows 11 opens its own Snipping Tool on Print Screen ("Use the Print
+/// screen key to open screen capture"), which beats Kiwi to the key.
+#[tauri::command]
+fn prtsc_taken() -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let out = std::process::Command::new("reg")
+            .args(["query", r"HKCU\Control Panel\Keyboard", "/v", "PrintScreenKeyForSnippingEnabled"])
+            .creation_flags(0x0800_0000)
+            .output();
+        match out {
+            // Missing: Windows 11's default, which is on.
+            Ok(o) if o.status.success() => !String::from_utf8_lossy(&o.stdout).trim_end().ends_with("0x0"),
+            _ => true,
+        }
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// Turns that Windows setting off; only ever run from its button in Settings.
+#[tauri::command]
+fn free_prtsc() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let ok = std::process::Command::new("reg")
+            .args(["add", r"HKCU\Control Panel\Keyboard", "/v", "PrintScreenKeyForSnippingEnabled", "/t", "REG_DWORD", "/d", "0", "/f"])
+            .creation_flags(0x0800_0000)
+            .status()
+            .map_err(|e| e.to_string())?
+            .success();
+        if !ok {
+            return Err("Windows didn't accept the change".into());
+        }
+        // Tell Windows to re-read keyboard settings, as its own Settings app does.
+        unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+            let area: Vec<u16> = "Keyboard".encode_utf16().chain([0]).collect();
+            let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, windows::Win32::Foundation::WPARAM(0), windows::Win32::Foundation::LPARAM(area.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, None);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn open_settings_page(app: AppHandle, page: String) {
+    open_settings_window(&app, Some(&page));
 }
 
 /// Avatar menu: snip the screen.
@@ -1097,7 +1195,7 @@ pub fn run() {
             }
             WindowEvent::Resized(_) if window.label() == "main" => island::place(window.app_handle()),
             // Closing settings or the toolbox just hides it, so reopening is instant.
-            WindowEvent::CloseRequested { api, .. } if matches!(window.label(), "settings" | "tools") => {
+            WindowEvent::CloseRequested { api, .. } if window.label() == "tools" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -1184,6 +1282,9 @@ pub fn run() {
             come_home,
             home_corner,
             open_settings,
+            open_settings_page,
+            prtsc_taken,
+            free_prtsc,
             snip_screen,
             kiwi_action,
             library_list,

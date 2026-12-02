@@ -3,14 +3,21 @@ import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
-import { bench, bird, branch, paint, perch, restPose, rod, CREST, PHOENIX, PROPS, TAILFIRE, HIT, SIZE, type Pose } from "./sprite";
+import {
+  bench, bird, branch, glasses, paint, perch, recolor, restPose, rod,
+  BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HELD_BOOK_AT, HIT, NIGHTCAP_AT,
+  PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, ROCKET, SIZE, TAILFIRE, type Pose,
+} from "./sprite";
+import { countryMethod, type Place } from "../shared/places";
+import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
+import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 
 /**
  * Kiwi's patch of desk: a small transparent window above the taskbar.
  *
  * He lives quietly here: sits, reads a tiny book, perches on a stick, plays
- * with a ball, preens, naps. Ctrl+click him for Spotlight (he flies over and
- * stands on it); hold for the toolbox. During a focus sprint he stares you
+ * with a ball, preens, naps, now and then rides a rocket. Ctrl+click him for
+ * Spotlight; hold for the toolbox. During a focus sprint he stares you
  * down if you wander onto a distracting app.
  *
  * Cheap by design: one 72x60 canvas, repainted only when something changes
@@ -56,7 +63,7 @@ const pmenu = document.createElement("div");
 pmenu.className = "pmenu";
 const orbit = document.createElement("div");
 orbit.className = "orbit";
-root.append(canvas, bubble, pmenu, orbit);
+root.append(canvas, bubble, pmenu, orbit, tourEl);
 
 const style = document.createElement("style");
 style.textContent = `
@@ -109,6 +116,15 @@ const props = {
   glass: null as null | { x: number; level: number },
   mug: null as null | { x: number },
   pad: null as null | { x: number; page: number },
+  rocket: null as null | { x: number; y: number },
+  /** The cloud he climbs down from, and how far its rope reaches (art px). */
+  rope: null as null | { y: number; len: number },
+};
+/** What he has on for reading: big glasses and a book in his wings. (The
+ * teacher's cap and pointer come with the tour.) */
+const wear = {
+  glasses: false,
+  book: null as null | { cover: string; open: boolean; page: number },
 };
 let fx: Fx[] = [];
 /** The stick at a screen edge while he's away on it (art pixels; `off` 1 = tucked away). */
@@ -194,11 +210,14 @@ function paintScene() {
     paint(ctx, bird(shownPose()), bx, by, flip, PHOENIX);
     paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
   } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
-  if (!kiwi.hidden && !phoenix && isNight()) {
-    const h = headTop();
-    // headTop sits a touch toward the beak; the cap centres on the crown.
-    paint(ctx, PROPS.cap, Math.round(h.x - 3.5 - kiwi.face * 1.5), Math.round(h.y) - 4, flip);
+  if (props.rocket) paint(ctx, ROCKET, Math.round(props.rocket.x), Math.round(props.rocket.y));
+  if (props.rope && !kiwi.hidden) {
+    const rx = ropeX();
+    paint(ctx, CLOUD, rx - 6, Math.round(props.rope.y));
+    ctx.fillStyle = "#7a4a24";
+    ctx.fillRect(rx, Math.round(props.rope.y) + 5, 1, Math.max(0, Math.round(props.rope.len)));
   }
+  if (!kiwi.hidden && !phoenix) paintWear();
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);
   if (props.apple) {
@@ -216,6 +235,7 @@ function paintScene() {
     }
   }
   placeBubble();
+  placeTour();
 
   // Tell the shell where he is, so clicks land on him and pass through elsewhere.
   const hx = flip ? SIZE - HIT.x - HIT.w : HIT.x;
@@ -227,6 +247,10 @@ function paintScene() {
   if (menuOpen) {
     const b = Math.ceil(border);
     r.push([pmenu.offsetLeft - b, pmenu.offsetTop - b, pmenu.offsetWidth + 2 * b, pmenu.offsetHeight + 2 * b]);
+  }
+  if (tourShown()) {
+    const b = Math.ceil(border);
+    r.push([tourEl.offsetLeft - b, tourEl.offsetTop - b, tourEl.offsetWidth + 2 * b, tourEl.offsetHeight + 2 * b]);
   }
   // While the favourites are out, he and his circles plus a margin are one
   // "ghost" zone, so the gaps between them don't count as leaving.
@@ -246,6 +270,65 @@ function paintScene() {
     sentRects = key;
     invoke("set_hit_rects", { rects: r });
   }
+}
+
+/** Draws art that sits on him at (ox, oy) in his 24x24 frame, following his facing. */
+function paintOn(rows: string[], ox: number, oy: number) {
+  const flip = kiwi.face < 0;
+  const x = Math.round(kiwi.x) + (flip ? SIZE - ox - rows[0].length : ox);
+  paint(ctx, rows, x, Math.round(kiwi.y) + oy, flip);
+}
+
+function paintWear() {
+  const p = shownPose();
+  const b = wear.book;
+  if (b) paintOn(recolor(b.open ? (b.page ? PROPS.book2 : PROPS.book) : CLOSED_BOOK, b.cover), HELD_BOOK_AT.x, HELD_BOOK_AT.y);
+  const teaching = tourActive();
+  if (wear.glasses || teaching) paintOn(glasses(p.eyes), GLASSES_AT.x + p.hx, GLASSES_AT.y + p.hy);
+  if (teaching) paintOn(GRADCAP, GRADCAP_AT.x + p.hx, GRADCAP_AT.y + p.hy);
+  else if (isNight()) paintOn(PROPS.cap, NIGHTCAP_AT.x + p.hx, NIGHTCAP_AT.y + p.hy);
+  // The stick points up at the card, or out at you while he waits for you to try something.
+  if (teaching) {
+    const at = tourWaits() ? "out" : "up";
+    paintOn(at === "up" ? POINTER_UP : POINTER_OUT, POINTER_AT[at].x, POINTER_AT[at].y);
+  }
+}
+
+// ---------------------------------------------------------------- tour
+
+const tourShown = () => tourActive() && !kiwi.hidden && !menuOpen && !orbitOpen;
+
+/** The tour card sits at the top of his window, over his head; it steps aside for the menu and favourites. */
+function placeTour() {
+  if (!tourActive()) return;
+  tourEl.classList.toggle("hide", !tourShown());
+  const sa = safeArea();
+  const w = Math.min(sa.r - sa.l, Math.round(70 * s));
+  tourEl.style.width = `${w}px`;
+  tourEl.style.left = `${Math.round(clamp(left + headTop().x * s - w / 2, sa.l, sa.r - w))}px`;
+  tourEl.style.top = `${sa.t}px`;
+}
+
+function showMeAround() {
+  if (tourActive() || kiwi.hidden) return;
+  if (orbitOpen) hideOrbit();
+  bubbleDone();
+  startTour({
+    mod: () => ({ ctrl: "Ctrl", alt: "Alt", shift: "Shift" })[clickModifier] ?? "",
+    act: (what) => (what === "toolbox" ? openToolbox() : void invoke("open_settings_page", { page: "phone" })),
+    changed: dirty,
+  });
+  run(() => sit(4000), next);
+}
+
+function openToolbox() {
+  tourSaw("toolbox");
+  void invoke("open_toolbox");
+}
+
+/** Where the rope hangs: just in front of his chest, where his wings grip it. */
+function ropeX() {
+  return Math.round(kiwi.x) + (kiwi.face > 0 ? 15 : 8);
 }
 
 /** Head-top centre in art pixels, for the bubble and effects. */
@@ -593,31 +676,284 @@ async function edgeTrip() {
   await returnHome();
 }
 
+// ---- up and away: a rocket to the sky, or off the top corner, and back
+// down on a rope from a little cloud
+
+/** The work area of his screen and his window's size, in physical px. */
+async function screenInfo() {
+  const W = await import("@tauri-apps/api/window");
+  const w = W.getCurrentWindow();
+  const mon = await W.currentMonitor();
+  if (!mon) return null;
+  const p = await w.outerPosition();
+  win = { x: p.x, y: p.y };
+  const dpr = window.devicePixelRatio || 1;
+  const a = mon.workArea;
+  return { x: a.position.x, y: a.position.y, w: a.size.width, h: a.size.height, ww: innerWidth * dpr, wh: innerHeight * dpr };
+}
+
+/** Moves the window in a straight line over `ms`, without his flapping. */
+async function slideWindow(tx: number, ty: number, ms: number, each?: (t: number) => void) {
+  const sx = win.x;
+  const sy = win.y;
+  const n = Math.max(1, Math.round(ms / 33));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    win = { x: Math.round(sx + (tx - sx) * t), y: Math.round(sy + (ty - sy) * t) };
+    void moveWindow(win.x, win.y);
+    each?.(t);
+    await wait(33);
+  }
+}
+
+/** Leaves home (the window may roam until he's back). */
+async function leaveHome() {
+  if (!inTauri || home) return;
+  const { getCurrentWindow } = await import("@tauri-apps/api/window");
+  const p = await getCurrentWindow().outerPosition();
+  win = { x: p.x, y: p.y };
+  home = { ...win };
+  await invoke("set_away", { on: true });
+}
+
+async function rocketRide() {
+  await walkTo(clamp(kiwi.x, MIN_X + 4, MAX_X - 4));
+  const rx = Math.round(kiwi.x) + (kiwi.face > 0 ? 18 : -3);
+  const ry = SH - ROCKET.length;
+  try {
+    props.rocket = { x: clamp(rx, 2, SW - 11), y: ry };
+    addFx("huff", props.rocket.x + 3, ry + 4, -0.3, 6);
+    setPose({ eyes: "up" });
+    await wait(900);
+    // Hops on, feet on the nose.
+    const r = props.rocket;
+    const feet = kiwi.face > 0 ? 9.5 : 13.5;
+    await flyTo(r.x + 4 - feet, ry - 20, "perch");
+    say(pick(["To the sky!", "3... 2... 1...", "Hold my seeds.", "One small hop for a bird."]), 2.5);
+    for (let i = 0; i < 14; i++) {
+      r.x += i % 2 ? 1 : -1;
+      kiwi.x += i % 2 ? 1 : -1;
+      if (i > 5) addFx(pick(["fire", "ember", "huff"]), r.x + 3 + rand(-1, 1), SH - 3, 0.1, 4, rand(-0.4, 0.4));
+      setPose({ eyes: i > 8 ? "closed" : "open", feet: "tuck" });
+      await wait(110);
+    }
+    sfx.flap(3);
+    // Lift-off: up through his patch of desk...
+    let v = 0.6;
+    while (kiwi.y > 2) {
+      v = Math.min(4, v * 1.18);
+      r.y -= v;
+      kiwi.y -= v;
+      addFx(pick(["fire", "ember", "ember2"]), r.x + 3 + rand(-1, 1), r.y + ROCKET.length, 0.4, 5, rand(-0.3, 0.3));
+      setPose({ wings: "up", feet: "tuck", eyes: "happy" });
+      await wait(40);
+    }
+    kiwi.where = "air";
+    if (inTauri) {
+      // ...then the whole window rides up off the top of the screen.
+      await leaveHome();
+      const a = await screenInfo();
+      if (a) {
+        let vy = 8;
+        while (win.y + a.wh > a.y - 10) {
+          vy = Math.min(70, vy * 1.12);
+          win = { x: win.x, y: Math.round(win.y - vy) };
+          void moveWindow(win.x, win.y);
+          if (Math.random() < 0.6) addFx(pick(["fire", "ember"]), r.x + 3 + rand(-1, 1), r.y + ROCKET.length, 0.6, 4);
+          setPose({ wings: "up", feet: "tuck", eyes: "happy" });
+          await wait(33);
+        }
+      }
+    } else {
+      while (kiwi.y > -45) {
+        r.y -= 4;
+        kiwi.y -= 4;
+        dirty();
+        await wait(40);
+      }
+    }
+    props.rocket = null;
+    clearFx();
+    kiwi.hidden = true;
+    dirty();
+    await wait(rand(2500, 5000));
+  } finally {
+    props.rocket = null;
+    kiwi.hidden = false;
+  }
+  await ropeDown();
+}
+
+/** Flies off the top corner of the screen, then climbs back down a rope. */
+async function ropeTrip() {
+  const a = inTauri ? await screenInfo() : null;
+  setPose({ eyes: "up" });
+  await wait(700);
+  if (!a) {
+    await flyTo(kiwi.x, -30, "air");
+  } else {
+    await leaveHome();
+    await flyTo(clamp(kiwi.x, MIN_X, MAX_X), 16, "air");
+    const right = Math.random() < 0.5;
+    await glide(right ? a.x + a.w - a.ww : a.x, a.y - a.wh);
+  }
+  kiwi.hidden = true;
+  dirty();
+  await wait(rand(2000, 4000));
+  kiwi.hidden = false;
+  await ropeDown();
+}
+
+/**
+ * A cloud drifts down from the top of the screen with him hanging on its rope,
+ * all the way to his spot; he hops off and the cloud floats away.
+ */
+async function ropeDown() {
+  const hang = GROUND_Y - 6;
+  kiwi.where = "air";
+  kiwi.x = clamp(HOME_X - rand(0, 10), MIN_X, MAX_X);
+  kiwi.face = pick([1, -1] as const);
+  props.rope = { y: 0, len: hang + 12 - 5 };
+  const grip = () => setPose({ wings: "up", feet: "tuck", eyes: pick(["open", "happy"] as const) });
+  try {
+    if (inTauri && home) {
+      const a = await screenInfo();
+      const h = home;
+      kiwi.y = hang;
+      grip();
+      if (a) {
+        win = { x: h.x, y: a.y - a.wh };
+        await moveWindow(win.x, win.y);
+        const ms = clamp((h.y - win.y) * 3, 1800, 4500);
+        let sway = 0;
+        await slideWindow(h.x, h.y, ms, (t) => {
+          // A gentle swing on the way down.
+          const nx = Math.round(Math.sin(t * 9) * 1.4);
+          if (nx !== sway) {
+            kiwi.x += nx - sway;
+            sway = nx;
+            dirty();
+          }
+        });
+        kiwi.x -= sway;
+      }
+      await moveWindow(h.x, h.y);
+      home = null;
+      await invoke("set_away", { on: false });
+    } else {
+      // In the browser preview: down through his patch of desk.
+      for (let y = -30; y <= hang; y += 2) {
+        kiwi.y = y;
+        props.rope.len = y + 12 - 5;
+        grip();
+        await wait(60);
+      }
+    }
+    // Lets go and lands.
+    await wait(300);
+    kiwi.y = GROUND_Y;
+    kiwi.where = "ground";
+    setPose({ eyes: "happy", wings: "up" });
+    sfx.thud();
+    await wait(400);
+    setPose({ eyes: "happy" });
+    // The rope reels in and the cloud floats off.
+    while (props.rope.len > 0) {
+      props.rope.len -= 3;
+      dirty();
+      await wait(40);
+    }
+    while (props.rope.y > -8) {
+      props.rope.y -= 1;
+      dirty();
+      await wait(70);
+    }
+    say(pick(["What a trip.", "I'm back!", "Did you miss me?", "Ground. Lovely ground."]), 2.5);
+  } finally {
+    props.rope = null;
+    kiwi.where = "ground";
+    kiwi.y = GROUND_Y;
+    dirty();
+  }
+  await sit(rand(8000, 15000));
+}
+
+/** Said as he closes the book. */
+const BOOK_REVIEWS = [
+  "Nonsense.",
+  "Interesting book.",
+  "Waste of time.",
+  "In my reading era.",
+  "Ten out of ten. No notes.",
+  "I didn't get it.",
+  "Plot twist: I'm a bird.",
+  "Smarter already.",
+  "That ending, wow.",
+  "Read it twice. Still lost.",
+];
+
+const READING: Partial<Pose> = { eyes: "down", hy: 1, hx: 1 };
+
+/** Picks a book up in his wings (closed, then opens it). */
+async function takeBook(cover: string) {
+  wear.book = { cover, open: false, page: 0 };
+  setPose({ wings: "up" });
+  await wait(450);
+  wear.book.open = true;
+  setPose(READING);
+}
+
+/** Big glasses on, a book up in his wings, a few pages, a verdict. */
 async function study() {
   // Room for the book in front of him.
-  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 6, kiwi.face > 0 ? SW - 31 : MAX_X);
-  await walkTo(x);
-  props.book = { x: kiwi.face > 0 ? kiwi.x + 19 : kiwi.x - 6, page: 0 };
-  setPose({ eyes: "down", hy: 1, hx: 1 });
-  const end = Date.now() + rand(40000, 100000);
-  while (Date.now() < end) {
-    await wait(rand(4000, 8000));
-    if (Math.random() < 0.6) {
-      props.book.page = 1; // turn the page
-      dirty();
-      await wait(450);
-      props.book.page = 0;
-      dirty();
-    } else {
-      setPose({ eyes: "up" }); // thinking it over
-      await wait(rand(1200, 2500));
-      setPose({ eyes: "down", hy: 1, hx: 1 });
+  await walkTo(clamp(kiwi.x, MIN_X, kiwi.face > 0 ? SW - 25 : MAX_X));
+  try {
+    wear.glasses = true; // eyes suddenly huge
+    setPose({ eyes: "open", hy: -1 });
+    await wait(600);
+    let cover = pick(BOOK_COVERS);
+    await takeBook(cover);
+    const end = Date.now() + rand(40000, 100000);
+    while (Date.now() < end) {
+      await wait(rand(3500, 7000));
+      const r = Math.random();
+      if (r < 0.55) {
+        // Turns the page with a wing.
+        setPose({ ...READING, wings: "up" });
+        wear.book!.page = 1;
+        await wait(380);
+        wear.book!.page = 0;
+        setPose(READING);
+      } else if (r < 0.72) {
+        // Not this one: shuts it, swaps it for another.
+        wear.book!.open = false;
+        setPose({ wings: "down" });
+        await wait(500);
+        wear.book = null;
+        dirty();
+        await wait(350);
+        cover = pick(BOOK_COVERS.filter((c) => c !== cover));
+        await takeBook(cover);
+      } else {
+        setPose({ eyes: "up" }); // thinking it over
+        await wait(rand(1200, 2500));
+        setPose(READING);
+      }
     }
+    wear.book!.open = false;
+    setPose({});
+    await wait(700);
+    say(pick(BOOK_REVIEWS), 2.5);
+    setPose({ eyes: pick(["happy", "cross", "open"] as const) });
+    await wait(2000);
+    wear.book = null;
+    setPose({});
+    await wait(600);
+  } finally {
+    wear.book = null;
+    wear.glasses = false;
+    dirty();
   }
-  setPose({});
-  await wait(600);
-  props.book = null;
-  dirty();
 }
 
 async function play() {
@@ -716,11 +1052,12 @@ async function snack() {
 
 const apples: number[] = [];
 
-// ---- time of day: coffee in the morning, a nightcap late at night
+// ---- time of day: coffee in the morning, a nightcap in the evening
 
+/** Nightcap hours: from 9 PM until 5 AM. */
 function isNight() {
   const h = new Date().getHours();
-  return h >= 23 || h < 5;
+  return h >= 21 || h < 5;
 }
 
 let lastCoffee = 0;
@@ -874,7 +1211,10 @@ async function welcomeHop() {
 /** One of his quiet pastimes. Mostly sitting; never anything loud. */
 function chooseActivity(): () => Promise<void> {
   const forced = demoActivity;
-  if (forced) return forced;  const hour = new Date().getHours();
+  if (forced) return forced;
+  // Teaching: he stands still by the card.
+  if (tourActive()) return () => sit(6000);
+  const hour = new Date().getHours();
   const night = hour >= 23 || hour < 6;
   const morning = hour >= 6 && hour < 11;
   const afternoon = hour >= 12 && hour < 18;
@@ -887,6 +1227,8 @@ function chooseActivity(): () => Promise<void> {
     [study, afternoon ? 26 : 14],
     [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
     [play, 7],
+    [rocketRide, night ? 0 : 3],
+    [ropeTrip, inTauri && !night ? 3 : 0],
     [preen, 10],
     [peekaboo, 3],
     [nap, night ? 40 : 9],
@@ -902,7 +1244,7 @@ function next() {
   if (perchBox) {
     return run(async () => {
       if (!atPerch) await goToPerch();
-      await (staring ? stare() : perchSit());
+      await stare();
     });
   }
   if (phoenix && !demoActivity) {
@@ -921,27 +1263,24 @@ function next() {
   });
 }
 
-// ---- perching on a window: Spotlight when he opened it, or the
-// distracting app during a focus sprint (he stares at you from its top edge)
+// ---- perching on a window: the distracting app during a focus sprint
+// (he stares at you from its top edge)
 
 type Geometry = { x: number; y: number; w: number; h: number };
-type Perch = Geometry & { why: "spotlight" | "stare" };
+type Perch = Geometry & { why: "stare" };
 /** The window he's going to or standing on (physical px), or null. */
 let perchBox: Perch | null = null;
 let atPerch = false;
 /** Glaring at you until you leave the distracting app. */
 let staring = false;
 const STAND_X = 30;
-/** Gap between Spotlight's window edge and its card (CSS px, see spotlight.css). */
-const CARD_INSET = 8;
 
 function perchSpot(g: Perch) {
   const dpr = window.devicePixelRatio || 1;
-  const inset = g.why === "spotlight" ? CARD_INSET * dpr : 0;
   const x = Math.round(g.x + g.w * 0.72 - (left + (STAND_X + 12) * s) * dpr);
   // Feet on the top edge; a maximised window's top is the screen's, so he
   // stands just inside it instead of off screen.
-  const y = Math.round(g.y + inset - (top + (SH - 1) * s) * dpr);
+  const y = Math.round(g.y - (top + (SH - 1) * s) * dpr);
   const minY = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) * dpr - (top + 4 * s) * dpr);
   return { x, y: Math.max(y, minY) };
 }
@@ -972,12 +1311,6 @@ async function goToPerch() {
   await flyTo(STAND_X, GROUND_Y, "ground");
   kiwi.face = -1; // looking down at what you're typing
   dirty();
-}
-
-/** Standing on Spotlight while you search. */
-async function perchSit() {
-  if (Math.random() < 0.2) await preen();
-  else await sit(rand(20000, 50000));
 }
 
 /** "!" and a long, judgmental look, until you switch back. */
@@ -1567,7 +1900,60 @@ function checkReminders() {
 window.setInterval(() => {
   checkReminders();
   checkLate();
+  checkPrayer();
 }, 30000);
+
+// ---- prayer times: "It's Asr time", and a heads-up 15 minutes before it runs out
+
+let prayerAt: { lat: number; lon: number; method: MethodId; hanafi: boolean } | null = null;
+const prayerSaid = new Set<string>();
+
+function setPrayer(st: ShellSettings) {
+  const p = st.place;
+  prayerAt = st.prayer && p ? { lat: p.lat, lon: p.lon, method: isMethod(st.prayerMethod ?? "") ? (st.prayerMethod as MethodId) : countryMethod(p.country), hanafi: !!st.prayerHanafi } : null;
+}
+
+/** What to say now, if anything: a prayer's start, or 15 minutes before its time ends. */
+function prayerNews(now: Date): [key: string, text: string] | null {
+  if (!prayerAt) return null;
+  const { lat, lon, method, hanafi } = prayerAt;
+  const t = prayerTimes(now, lat, lon, method, hanafi);
+  const day = now.toDateString();
+  // Each time runs until the next one starts (Fajr until sunrise). Isha's end
+  // falls in the night, so it only gets its start.
+  const spans: [PrayerName, Date | null][] = [
+    ["Fajr", t.Sunrise],
+    ["Dhuhr", t.Asr],
+    ["Asr", t.Maghrib],
+    ["Maghrib", t.Isha],
+    ["Isha", null],
+  ];
+  const late = 10 * 60000; // after sleep or a busy spell, older news isn't worth saying
+  for (const [name, end] of spans) {
+    const start = t[name].getTime();
+    const ms = now.getTime();
+    if (ms >= start && ms - start < late) return [`${day} ${name}`, `It's ${name} time`];
+    const warn = end && end.getTime() - 15 * 60000;
+    if (warn && ms >= warn && ms - warn < late && ms < end.getTime()) return [`${day} ${name} end`, `${name} time is almost over!`];
+  }
+  return null;
+}
+
+function checkPrayer() {
+  const news = prayerNews(new Date());
+  if (!news || prayerSaid.has(news[0]) || busy()) return;
+  prayerSaid.add(news[0]);
+  run(() => prayerCall(news[1]));
+}
+
+async function prayerCall(text: string) {
+  sfx.nudge();
+  setPose({ eyes: "up", wings: "up" });
+  say(text, 6, true);
+  await wait(1400);
+  setPose({ eyes: "happy", wings: "fold" });
+  await wait(2000);
+}
 
 async function drinkWater() {
   if (edge) await returnHome();
@@ -1731,11 +2117,15 @@ function styleBubble() {
   bubble.style.fontSize = `${fontPx}px`;
   bubble.style.lineHeight = `${lineH}px`;
   bubble.style.padding = `${padY}px ${padX}px`;
+  tourEl.style.fontSize = `${Math.max(11, fontPx - 1)}px`;
+  tourEl.style.lineHeight = `${lineH - 1}px`;
+  tourEl.style.padding = `${padY}px ${padX}px`;
   more.style.right = `${Math.max(2, Math.round(padX * 0.35))}px`;
   const o = "#1f3d1a";
   const b = border;
   // Pixel-art box: a border on each side, notched corners, a soft lower edge.
   bubble.style.boxShadow = `0 ${-b}px 0 0 ${o}, 0 ${b}px 0 0 ${o}, ${-b}px 0 0 0 ${o}, ${b}px 0 0 0 ${o}, inset 0 ${-b}px 0 0 #efe3c8`;
+  tourEl.style.boxShadow = bubble.style.boxShadow;
   // A stepped tail pointing down at his head.
   const cells: [number, number, string][] = [
     [0, 0, "#fffaf0"], [1, 0, "#fffaf0"], [2, 0, "#fffaf0"],
@@ -1786,8 +2176,9 @@ function bubbleLater(ms: number, f: () => void) {
 }
 
 /** What he says, in the bubble over his head (reminders, alarms, hellos). */
-function say(text: string, secs: number, _force = false) {
-  if (!text.trim()) return;
+function say(text: string, secs: number, force = false) {
+  // During the tour the card does the talking.
+  if (!text.trim() || (tourActive() && !force)) return;
   lineQueue.push({ text: text.trim(), secs: Math.max(0.6, secs) });
   if (!typing) {
     typing = true;
@@ -1893,6 +2284,7 @@ function poke() {
   while (rage.length && now - rage[0] > 15000) rage.shift();
   rage.push(now);
   if (phoenix) return run(scorch);
+  tourSaw("poke");
   // Way too many pokes: he flies up and comes back as a phoenix.
   if (rage.length >= 12 && visible && !onPhone && !perchBox) return run(ignite);
   const asleep = kiwi.pose.eyes === "closed" && kiwi.pose.fluff;
@@ -1927,6 +2319,7 @@ function poke() {
 let scratchUntil = 0;
 let scratchRunning = false;
 function scratch() {
+  tourSaw("scratch");
   scratchUntil = Date.now() + 1200;
   if (scratchRunning) return;
   scratchRunning = true;
@@ -2024,7 +2417,7 @@ addEventListener("mousedown", (e) => {
         g.fired = true;
         setPose({});
         sfx.chirp();
-        void invoke("open_toolbox");
+        openToolbox();
       }, HOLD_FOR_TOOLS),
     };
     gesture = g;
@@ -2038,6 +2431,7 @@ addEventListener("mouseup", (e) => {
     endGesture();
     if (!fired) {
       setPose({});
+      tourSaw("spotlight");
       void invoke("open_spotlight");
     }
     return;
@@ -2152,12 +2546,13 @@ function menuItems(): MenuItem[] {
     { label: "Give an apple", icon: "leaf", enabled: !props.apple, act: () => feed() },
     { label: "Spotlight", icon: "search", act: () => invoke("open_spotlight") },
     { label: `Night light: ${nightOn ? "on" : "off"}`, icon: "moon", act: () => invoke("night_toggle") },
-    { label: "Toolbox", icon: "toolbox", act: () => invoke("open_toolbox") },
+    { label: "Toolbox", icon: "toolbox", act: openToolbox },
     { label: "Snip the screen", icon: "scissors", act: () => invoke("snip_screen") },
     ...(phoneOn ? [{ label: "Go to my phone", icon: "bell", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
     { label: dancing ? "Stop dancing" : "Dance!", icon: "note", act: () => setDance(!dancing) },
     ...(phoenix ? [{ label: `Calm down (${Math.max(1, Math.round((phoenix.until - Date.now()) / 60000))} min left)`, icon: "feather", act: () => run(cooldown) }] : []),
     null,
+    { label: "Show me around", icon: "star", enabled: !tourActive(), act: showMeAround },
     { label: "Settings", icon: "gear", act: () => invoke("open_settings") },
     { label: "Hide Kiwi", icon: "eye", act: () => invoke("hide_kiwi") },
   ];
@@ -2216,6 +2611,7 @@ function showMenu() {
   pmenu.style.boxShadow = `0 ${-b}px 0 0 ${o}, 0 ${b}px 0 0 ${o}, ${-b}px 0 0 0 ${o}, ${b}px 0 0 0 ${o}, inset 0 ${-b}px 0 0 #efe3c8`;
   pmenu.classList.add("on");
   menuOpen = true;
+  tourSaw("menu");
   if (inTauri) void invoke("kiwi_menu_open", { on: true });
   // Just above his head, kept inside the window.
   const h = headTop();
@@ -2244,22 +2640,16 @@ function showOrbit() {
   const tabs = favourites.flatMap((id) => FAV_CHOICES.filter((t) => t[0] === id));
   if (!tabs.length || kiwi.hidden) return;
   if (menuOpen) closeMenu();
+  tourSaw("orbit");
   const h = headTop();
   const d = Math.round(clamp(9 * s, 24, 34));
-  const R = d * 1.5;
-  const cx = left + h.x * s;
-  const cy = top + (h.y + 2) * s;
-  const n = tabs.length;
-  const spread = Math.min(160, 38 * (n - 1));
-  const sa = safeArea();
+  const spots = orbitSpots(tabs.length, d, left + h.x * s, top + (h.y + 2) * s);
   orbit.replaceChildren(
     ...tabs.map(([id, icon, name], i) => {
-      const a = ((-90 + (n > 1 ? -spread / 2 + (spread * i) / (n - 1) : 0)) * Math.PI) / 180;
       const b = document.createElement("button");
       b.replaceChildren(pxImg(icon, Math.round(d * 0.62)));
       b.title = name;
-      b.style.cssText = `width:${d}px;height:${d}px;transition-delay:${i * 35}ms;` +
-        `left:${Math.round(clamp(cx + R * Math.cos(a) - d / 2, sa.l, sa.r - d))}px;top:${Math.round(clamp(cy + R * Math.sin(a) - d / 2, sa.t, innerHeight - d - 4))}px`;
+      b.style.cssText = `width:${d}px;height:${d}px;transition-delay:${i * 35}ms;left:${spots[i].x}px;top:${spots[i].y}px`;
       b.addEventListener("click", (e) => {
         e.stopPropagation();
         hideOrbit();
@@ -2273,6 +2663,35 @@ function showOrbit() {
   requestAnimationFrame(() => orbit.classList.add("on"));
   dirty();
   orbitStay();
+}
+
+/**
+ * Where the circles go (top-left corners, window CSS px): an arc round his
+ * head, spaced so they never overlap however small he is. Near a screen edge
+ * the whole arc swings round to the open side instead of bunching up.
+ */
+function orbitSpots(n: number, d: number, cx: number, cy: number) {
+  const gap = Math.max(4, d * 0.22);
+  let R = d * 1.5;
+  // Angle between neighbours so their centres are a circle and a gap apart.
+  const stepFor = (r: number) => 2 * Math.asin(Math.min(1, (d + gap) / (2 * r)));
+  while (n > 1 && stepFor(R) * (n - 1) > Math.PI * 1.1) R *= 1.12;
+  const step = n > 1 ? stepFor(R) : 0;
+  const sa = safeArea();
+  const bottom = innerHeight - d - 4;
+  const place = (mid: number) =>
+    Array.from({ length: n }, (_, i) => {
+      const a = mid + (i - (n - 1) / 2) * step;
+      return { x: cx + R * Math.cos(a) - d / 2, y: cy + R * Math.sin(a) - d / 2 };
+    });
+  const fits = (ps: { x: number; y: number }[]) => ps.every((p) => p.x >= sa.l && p.x <= sa.r - d && p.y >= sa.t && p.y <= bottom);
+  // Straight up first, then turning further and further to either side.
+  const up = -Math.PI / 2;
+  for (const turn of [0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100]) {
+    const ps = place(up + (turn * Math.PI) / 180);
+    if (fits(ps)) return ps.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+  return place(up).map((p) => ({ x: Math.round(clamp(p.x, sa.l, sa.r - d)), y: Math.round(clamp(p.y, sa.t, bottom)) }));
 }
 
 /** The mouse is still around: keep them out (a long fallback in case the leave is missed). */
@@ -2327,6 +2746,8 @@ function appear() {
     props.perch = false;
     setPose({});
     sfx.chirp();
+    // First time here: he offers the tour.
+    if (!tourDone() && !demoActivity) showMeAround();
     await sit(rand(5000, 12000));
   });
 }
@@ -2415,6 +2836,10 @@ type ShellSettings = {
   clickModifier?: string;
   phone?: boolean;
   breakMinutes?: number;
+  place?: Place | null;
+  prayer?: boolean;
+  prayerMethod?: string;
+  prayerHanafi?: boolean;
 };
 let lastVolumes: [number, number] | null = null;
 let sampleTimer = 0;
@@ -2438,6 +2863,7 @@ function applySettings(st: ShellSettings) {
   phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
   breakMin = st.breakMinutes ?? 90;
+  setPrayer(st);
 }
 
 async function connectTauri() {
@@ -2484,8 +2910,7 @@ async function connectTauri() {
   });
   await listen<Perch>("kiwi://perch", (e) => {
     if (!visible || onPhone) return;
-    if (e.payload.why === "stare") staring = true;
-    else if (staring) return; // the glare wins
+    staring = true;
     perchBox = e.payload;
     next();
   });
@@ -2494,7 +2919,7 @@ async function connectTauri() {
     const was = atPerch;
     perchBox = null;
     atPerch = false;
-    if (e.payload === "stare") staring = false; // stare() ends and he flies home
+    staring = false; // stare() ends and he flies home
     if (was && visible) run(returnHome);
   });
   // If the window is already on screen (dev reload), start living.
@@ -2509,7 +2934,7 @@ function browserDemo() {
   document.body.style.margin = "0";
   const q = new URLSearchParams(location.search);
   const acts: Record<string, () => Promise<void>> = {
-    study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(),
+    study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(), rocket: rocketRide, rope: ropeTrip,
     coffee, yawn, stretch: stretchNudge, welcome: welcomeHop,
     scribble: () => ((scribbleOn = true), setTimeout(() => (scribbleOn = false), 6000), scribble()),
   };
@@ -2522,7 +2947,7 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · k peekaboo · d dance · g feathers";
+  label.textContent = "w tour · f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -2536,6 +2961,7 @@ function browserDemo() {
     else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));
     else if (e.key === "k") run(peekaboo);
     else if (e.key === "d") setDance(!dancing);
+    else if (e.key === "w") (tourActive() ? stopTour() : showMeAround());
     else if (e.key === "g" && phoenix) run(featherGame);
     else if (e.key === "s") scratch();
     else if (e.key === "t")

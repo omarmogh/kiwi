@@ -7,8 +7,10 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 const LABEL: &str = "phoenix";
 
 /// `x`, `y`: Kiwi's position on screen (physical px).
+/// Async on purpose: building a window inside a sync command deadlocks the
+/// UI thread on Windows.
 #[tauri::command]
-pub fn phoenix_rise(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
+pub async fn phoenix_rise(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
     if app.get_webview_window(LABEL).is_some() {
         return Ok(());
     }
@@ -45,7 +47,7 @@ pub fn phoenix_rise(app: AppHandle, x: i32, y: i32) -> Result<(), String> {
 
 /// The show is over: close the stage and let the parrot land.
 #[tauri::command]
-pub fn phoenix_done(app: AppHandle) {
+pub async fn phoenix_done(app: AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.destroy();
     }

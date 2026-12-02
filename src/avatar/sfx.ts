@@ -161,6 +161,36 @@ export function trill() {
   });
 }
 
+/** Deep rumble building under the phoenix transformation (~3s). */
+export function rumble() {
+  fx(0, (v) => {
+    tones(
+      [
+        { f: 55, to: 90, at: 0, len: 3.0, peak: 0.55, type: "sawtooth" },
+        { f: 41, to: 62, at: 0.2, len: 2.8, peak: 0.45, type: "square" },
+      ],
+      v,
+    );
+    for (let i = 0; i < 9; i++) noise(i * 0.3, 0.35, 120, 0.7, v, 0.6);
+  });
+}
+
+/** The burst: a crack, then a long low boom and a shriek. */
+export function boom() {
+  fx(0, (v) => {
+    noise(0, 0.25, 3000, 0.9, v, 0.5);
+    noise(0.02, 1.6, 90, 1, v, 0.4);
+    tones(
+      [
+        { f: 120, to: 35, at: 0, len: 1.4, peak: 0.7 },
+        { f: 1800, to: 3600, at: 0.25, len: 0.5, peak: 0.25, type: "sawtooth" },
+        { f: 3400, to: 1500, at: 0.75, len: 0.7, peak: 0.2, type: "sawtooth" },
+      ],
+      v,
+    );
+  });
+}
+
 /** Apple lands on the desk. */
 export function thud() {
   fx(250, (v) => tones([{ f: 180, to: 90, at: 0, len: 0.12, peak: 0.5 }], v));

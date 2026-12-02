@@ -30,6 +30,7 @@ mod overlay;
 mod sys;
 mod updates;
 mod traymenu;
+mod phoenix;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -403,6 +404,7 @@ fn watch_cursor(app: AppHandle) {
         let mut geometry: [Option<Geometry>; 2] = [None; 2];
         let mut tick = 0u32;
         let mut was_down = false;
+        let mut menu_was_down = false;
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
@@ -440,6 +442,15 @@ fn watch_cursor(app: AppHandle) {
                     if i == 0 {
                         let _ = w.emit_to(*label, "kiwi://hover", over);
                     }
+                }
+                // His right-click menu is out: a fresh click anywhere else closes it.
+                if i == 0 && MENU_OPEN.load(Ordering::SeqCst) {
+                    near = true;
+                    let down = sys::mouse_down();
+                    if down && !menu_was_down && !over {
+                        let _ = w.emit_to(*label, "kiwi://outside", ());
+                    }
+                    menu_was_down = down;
                 }
                 // The island's preview or widget is out: a fresh click outside it folds it up.
                 if i == 1 && island::OPEN.load(Ordering::SeqCst) {
@@ -761,6 +772,14 @@ fn hide_kiwi(app: AppHandle) {
     hide(&app);
 }
 
+/// Kiwi's right-click menu is showing (clicks outside it should close it).
+static MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+fn kiwi_menu_open(on: bool) {
+    MENU_OPEN.store(on, Ordering::SeqCst);
+}
+
 /// Where the bird is, so clicks land on him and pass through elsewhere.
 #[tauri::command]
 fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
@@ -1079,6 +1098,9 @@ pub fn run() {
             pdf::peek_find,
             pdf::peek_page,
             pdf::pdf_thumb,
+            kiwi_menu_open,
+            phoenix::phoenix_rise,
+            phoenix::phoenix_done,
             pdf::pin_pdf_page,
             overlay::night_toggle,
             overlay::night_on,

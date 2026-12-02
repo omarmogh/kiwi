@@ -1218,63 +1218,75 @@ async function transform() {
   setPose({ eyes: "cross", fluff: true });
   addFx("huff", h.x - kiwi.face * 6, h.y + 2, -0.3, 6);
   sfx.huff();
-  say("That's it. THAT'S IT.", 2);
-  await wait(1400);
-  // Shaking with rage...
-  for (let i = 0; i < 8; i++) {
-    kiwi.x += i % 2 ? 1 : -1;
-    setPose({ eyes: "cross", fluff: i % 2 === 0 });
-    await wait(60);
+  say("THAT'S IT.", 0.6);
+  // A short, violent shake. No sparkles.
+  for (let i = 0; i < 10; i++) {
+    kiwi.x += i % 2 ? 2 : -2;
+    setPose({ eyes: "cross", fluff: i % 2 === 0, beak: i > 5 ? "open" : "shut" });
+    if (i % 3 === 0) addFx("huff", headTop().x + rand(-6, 6), kiwi.y + rand(4, 14), -0.5, 6);
+    await wait(45);
   }
-  // ...up into the air, faster and faster, sparks trailing.
+  unsay();
+  // Gone in a blink, straight up.
   kiwi.where = "air";
-  sfx.flap(5);
-  let vy = 0.6;
-  while (kiwi.y > -14) {
+  sfx.flap(2);
+  let vy = 4;
+  while (kiwi.y > -26) {
     kiwi.y -= vy;
-    vy = Math.min(3, vy * 1.12);
-    setPose({ wings: kiwi.y % 2 < 1 ? "up" : "down", feet: "tuck", eyes: "cross" });
-    if (Math.random() < 0.5) addFx("spark", kiwi.x + rand(4, 18), kiwi.y + 20, 0.6, 6);
-    await wait(55);
+    vy *= 1.5;
+    setPose({ wings: "up", feet: "tuck", eyes: "cross" });
+    addFx("huff", kiwi.x + rand(6, 16), kiwi.y + 22, 0.5, 4);
+    await wait(30);
   }
-  // Out of sight. A flash, and something else comes back down.
   kiwi.hidden = true;
+  const tx = PERCH_X + 8 - 10;
   dirty();
-  await wait(500);
+  // The rest happens over the whole screen, in its own window.
+  if (inTauri) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    const { listen } = await import("@tauri-apps/api/event");
+    const pos = await getCurrentWindow().outerPosition();
+    const dpr = window.devicePixelRatio || 1;
+    const offs: Array<() => void> = [];
+    offs.push(await listen("phoenix://rumble", () => sfx.rumble()));
+    offs.push(await listen("phoenix://boom", () => sfx.boom()));
+    await new Promise<void>((res) => {
+      const timer = window.setTimeout(res, 12000);
+      void listen("phoenix://done", () => {
+        clearTimeout(timer);
+        res();
+      }).then((off) => offs.push(off));
+      void invoke("phoenix_rise", {
+        x: Math.round(pos.x + (left + (tx + 12) * s) * dpr),
+        y: Math.round(pos.y + (top + (PERCH_Y + 12) * s) * dpr),
+      }).catch(() => {
+        clearTimeout(timer);
+        res();
+      });
+    });
+    offs.forEach((off) => off());
+  } else {
+    await wait(500);
+  }
+  // He lands on his golden rod like a meteor.
   phoenix = { until: Date.now() + PHOENIX_MS };
   savePhoenix();
   armPhoenixEnd();
   flicker(true);
-  const cx = SW / 2;
-  const cy = 20;
-  burst(cx, cy, 18);
-  sfx.trill();
-  await shockwave(cx, cy);
-  kiwi.hidden = false;
-  kiwi.x = cx - 12;
-  kiwi.y = -20;
-  // Slow, majestic descent onto his new golden rod.
   props.perch = true;
-  dirty();
-  const tx = PERCH_X + 8 - 10;
-  const sx = kiwi.x;
-  for (let i = 1; i <= 28; i++) {
-    const t = i / 28;
-    kiwi.x = sx + (tx - sx) * t;
-    kiwi.y = -20 + (PERCH_Y + 20) * (1 - Math.pow(1 - t, 2));
-    setPose({ wings: i % 4 < 2 ? "up" : "down", feet: "tuck", eyes: "cross" });
-    if (i % 3 === 0) addFx("ember", kiwi.x + rand(2, 20), kiwi.y + 18, 0.4, 7);
-    await wait(80);
-  }
+  kiwi.hidden = false;
   kiwi.where = "perch";
   kiwi.face = 1;
   kiwi.x = tx;
+  kiwi.y = PERCH_Y;
   setPose({ wings: "up", eyes: "cross", beak: "open" });
-  burst(kiwi.x + 12, kiwi.y + 8, 10, ["spark", "ember"]);
-  say("I AM THE PHOENIX.\nFear my flames.", 4);
-  await wait(2600);
+  sfx.thud();
+  burst(kiwi.x + 12, kiwi.y + 18, 14, ["spark", "ember"]);
+  void shockwave(kiwi.x + 12, kiwi.y + 18);
+  say("Bow.", 2);
+  await wait(1800);
   setPose({ eyes: "cross" });
-  await wait(2000);
+  await wait(1200);
 }
 
 /** Half an hour later: smoke, a cough, and Kiwi again. */
@@ -1385,9 +1397,10 @@ async function blaze() {
 async function featherGame() {
   if (kiwi.where !== "perch") await flyToPerch();
   kiwi.face = 1;
-  say("Catch my golden feathers!\nClick them before they land.", 3.5);
+  say("Catch my golden feathers!\nClick them before they land.", 2);
   setPose({ eyes: "happy", wings: "up" });
-  await wait(2200);
+  await wait(2400);
+  unsay();
   caught = 0;
   const total = 6;
   let dropped = 0;
@@ -1835,6 +1848,14 @@ function bubbleDone() {
   bubbleLater(1800, () => bubble.classList.remove("on"));
 }
 
+/** Clear the bubble right now (it would cover a game). */
+function unsay() {
+  bubbleDone();
+  bubbleTimers.forEach(clearTimeout);
+  bubbleTimers = [];
+  bubble.classList.remove("on");
+}
+
 function placeBubble() {
   if (!bubble.classList.contains("on")) return;
   const h = headTop();
@@ -2139,6 +2160,7 @@ function closeMenu() {
   menuOpen = false;
   clearTimeout(menuTimer);
   pmenu.classList.remove("on");
+  if (inTauri) void invoke("kiwi_menu_open", { on: false });
   dirty();
 }
 
@@ -2181,6 +2203,7 @@ function showMenu() {
   pmenu.style.boxShadow = `0 ${-b}px 0 0 ${o}, 0 ${b}px 0 0 ${o}, ${-b}px 0 0 0 ${o}, ${b}px 0 0 0 ${o}, inset 0 ${-b}px 0 0 #efe3c8`;
   pmenu.classList.add("on");
   menuOpen = true;
+  if (inTauri) void invoke("kiwi_menu_open", { on: true });
   // Just above his head, kept inside the window.
   const h = headTop();
   const w = pmenu.offsetWidth;
@@ -2431,6 +2454,7 @@ async function connectTauri() {
   await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
   await listen("kiwi://music", () => onMusic());
   await listen<boolean>("kiwi://dance", (e) => setDance(e.payload));
+  await listen("kiwi://outside", () => closeMenu());
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
   await listen("kiwi://stretch", () => onStretch());
   await listen("kiwi://welcome", () => onWelcome());

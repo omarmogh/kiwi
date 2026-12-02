@@ -611,45 +611,90 @@ export function fatKiwi(face: FatFace, arms: FatArms = "rest"): string[] {
   return g.map((r) => r.join(""));
 }
 
-/** After the gym: lean, front-facing, a double-biceps flex and a smirk. */
-export function buffKiwi(flex: number): string[] {
-  const g = grid(FW, 25);
-  blob(g, MID, 6, 6.8, 6.6, "G");
-  blob(g, MID - 2.5, 2.5, 3, 1.6, "H", "G");
-  for (let y = 12; y <= 21; y++) {
-    const hw = 8.5 - (y - 12) * 0.45;
-    for (let x = Math.ceil(MID - hw); x <= Math.floor(MID + hw); x++) g[y][x] = "G";
-  }
-  const r = flex ? 3.3 : 2.5;
-  for (const side of [0, 1]) {
-    const X = (x: number) => (side ? FW - 1 - x : x);
-    for (let y = 12; y <= 15; y++) for (let x = 3; x <= 9; x++) g[y][X(x)] = "S";
-    for (let y = 4; y <= 13; y++) for (let x = 1; x <= 4; x++) g[y][X(x)] = "S";
-    for (let y = 1; y <= 4; y++) for (let x = 0; x <= 5; x++) if (y > 1 || x % 2 === 0) g[y][X(x)] = "S";
-    blob(g, X(6.5), 11.5, r, r, "S");
-  }
-  blob(g, MID, 18.5, 4, 2.6, "Y", "G");
+/** After the gym, the gym-poster Kiwi: his own head with a smug side-eye,
+ * one arm flexed by his face, the other crossed over a huge chest, a gold
+ * chain, abs and red gym shorts. Each part is inked on its own and stacked
+ * back to front, so the muscles read. Faces right. */
+const BW = 34;
+const BH = 34;
+type Px = (x: number, y: number) => string | null;
+function part(fill: Px): string[][] {
+  const g = grid(BW, BH);
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) g[y][x] = fill(x, y) ?? ".";
   ink(g);
-  for (const side of [0, 1]) {
-    const X = (x: number) => (side ? FW - 1 - x : x);
-    g[Math.round(11.5 - r) + 1][X(6)] = "H";
-    g[Math.round(11.5 - r) + 1][X(7)] = "H";
-    for (let y = 5; y <= 11; y++) g[y][X(3)] = "D";
-    for (const x of [1, 3]) g[2][X(x)] = "H";
+  return g;
+}
+function over(dst: string[][], src: string[][]) {
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) if (src[y][x] !== ".") dst[y][x] = src[y][x];
+}
+const inE = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+
+export function buffKiwi(flex: number): string[] {
+  const g = grid(BW, BH);
+  // Far shoulder.
+  over(g, part((x, y) => (inE(x, y, 5.5, 15, 4.5, 4.2) ? (inE(x, y, 4.5, 13.5, 2.5, 1.6) ? "H" : "S") : null)));
+  // Torso: broad shoulders, a big chest, a narrow waist.
+  const hw = (y: number) => (y < 11 ? -1 : y < 14 ? 8 + (y - 11) * 1.2 : y <= 20 ? 11 : 11 - (y - 20) * 0.9);
+  over(g, part((x, y) => (y <= 26 && Math.abs(x - 15.5) <= hw(y) ? (x - 15.5 > hw(y) * 0.55 ? "S" : "G") : null)));
+  for (const cx of [10.5, 20.5]) {
+    for (let y = 12; y < 20; y++)
+      for (let x = 0; x < BW; x++) {
+        if (!inE(x, y, cx, 15.5, 5.2, 3.2) || g[y][x] !== "G") continue;
+        if (!inE(x, y + 1, cx, 15.5, 5.2, 3.2)) g[y][x] = "D";
+        else if (y < 15 && x < cx) g[y][x] = "H";
+      }
   }
-  for (let x = 12; x <= 21; x++) g[12][x] = "P";
-  for (const x of [11, 12, 13, 14, 15, 18, 19, 20, 21, 22]) g[16][x] = "D";
-  for (let y = 13; y <= 16; y++) g[y][16] = g[y][17] = "D";
-  for (const x of [14, 15, 18, 19]) g[18][x] = g[20][x] = "D";
-  // Rizz: one lid low, one brow up, a smirk.
-  put(g, ["....", "kkkk", "OkkO", ".OO."], 11, 4);
-  put(g, [".OO.", "OkEO", "OkkO", ".OO."], 19, 4, true);
-  g[3][19] = "k";
-  g[2][20] = g[2][21] = "k";
-  put(g, [".oo.", "oLRo", "oRRo", ".ork", "...k"], 15, 7);
-  for (const [x, y] of [[14, 22], [14, 23], [19, 22], [19, 23]]) g[y][x] = "F";
-  for (const x of [12, 13, 14, 15, 18, 19, 20, 21]) g[24][x] = "F";
-  return g.map((row) => row.join(""));
+  for (let y = 13; y <= 17; y++) g[y][15] = g[y][16] = "D";
+  for (let y = 22; y <= 25; y++)
+    for (let x = 11; x <= 20; x++) if (g[y][x] === "G") g[y][x] = y % 2 ? "D" : x === 15 || x === 16 ? "D" : "Y";
+  // Red gym shorts with a white stripe and a drawstring, then legs.
+  over(g, part((x, y) => {
+    if (y < 26 || y > 30 || x < 6 || x > 25) return null;
+    if (y >= 29 && (x === 15 || x === 16)) return null;
+    if (y === 26) return "A";
+    return x === 7 || x === 24 ? "c" : "a";
+  }));
+  g[27][14] = g[28][14] = g[27][17] = g[28][17] = "c";
+  for (const lx of [10, 20]) {
+    g[31][lx] = g[31][lx + 1] = "F";
+    g[32][lx] = g[32][lx + 1] = "F";
+    for (let x = lx - 1; x <= lx + 2; x++) g[33][x] = "F";
+  }
+  // The crossed arm, across his lower chest.
+  over(g, part((x, y) => {
+    const yc = 18.3 + (x - 4) * 0.12;
+    if (inE(x, y, 21, 20, 3, 2.6)) return y < 19 ? "H" : "S";
+    if (x >= 3 && x <= 20 && Math.abs(y - yc) < 2.2) return y < yc - 0.6 ? "H" : "S";
+    return null;
+  }));
+  g[20][20] = g[21][21] = "D";
+  // Gold chain.
+  for (let i = 0; i <= 5; i++) {
+    g[12 + Math.round(i * 0.8)][10 + i] = i % 2 ? "J" : "j";
+    g[12 + Math.round(i * 0.8)][21 - i] = i % 2 ? "j" : "J";
+  }
+  // The flexing arm: shoulder, bicep bulging up, elbow out, fist by his head.
+  const br = flex ? 1.18 : 1;
+  over(g, part((x, y) => {
+    if (inE(x, y, 30, 3.8, 3.4, 2.8)) return y <= 2 && x % 2 ? "H" : "S";
+    const half = 2.2 + (y - 5) * 0.12; // forearm, thicker toward the elbow
+    if (y >= 5 && y <= 15 && Math.abs(x - 30) <= half) return x <= 30 - half + 1 ? "H" : "S";
+    if (inE(x, y, 29.5, 15.5, 3.4, 2.6)) return "S";
+    if (inE(x, y, 22.5, 15, 3.6, 3.4)) return inE(x, y, 21.5, 13.5, 1.8, 1.2) ? "H" : "S";
+    if (inE(x, y, 25.5, 13.2, 4.2 * br, 3.2 * br)) return inE(x, y, 24.5, 12.2 - br, 2 * br, 1.1) ? "H" : "S";
+    if (x >= 22 && x <= 29 && y >= 15 && y <= 17) return "S";
+    return null;
+  }));
+  // His own head, with a heavy brow and a sideways look at you.
+  const h = head({ ...restPose() }).map((r) => [...r]);
+  for (let x = 10; x <= 13; x++) h[4][x] = h[5][x] = "G";
+  h[3][9] = h[3][10] = "o";
+  for (let x = 11; x <= 14; x++) h[4][x] = "o";
+  for (let x = 10; x <= 13; x++) h[5][x] = "D";
+  h[6][10] = "k"; h[6][11] = "E"; h[6][12] = "O"; h[6][13] = "O";
+  h[7][10] = "k"; h[7][11] = "k"; h[7][12] = "O"; h[7][13] = "O";
+  put(g, h.map((r) => r.join("")), 5, 0);
+  return g.map((r) => r.join(""));
 }
 
 /** A quarter turn clockwise. */

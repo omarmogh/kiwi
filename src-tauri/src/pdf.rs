@@ -523,3 +523,101 @@ mod tests {
         assert!(parse_pages("x", 9).is_err());
     }
 }
+
+// ---------------------------------------------------------------- toolbox kit
+
+/// Writes `text` diagonally across every page of each PDF, saved beside it as
+/// "name-watermarked.pdf". Returns the new files.
+#[tauri::command]
+pub async fn pdf_stamp(app: AppHandle, paths: Vec<String>, text: String, size: f32, opacity: f32, color: (u8, u8, u8)) -> Result<Vec<String>, String> {
+    blocking(move || {
+        let pdf = pdfium(&app)?;
+        let mut out = Vec::new();
+        for p in paths {
+            let path = PathBuf::from(&p);
+            let mut doc = open(pdf, &path, None)?;
+            let font = doc.fonts_mut().helvetica_bold();
+            let alpha = (opacity.clamp(0.02, 1.0) * 255.0) as u8;
+            for mut page in doc.pages().iter() {
+                let (w, h) = (page.width().value, page.height().value);
+                let fs = size.clamp(8.0, 200.0);
+                // Roughly centred: Helvetica Bold is about 0.6 em per letter.
+                let tw = text.chars().count() as f32 * fs * 0.6;
+                let mut obj = page.objects_mut().create_text_object(PdfPoints::new(0.0), PdfPoints::new(0.0), &text, font, PdfPoints::new(fs)).map_err(err)?;
+                obj.set_fill_color(PdfColor::new(color.0, color.1, color.2, alpha)).map_err(err)?;
+                obj.translate(PdfPoints::new(-tw / 2.0), PdfPoints::new(-fs / 3.0)).map_err(err)?;
+                obj.rotate_counter_clockwise_degrees((h / w).atan().to_degrees()).map_err(err)?;
+                obj.translate(PdfPoints::new(w / 2.0), PdfPoints::new(h / 2.0)).map_err(err)?;
+            }
+            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let dest = path.with_file_name(format!("{stem}-watermarked.pdf"));
+            doc.save_to_file(&dest).map_err(err)?;
+            out.push(dest.to_string_lossy().into_owned());
+        }
+        Ok(out)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct Word {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    t: String,
+}
+
+#[derive(Serialize)]
+pub struct Words {
+    width: f32,
+    height: f32,
+    pages: i64,
+    words: Vec<Word>,
+}
+
+/// The words on one page (1-based) with their boxes, top-left origin, in points.
+#[tauri::command]
+pub async fn pdf_words(app: AppHandle, path: String, page: i64) -> Result<Words, String> {
+    blocking(move || {
+        let pdf = pdfium(&app)?;
+        let doc = open(pdf, Path::new(&path), None)?;
+        let pages = doc.pages().len() as i64;
+        let p = doc.pages().get((page.clamp(1, pages.max(1)) - 1) as i32).map_err(err)?;
+        let (width, height) = (p.width().value, p.height().value);
+        let text = p.text().map_err(err)?;
+        let mut words = Vec::new();
+        let mut cur: Option<(String, f32, f32, f32, f32)> = None;
+        let flush = |cur: &mut Option<(String, f32, f32, f32, f32)>, words: &mut Vec<Word>| {
+            if let Some((t, l, b, r, tp)) = cur.take() {
+                if !t.trim().is_empty() {
+                    words.push(Word { x: l, y: height - tp, w: r - l, h: tp - b, t });
+                }
+            }
+        };
+        for ch in text.chars().iter() {
+            let Some(c) = ch.unicode_char() else { continue };
+            if c.is_whitespace() {
+                flush(&mut cur, &mut words);
+                continue;
+            }
+            let Ok(r) = ch.loose_bounds() else { continue };
+            let (l, b, rr, t) = (r.left().value, r.bottom().value, r.right().value, r.top().value);
+            match &mut cur {
+                // A big gap or a new line ends the word too.
+                Some((s, _, cb, cr, ct)) if (l - *cr) < (t - b) * 0.6 && (b - *cb).abs() < (t - b) * 0.5 => {
+                    s.push(c);
+                    *cr = rr;
+                    *ct = ct.max(t);
+                }
+                _ => {
+                    flush(&mut cur, &mut words);
+                    cur = Some((c.to_string(), l, b, rr, t));
+                }
+            }
+        }
+        flush(&mut cur, &mut words);
+        Ok(Words { width, height, pages, words })
+    })
+    .await
+}

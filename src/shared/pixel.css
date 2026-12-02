@@ -1,0 +1,13 @@
+/* Kiwi's pixel type: Pixelify Sans for letters, with Tiny5's cleaner digits
+   swapped in (Pixelify's 1, 2, 5, 7 and 8 read badly). Declared after
+   Pixelify with the same name and weight, so for 0-9 and ':' this face wins. */
+@import "@fontsource/pixelify-sans/latin-500.css";
+
+@font-face {
+  font-family: "Pixelify Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("@fontsource/tiny5/files/tiny5-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0030-003A;
+}

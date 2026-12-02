@@ -2,7 +2,7 @@
  * The two click-through overlays: the night curtain (a warm tint over white
  * pages) and a ghost sticky note shown on the window it belongs to.
  */
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";

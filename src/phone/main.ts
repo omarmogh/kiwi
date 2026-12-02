@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import "./phone.css";
 import NoSleep from "nosleep.js";
 import { Scene } from "./scene";

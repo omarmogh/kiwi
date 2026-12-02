@@ -4,7 +4,7 @@
 // Then he dives back to his spot and this window closes itself.
 // One canvas, plain fillRects and one scaled sprite blit per frame: no CSS
 // filters, cheap enough for a budget laptop.
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import { bird, paint, restPose, CREST, PALETTE, PHOENIX, TAILFIRE, SIZE, type Pose } from "../avatar/sprite";
 
 const inTauri = "__TAURI_INTERNALS__" in window;

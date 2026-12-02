@@ -3,7 +3,7 @@
 // seconds when something starts, and opens into a widget with controls
 // when clicked. Clicks pass through the window except over the island.
 import "./island.css";
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { pxHtml } from "../shared/pxicons";

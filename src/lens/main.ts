@@ -4,7 +4,7 @@
  * mode (ruler, guide placing, colour picking). Plain DOM, a handful of
  * elements, nothing animating while idle.
  */
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 

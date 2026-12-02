@@ -5,7 +5,7 @@
  * show at once and a slow one never holds the rest up. Starting with ">"
  * (or "/") lists Kiwi's own commands instead (see commands.ts).
  */
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import "./spotlight.css";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { action, answer, type Action, type Answer } from "./answers";

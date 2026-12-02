@@ -287,6 +287,9 @@ function run(job: () => Promise<void>, then: () => void = next) {
   // clicking him when it starts).
   if (igniting) return;
   cancel();
+  // A hop or a peekaboo cut short leaves him above or below the desk; on the
+  // ground he always starts the next thing standing on it.
+  if (kiwi.where === "ground") kiwi.y = GROUND_Y;
   const t = token;
   job().then(
     () => t === token && then(),
@@ -1405,24 +1408,33 @@ async function featherGame() {
   const total = 6;
   let dropped = 0;
   let tick = 0;
-  while (dropped < total || feathers.length) {
-    if (dropped < total && tick % 14 === 0) {
-      feathers.push({ x: rand(MIN_X - 8, MAX_X + 6), y: -6, vy: rand(0.35, 0.6), t: rand(0, 6), flip: Math.random() < 0.5 });
-      dropped++;
-      setPose({ eyes: "cross", wings: tick % 28 ? "up" : "down" });
+  try {
+    while (dropped < total || feathers.length) {
+      if (dropped < total && tick % 14 === 0) {
+        feathers.push({ x: rand(MIN_X - 8, MAX_X + 6), y: -6, vy: rand(0.35, 0.6), t: rand(0, 6), flip: Math.random() < 0.5 });
+        dropped++;
+        setPose({ eyes: "cross", wings: tick % 28 ? "up" : "down" });
+      }
+      for (const f of feathers) {
+        f.t += 0.25;
+        f.y += f.vy;
+        f.x += Math.sin(f.t) * 0.5;
+        f.flip = Math.cos(f.t) < 0;
+      }
+      const landed = feathers.filter((f) => f.y > SH - 6);
+      for (const f of landed) addFx("huff", f.x, SH - 6, -0.2, 4);
+      feathers = feathers.filter((f) => f.y <= SH - 6);
+      tick++;
+      dirty();
+      await wait(80);
     }
-    for (const f of feathers) {
-      f.t += 0.25;
-      f.y += f.vy;
-      f.x += Math.sin(f.t) * 0.5;
-      f.flip = Math.cos(f.t) < 0;
+  } finally {
+    // Dragged or interrupted mid-game: don't leave feathers hanging in the air.
+    if (feathers.length) {
+      for (const f of feathers) addFx("huff", f.x, f.y, -0.2, 4);
+      feathers = [];
+      dirty();
     }
-    const landed = feathers.filter((f) => f.y > SH - 6);
-    for (const f of landed) addFx("huff", f.x, SH - 6, -0.2, 4);
-    feathers = feathers.filter((f) => f.y <= SH - 6);
-    tick++;
-    dirty();
-    await wait(80);
   }
   const verdict = caught === total ? "ALL of them?! ...You are worthy." : caught >= 4 ? "Not bad, mortal." : caught >= 1 ? "Pathetic. But brave." : "Zero. ZERO.";
   say(`${caught}/${total} feathers.\n${verdict}`, 4);
@@ -2035,7 +2047,8 @@ addEventListener("mouseup", (e) => {
 });
 addEventListener("blur", endGesture);
 addEventListener("dblclick", (e) => {
-  if (overBird(e) && !phoenix) run(peekaboo);
+  // Fast pokes count as double-clicks too; those aren't a peekaboo.
+  if (overBird(e) && !phoenix && pokes.length < 3) run(peekaboo);
 });
 // Still a phoenix from before a restart? Pick up where he left off.
 try {

@@ -2583,8 +2583,7 @@ function closeMenu() {
   dirty();
 }
 
-function showMenu() {
-  if (menuOpen) return closeMenu();
+function buildMenu(fontPx: number) {
   const line = Math.round(fontPx * 1.4);
   const padX = Math.round(pad * 0.9);
   pmenu.replaceChildren(
@@ -2621,6 +2620,17 @@ function showMenu() {
   pmenu.style.padding = `${Math.round(pad * 0.4)}px 0`;
   pmenu.style.boxShadow = `0 ${-b}px 0 0 ${o}, 0 ${b}px 0 0 ${o}, ${-b}px 0 0 0 ${o}, ${b}px 0 0 0 ${o}, inset 0 ${-b}px 0 0 #efe3c8`;
   pmenu.classList.add("on");
+}
+
+function showMenu() {
+  if (menuOpen) return closeMenu();
+  // Built at his usual text size; if that's taller or wider than his window
+  // (a small Kiwi with a long menu), built again smaller so the box fits whole.
+  buildMenu(fontPx);
+  const sa0 = safeArea();
+  const room = Math.min((innerHeight - 2 * (Math.ceil(border) + 2)) / pmenu.offsetHeight, (sa0.r - sa0.l) / pmenu.offsetWidth);
+  if (room < 1) buildMenu(Math.max(8, Math.floor(fontPx * room * 0.97)));
+  const b = border;
   menuOpen = true;
   tourSaw("menu");
   if (inTauri) void invoke("kiwi_menu_open", { on: true });

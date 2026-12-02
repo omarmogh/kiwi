@@ -1,6 +1,6 @@
 // The tray icon's right-click menu, in the toolbox's pixel-notebook look.
 // Closes on a pick, Esc, or when it loses focus (a click anywhere else).
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";

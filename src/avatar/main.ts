@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import "@fontsource/pixelify-sans/latin-500.css";
+import "../shared/pixel.css";
 import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";

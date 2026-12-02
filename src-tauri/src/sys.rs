@@ -54,6 +54,8 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
 }
 
 pub use imp::{assoc_exe, ctrl_down, cursor, foreground_exe, foreground_rect, foreground_title, idle_ms, mouse_down, shell_open};
+#[cfg(windows)]
+pub use imp::exe_name;
 
 #[cfg(windows)]
 mod imp {
@@ -213,7 +215,7 @@ mod imp {
         String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
 
-    fn exe_name(pid: u32) -> String {
+    pub fn exe_name(pid: u32) -> String {
         unsafe {
             let h = OpenProcess(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
             if h.is_null() {

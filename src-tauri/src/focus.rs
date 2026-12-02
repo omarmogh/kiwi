@@ -102,6 +102,8 @@ pub struct View {
     /// The last 7 days, oldest first: (weekday letter, minutes).
     pub week: Vec<(String, f64)>,
     pub now: i64,
+    /// This focus sprint's output so far: [cards answered, pages read].
+    pub out: [u32; 2],
 }
 
 #[derive(Clone, Serialize)]
@@ -113,6 +115,8 @@ struct Alarm {
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+/// Output counted during the current focus sprint (memory only).
+static OUT: Mutex<[u32; 2]> = Mutex::new([0, 0]);
 static PATH: OnceLock<PathBuf> = OnceLock::new();
 static APP: OnceLock<AppHandle> = OnceLock::new();
 
@@ -208,6 +212,7 @@ fn tick() {
             credit(st, p.length, true);
             (if p.round >= st.prefs.rounds.max(1) { "long" } else { "short" }, p.round)
         } else {
+            *OUT.lock().unwrap() = [0, 0];
             ("focus", if p.phase == "long" { 1 } else { p.round + 1 })
         };
         let len = phase_len(&st.prefs, next);
@@ -258,7 +263,7 @@ pub fn view() -> View {
             streak += 1;
             back += 1;
         }
-        View { prefs: st.prefs.clone(), pomo: st.pomo.clone(), watch: st.watch.clone(), today, streak, week, now }
+        View { prefs: st.prefs.clone(), pomo: st.pomo.clone(), watch: st.watch.clone(), today, streak, week, now, out: *OUT.lock().unwrap() }
     })
 }
 
@@ -268,6 +273,7 @@ pub fn pomo(action: &str, label: Option<String>) -> View {
     with(|st| {
         match action {
             "start" => {
+                *OUT.lock().unwrap() = [0, 0];
                 let len = phase_len(&st.prefs, "focus");
                 st.pomo = Some(Pomo {
                     phase: "focus".into(),
@@ -403,11 +409,26 @@ pub fn focus_prefs(prefs: Prefs) -> View {
 /// One flashcard answered (for the heatmap).
 #[tauri::command]
 pub fn focus_card() {
+    count(0);
     with(|st| {
         st.cards.resize(168, 0);
         st.cards[slot(sys::now_ms())] += 1;
         save(st);
     });
+}
+
+/// Counts toward the running sprint's output (only while focusing).
+fn count(i: usize) {
+    if in_focus() {
+        OUT.lock().unwrap()[i] += 1;
+        changed();
+    }
+}
+
+/// A page read in Kiwi's reader.
+#[tauri::command]
+pub fn focus_page() {
+    count(1);
 }
 
 #[tauri::command]

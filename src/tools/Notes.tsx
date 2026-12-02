@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
 import { Px } from "../shared/Px";
+import { md } from "../shared/md";
 
 type Note = { id: string; text: string; pinned?: boolean; updated: number };
 
@@ -35,12 +36,22 @@ export function Notes() {
 type Sticky = { id: string; match: string; text: string };
 
 /** Ghost sticky notes: each shows on the window whose title or app matches. */
+type Win = { id: number; title: string; exe: string };
+
+/** What to match a window by: the document part of its title ("Guyton.pdf"), else the app. */
+const keyOf = (w: Win) => w.title.split(/ [-–—|] /)[0].trim().slice(0, 60) || w.exe;
+
 function Stickies() {
   const [notes, setNotes] = useState<Sticky[] | null>(null);
+  const [wins, setWins] = useState<Win[]>([]);
   const timer = useRef(0);
   useEffect(() => {
     if (!inTauri) return setNotes([]);
     call<Sticky[] | null>("store_get", { name: "stickies" }).then((n) => setNotes(n ?? []));
+    const load = () => call<Win[]>("desk_windows").then(setWins).catch(() => {});
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
   }, []);
   const put = (n: Sticky[]) => {
     setNotes(n);
@@ -58,9 +69,15 @@ function Stickies() {
           <div key={n.id} className="stickyitem">
             <div className="row">
               <input className="grow" value={n.match} placeholder="Window or app… e.g. Guyton.pdf" spellCheck={false} onChange={(e) => edit(n.id, { match: e.target.value })} />
+              {wins.length > 0 && (
+                <select className="winpick" value="" title="Pick an open window" onChange={(e) => { const w = wins.find((x) => x.id === +e.target.value); if (w) edit(n.id, { match: keyOf(w) }); }}>
+                  <option value="">Open windows…</option>
+                  {wins.map((w) => <option key={w.id} value={w.id}>{w.title.length > 50 ? w.title.slice(0, 48) + "…" : w.title}</option>)}
+                </select>
+              )}
               <button className="x" title="Delete note" onClick={() => put(notes.filter((x) => x.id !== n.id))}>×</button>
             </div>
-            <textarea rows={2} value={n.text} placeholder="Check renal table before Friday" onChange={(e) => edit(n.id, { text: e.target.value })} />
+            <textarea rows={2} value={n.text} placeholder="Check renal table before Friday (**bold**, - lists, - [ ] to-dos work)" onChange={(e) => edit(n.id, { text: e.target.value })} />
           </div>
         ))}
       </div>
@@ -74,6 +91,7 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
   const [notes, setNotes, ready] = useStore<Note[]>("notes", []);
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [view, setView] = useState(false);
   const note = notes.find((n) => n.id === open);
   useEffect(() => onOpen(!!note), [!!note]);
 
@@ -88,11 +106,12 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
           <button className="btn ghost" onClick={() => { if (!note.text.trim()) setNotes((ns) => ns.filter((n) => n.id !== note.id)); setOpen(null); }}>‹ Notes</button>
           <span className="grow" />
           <button className="btn ghost" title={note.pinned ? "Unpin" : "Pin to top"} onClick={() => edit({ pinned: !note.pinned })}><Px id="pin" size={16} />{note.pinned ? "Pinned" : "Pin"}</button>
+          <button className={`btn ghost ${view ? "on" : ""}`} title="Show the note formatted (Markdown)" onClick={() => setView(!view)}>{view ? "Edit" : "Preview"}</button>
           <button className="btn ghost" title="Copy" onClick={() => navigator.clipboard.writeText(note.text)}>Copy</button>
           <button className="btn ghost danger" onClick={() => { setNotes((ns) => ns.filter((n) => n.id !== note.id)); setOpen(null); }}>Delete</button>
         </div>
         <div className="sp" />
-        <textarea className="note" autoFocus placeholder={"Title on the first line\n\nThen anything: a differential, a mnemonic, a shopping list…"} value={note.text} onChange={(e) => edit({ text: e.target.value })} />
+        {view ? <div className="md note-view" onDoubleClick={() => setView(false)} dangerouslySetInnerHTML={{ __html: md(note.text) || "<p>Nothing here yet.</p>" }} /> : <textarea className="note" autoFocus placeholder={"Title on the first line\n\nThen anything: a differential, a mnemonic, a shopping list…"} value={note.text} onChange={(e) => edit({ text: e.target.value })} />}
         <div className="small muted" style={{ marginTop: 4 }}>{words} word{words === 1 ? "" : "s"} · saved automatically</div>
       </>
     );

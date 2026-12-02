@@ -16,6 +16,8 @@ export type FocusView = {
   streak: number;
   week: [string, number][];
   now: number;
+  /** This sprint's output so far: [cards answered, pages read]. */
+  out?: [number, number];
 };
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -63,16 +65,25 @@ export function useStore<T>(name: string, initial: T) {
   const [ready, setReady] = useState(false);
   const timer = useRef(0);
   useEffect(() => {
-    call<T | null>("store_get", { name }).then((x) => {
-      if (x != null) setV(x);
-      setReady(true);
-    });
+    const load = () =>
+      call<T | null>("store_get", { name }).then((x) => {
+        if (x != null) setV(x);
+        setReady(true);
+      });
+    load();
+    // Kiwi itself changed the file (a card added with the shortcut).
+    let off: (() => void) | undefined;
+    listen<string>("store://changed", (e) => e.payload === name && !timer.current && load()).then((u) => (off = u));
+    return () => off?.();
   }, [name]);
   const save = (next: T | ((p: T) => T)) => {
     setV((prev) => {
       const val = typeof next === "function" ? (next as (p: T) => T)(prev) : next;
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => call("store_set", { name, value: val }), 300);
+      timer.current = window.setTimeout(() => {
+        timer.current = 0;
+        call("store_set", { name, value: val });
+      }, 300);
       return val;
     });
   };

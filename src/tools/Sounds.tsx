@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Px } from "../shared/Px";
+import { listen } from "@tauri-apps/api/event";
+import { call, inTauri, type FocusView } from "./shared";
 
 // Ambient sounds made on the spot with WebAudio: no files, no network.
 // The engine lives at module level so sound keeps going on other tabs
@@ -175,12 +177,72 @@ function build(id: Id, out: GainNode): () => void {
   return () => nodes.forEach((n) => { try { n.stop(); } catch {} });
 }
 
+// ---- Tone: one low-pass filter after the mix. "Adaptive" moves it for you:
+// darker and full during a focus sprint, brighter and softer on a break,
+// and warmer late at night. It only changes on a phase change or every few
+// minutes, so it costs nothing.
+let toneNode: BiquadFilterNode | null = null;
+let duck: GainNode | null = null;
+let tone: number = load("kiwi.sounds.tone", 1); // 0 dark .. 1 bright
+let adaptive: boolean = load("kiwi.sounds.adaptive", false);
+let phase: string | null = null;
+let adaptOff: (() => void) | null = null;
+let adaptTimer = 0;
+const hz = (t: number) => 600 * Math.pow(20000 / 600, t); // 600 Hz .. 20 kHz
+
+function retune() {
+  if (!ctx || !toneNode || !duck) return;
+  let t = tone, g = 1;
+  if (adaptive) {
+    const h = new Date().getHours();
+    t = phase === "focus" ? 0.42 : phase === "short" || phase === "long" ? 0.85 : 0.6;
+    g = phase === "short" || phase === "long" ? 0.6 : 1;
+    if (h >= 22 || h < 6) t = Math.min(t, 0.35);
+  }
+  toneNode.frequency.setTargetAtTime(hz(t), ctx.currentTime, 2.5);
+  duck.gain.setTargetAtTime(g, ctx.currentTime, 2.5);
+}
+
+function setAdaptive(on: boolean) {
+  adaptive = on;
+  save("kiwi.sounds.adaptive", on);
+  adaptOff?.();
+  adaptOff = null;
+  clearInterval(adaptTimer);
+  if (on && inTauri) {
+    call<FocusView>("focus_state").then((f) => ((phase = f.pomo && f.pomo.paused == null ? f.pomo.phase : null), retune())).catch(() => {});
+    let stop = false;
+    let un: (() => void) | undefined;
+    listen<FocusView>("kiwi://focus", (e) => {
+      const p = e.payload.pomo && e.payload.pomo.paused == null ? e.payload.pomo.phase : null;
+      if (p !== phase) ((phase = p), retune());
+    }).then((u) => (stop ? u() : (un = u)));
+    adaptOff = () => ((stop = true), un?.());
+    adaptTimer = window.setInterval(retune, 5 * 60_000);
+  }
+  retune();
+  notify();
+}
+
+function setTone(v: number) {
+  tone = v;
+  save("kiwi.sounds.tone", v);
+  retune();
+  notify();
+}
+
 function ensure() {
   if (!ctx) {
     ctx = new AudioContext();
     master = ctx.createGain();
     master.gain.value = masterVol;
-    master.connect(ctx.destination);
+    toneNode = ctx.createBiquadFilter();
+    toneNode.type = "lowpass";
+    toneNode.Q.value = 0.5;
+    duck = ctx.createGain();
+    master.connect(toneNode).connect(duck).connect(ctx.destination);
+    if (adaptive) setAdaptive(true);
+    else retune();
   }
   if (ctx.state === "suspended") ctx.resume();
 }
@@ -248,6 +310,23 @@ const MIXES: [string, string, Partial<Record<Id, number>>][] = [
   ["Sleep", "moon", { rain: 0.4, night: 0.35, fan: 0.3 }],
 ];
 
+type Saved = { name: string; m: Partial<Record<Id, number>>; tone: number };
+let saved: Saved[] = load("kiwi.sounds.saved", []);
+
+function saveMix(name: string) {
+  const m: Partial<Record<Id, number>> = {};
+  for (const id of playing.keys()) m[id] = vols[id] ?? 0.6;
+  saved = [...saved.filter((x) => x.name !== name), { name, m, tone }].slice(-8);
+  save("kiwi.sounds.saved", saved);
+  notify();
+}
+
+function dropMix(name: string) {
+  saved = saved.filter((x) => x.name !== name);
+  save("kiwi.sounds.saved", saved);
+  notify();
+}
+
 function mix(m: Partial<Record<Id, number>>) {
   stopAll();
   for (const [id, v] of Object.entries(m) as [Id, number][]) {
@@ -269,6 +348,7 @@ export function Sounds() {
     };
   }, []);
   const left = sleepAt ? Math.max(0, Math.ceil((sleepAt - Date.now()) / 60_000)) : 0;
+  const [naming, setNaming] = useState<string | null>(null);
 
   return (
     <>
@@ -279,6 +359,18 @@ export function Sounds() {
       <div className="sp" />
       <div className="chips">
         {MIXES.map(([n, ic, m]) => <button key={n} className="chip px-chip" onClick={() => mix(m)}><Px id={ic} size={16} />{n}</button>)}
+        {saved.map((x) => (
+          <span key={x.name} className="chip px-chip mine">
+            <button onClick={() => { mix(x.m); if (!adaptive) setTone(x.tone); }}><Px id="star" size={16} />{x.name}</button>
+            <button className="x" title="Delete this mix" onClick={() => dropMix(x.name)}>×</button>
+          </span>
+        ))}
+        {playing.size > 0 && naming == null && <button className="chip" onClick={() => setNaming("")}>＋ Save this mix</button>}
+        {naming != null && (
+          <span className="chip">
+            <input autoFocus value={naming} placeholder="Name it" maxLength={24} style={{ width: 110 }} onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && naming.trim()) { saveMix(naming.trim()); setNaming(null); } if (e.key === "Escape") setNaming(null); }} />
+          </span>
+        )}
       </div>
       <div className="sp" />
       <div className="snd">
@@ -298,6 +390,18 @@ export function Sounds() {
       </div>
       <h4>Master volume</h4>
       <input type="range" min={0} max={1} step={0.01} style={{ width: "100%" }} value={masterVol} onChange={(e) => setMaster(+e.target.value)} />
+      <h4>Tone</h4>
+      <label className="row toggle">
+        <span className="grow small">Adaptive: darker and steady while you focus, lighter and quieter on breaks, warmer late at night.</span>
+        <input type="checkbox" checked={adaptive} onChange={(e) => setAdaptive(e.target.checked)} />
+      </label>
+      {!adaptive && (
+        <div className="row">
+          <span className="small muted">Dark</span>
+          <input className="grow" type="range" min={0} max={1} step={0.01} value={tone} onChange={(e) => setTone(+e.target.value)} aria-label="Tone" />
+          <span className="small muted">Bright</span>
+        </div>
+      )}
       <h4>Sleep timer {left > 0 && <span className="badge">{left} min left</span>}</h4>
       <div className="chips">
         {[15, 30, 45, 60, 90].map((m) => <button key={m} className="chip" disabled={!playing.size} onClick={() => setSleep(m)}>{m} min</button>)}

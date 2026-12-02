@@ -2471,6 +2471,9 @@ async function connectTauri() {
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
   await listen("kiwi://stretch", () => onStretch());
   await listen("kiwi://welcome", () => onWelcome());
+  await listen<string>("kiwi://say", (e) => {
+    if (visible && !staring && !onPhone) say(e.payload, 4);
+  });
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {

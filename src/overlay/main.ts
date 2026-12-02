@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { nightLayers } from "../shared/kelvin";
+import { md } from "../shared/md";
 
 const label = getCurrentWindow().label;
 
@@ -39,15 +40,19 @@ if (label === "curtain") {
         background:linear-gradient(180deg,#fff6a8,#ffe97a);color:#4a3d12;box-shadow:0 6px 16px rgba(0,0,0,.22);
         transform:rotate(1.2deg);opacity:0;transition:opacity .25s,transform .25s;overflow:hidden;white-space:pre-wrap;word-break:break-word}
       .note.on{opacity:.93;transform:rotate(1.2deg) translateY(0)}
-      .note b{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.55;margin-bottom:3px}
+      .note>b{display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;opacity:.55;margin-bottom:3px}
+      .note .md{white-space:normal}.note p,.note ul,.note ol{margin:0 0 3px}.note ul,.note ol{padding-left:16px}
+      .note h3,.note h4,.note h5{margin:0 0 3px;font-size:14px}.note mark{background:#ffb43c;color:inherit}
+      .note .md-check{list-style:none;padding-left:0}.note .box{display:inline-block;width:10px;height:10px;border:1.5px solid #4a3d12;margin-right:5px;font-size:9px;line-height:10px;text-align:center}
+      .note li.done{opacity:.55;text-decoration:line-through}
     </style>`,
   );
-  document.body.innerHTML = `<div class="note"><b></b><span></span></div>`;
+  document.body.innerHTML = `<div class="note"><b></b><div class="md"></div></div>`;
   const el = document.querySelector(".note") as HTMLDivElement;
   const show = (n: Note | null) => {
     if (!n) return;
-    el.querySelector("b")!.textContent = `📌 ${n.match}`;
-    el.querySelector("span")!.textContent = n.text;
+    el.querySelector("b")!.textContent = n.match;
+    el.querySelector(".md")!.innerHTML = md(n.text);
     el.classList.remove("on");
     requestAnimationFrame(() => el.classList.add("on"));
   };

@@ -11,6 +11,8 @@ async function boot() {
     label = location.hash.slice(1);
   } else if (location.hash.startsWith("#phoenix")) {
     label = "phoenix";
+  } else if (location.hash.startsWith("#lens")) {
+    label = "lens";
   } else if (location.hash.startsWith("#tool-")) {
     label = "tool";
   }
@@ -23,6 +25,8 @@ async function boot() {
     await import("./tools/main");
   } else if (label === "phoenix") {
     await import("./phoenix/main");
+  } else if (label === "lens") {
+    await import("./lens/main");
   } else if (label === "traymenu") {
     await import("./traymenu/main");
   } else if (label === "spotlight") {

@@ -57,6 +57,7 @@ export interface Settings {
   nightFade: number;
   nightFollow: boolean;
   nightHotkey: string;
+  cardHotkey: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -95,4 +96,5 @@ export const DEFAULT_SETTINGS: Settings = {
   nightFade: 20,
   nightFollow: false,
   nightHotkey: "Ctrl+Alt+N",
+  cardHotkey: "Ctrl+Shift+C",
 };

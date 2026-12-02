@@ -32,6 +32,8 @@ mod updates;
 mod traymenu;
 mod phoenix;
 mod webpanel;
+mod desk;
+mod lens;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -132,6 +134,8 @@ pub struct Settings {
     pub night_follow: bool,
     /// Turns the night curtain on / off ("" = none).
     pub night_hotkey: String,
+    /// Copies the selected text into the Cards "Inbox" deck ("" = none).
+    pub card_hotkey: String,
 }
 
 impl Default for Settings {
@@ -174,6 +178,7 @@ impl Default for Settings {
             night_fade: 20,
             night_follow: false,
             night_hotkey: "Ctrl+Alt+N".into(),
+            card_hotkey: "Ctrl+Shift+C".into(),
         }
     }
 }
@@ -181,7 +186,7 @@ impl Default for Settings {
 struct AppState {
     settings: Mutex<Settings>,
     /// Currently registered shortcuts, in ACTIONS order.
-    shortcuts: Mutex<[Option<Shortcut>; 5]>,
+    shortcuts: Mutex<[Option<Shortcut>; KEYS]>,
     path: PathBuf,
     /// Bumped on every summon/dismiss so a stale fallback timer can't hide a
     /// window the user just summoned again.
@@ -243,10 +248,11 @@ fn parse_shortcut(label: &str, text: &str) -> Result<Shortcut, String> {
 }
 
 /// What each shortcut does, in the order they're stored.
-const ACTIONS: [&str; 5] = ["Show / hide", "Screen snip", "Toolbox", "Spotlight", "Night curtain"];
+const KEYS: usize = 6;
+const ACTIONS: [&str; KEYS] = ["Show / hide", "Screen snip", "Toolbox", "Spotlight", "Night curtain", "Selection to Cards"];
 
-fn hotkeys(s: &Settings) -> [&str; 5] {
-    [&s.show_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey, &s.night_hotkey]
+fn hotkeys(s: &Settings) -> [&str; KEYS] {
+    [&s.show_hotkey, &s.snip_hotkey, &s.tools_hotkey, &s.spotlight_hotkey, &s.night_hotkey, &s.card_hotkey]
 }
 
 /// Swap the registered shortcuts for the ones in `s`. All but show / hide
@@ -254,7 +260,7 @@ fn hotkeys(s: &Settings) -> [&str; 5] {
 /// The state lock is never held while talking to the OS, so the shortcut
 /// handler (which also takes the lock) can't deadlock with this.
 fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
-    let mut wanted: [Option<Shortcut>; 5] = [None; 5];
+    let mut wanted: [Option<Shortcut>; KEYS] = [None; KEYS];
     for (i, text) in hotkeys(s).into_iter().enumerate() {
         if text.is_empty() && i >= 1 {
             continue;
@@ -288,20 +294,21 @@ fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
 /// Startup: register each independently, so one shortcut that another app
 /// holds can't leave Kiwi without the others. Each tries the saved key, then
 /// the default, then a few spares. Returns what actually worked.
-fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; 5] {
+fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; KEYS] {
     let gs = app.global_shortcut();
     let d = Settings::default();
-    let spares: [[&str; 2]; 5] = [
+    let spares: [[&str; 2]; KEYS] = [
         ["Ctrl+Alt+J", "Ctrl+Shift+H"],
         ["Ctrl+Alt+X", "Ctrl+Shift+X"],
         ["Ctrl+Alt+O", "Ctrl+Alt+Y"],
         ["Ctrl+Alt+F", "Ctrl+Alt+G"],
         ["Ctrl+Alt+M", "Ctrl+Shift+N"],
+        ["Ctrl+Alt+C", "Ctrl+Shift+K"],
     ];
     let (mine, defaults) = (hotkeys(s), hotkeys(&d));
-    let mut taken: [Option<Shortcut>; 5] = [None; 5];
-    let mut names: [Option<String>; 5] = Default::default();
-    for i in 0..5 {
+    let mut taken: [Option<Shortcut>; KEYS] = [None; KEYS];
+    let mut names: [Option<String>; KEYS] = Default::default();
+    for i in 0..KEYS {
         if mine[i].is_empty() && i >= 1 {
             names[i] = Some(String::new()); // turned off
             continue;
@@ -326,6 +333,9 @@ fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>;
 }
 
 fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
+    if desk::on_shortcut(app, pressed) {
+        return;
+    }
     let keys = *app.state::<AppState>().shortcuts.lock().unwrap();
     match keys.iter().position(|k| k.as_ref() == Some(pressed)) {
         Some(0) => toggle_shown(app),
@@ -333,6 +343,7 @@ fn on_shortcut(app: &AppHandle, pressed: &Shortcut) {
         Some(2) => toggle_tools(app),
         Some(3) => spotlight::toggle(app),
         Some(4) => overlay::toggle(app),
+        Some(5) => desk::selection_to_cards(app),
         _ => {}
     }
 }
@@ -664,6 +675,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.tools_hotkey = new.tools_hotkey.trim().to_string();
     new.spotlight_hotkey = new.spotlight_hotkey.trim().to_string();
     new.night_hotkey = new.night_hotkey.trim().to_string();
+    new.card_hotkey = new.card_hotkey.trim().to_string();
     new.night_strength = new.night_strength.clamp(5, 80);
     new.night_kelvin = new.night_kelvin.clamp(1200, 6500);
     new.night_dim = new.night_dim.min(70);
@@ -952,7 +964,7 @@ pub fn run() {
             );
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
-                shortcuts: Mutex::new([None; 5]),
+                shortcuts: Mutex::new([None; KEYS]),
                 path,
                 dismiss_gen: AtomicU64::new(0),
                 shown: AtomicBool::new(false),
@@ -967,7 +979,7 @@ pub fn run() {
             activity::start(app.handle());
 
             let handle = app.handle().clone();
-            let [show_key, snip_key, tools_key, spot_key, night_key] = register_startup_shortcuts(&handle, &settings);
+            let [show_key, snip_key, tools_key, spot_key, night_key, card_key] = register_startup_shortcuts(&handle, &settings);
             {
                 let state = handle.state::<AppState>();
                 let mut guard = state.settings.lock().unwrap();
@@ -978,6 +990,7 @@ pub fn run() {
                     (&mut s.tools_hotkey, tools_key),
                     (&mut s.spotlight_hotkey, spot_key),
                     (&mut s.night_hotkey, night_key),
+                    (&mut s.card_hotkey, card_key),
                 ] {
                     if let Some(k) = got {
                         *slot = k;
@@ -1105,6 +1118,20 @@ pub fn run() {
             pdf::pdf_thumb,
             kiwi_menu_open,
             phoenix::phoenix_rise,
+            focus::focus_page,
+            desk::desk_windows,
+            desk::desk_snap,
+            desk::screen_pixel,
+            desk::clip_state,
+            desk::clip_watch,
+            desk::clip_forget,
+            desk::clip_copy,
+            desk::clip_read,
+            desk::clip_stack,
+            lens::lens_open,
+            lens::lens_close,
+            lens::lens_mode,
+            lens::lens_state,
             phoenix::phoenix_done,
             webpanel::web_panel,
             webpanel::web_panel_hide,

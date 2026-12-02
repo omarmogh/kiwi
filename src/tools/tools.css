@@ -441,3 +441,30 @@
 .tb main.wide .flip .face { font-size: 20px; }
 .tb main.wide textarea.note { min-height: 60vh; }
 .tb.solo header .lights { margin-right: 2px; }
+
+/* Desk tools: Spaces zones, toggles, clip rows */
+.tb .zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-top: 8px; }
+.tb .zone { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 11px; border: 2px solid var(--line, #2b2140); background: var(--card, #fff); color: inherit; cursor: pointer; border-radius: 4px; }
+.tb .zone:hover { background: var(--hover, #fff4d8); }
+.tb .zone-mini { position: relative; width: 44px; height: 28px; border: 2px solid currentColor; border-radius: 2px; opacity: 0.85; }
+.tb .zone-mini i { position: absolute; background: #3d7be0; }
+.tb .toggle { align-items: flex-start; gap: 10px; cursor: pointer; }
+.tb .toggle input { margin-top: 3px; }
+.tb .clip-t { white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 4.2em; overflow: hidden; }
+.tb .clipitem .btn { padding: 3px 8px; }
+.tb .winpick { max-width: 130px; }
+.tb .md.note-view { min-height: 300px; padding: 10px 12px; background: var(--soft); border-radius: 10px; line-height: 1.55; font-size: 13.5px; overflow: auto; }
+.tb main.wide .md.note-view { min-height: 60vh; }
+.tb .md h3, .tb .md h4, .tb .md h5 { margin: 0.4em 0 0.2em; }
+.tb .md p { margin: 0 0 0.5em; }
+.tb .md mark { background: #ffd23f; color: inherit; padding: 0 2px; }
+.tb .md code { background: var(--card); padding: 0 4px; border-radius: 3px; }
+.tb .md blockquote { margin: 0 0 0.5em; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+.tb .md .md-check { list-style: none; padding-left: 4px; }
+.tb .md .md-check .box { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; margin-right: 6px; font-size: 10px; line-height: 12px; text-align: center; }
+.tb .md li.done { opacity: 0.55; text-decoration: line-through; }
+.tb .output { display: flex; align-items: center; gap: 8px; width: 220px; margin-top: 6px; font-size: 12px; }
+.tb .output .prog { flex: 1; margin: 0; height: 8px; }
+.tb .target { justify-content: center; gap: 6px; margin: 6px 0; }
+.tb .chip.mine { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.tb .chip.mine button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 0; }

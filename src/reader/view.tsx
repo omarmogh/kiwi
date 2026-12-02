@@ -298,9 +298,16 @@ export function Reader(P: PaneProps) {
     });
   };
 
-  // Remember the page.
+  // Remember the page; a new page you settle on counts toward a focus sprint.
+  const counted = useRef(page);
   useEffect(() => {
-    const t = setTimeout(() => P.onPage(page), 600);
+    const t = setTimeout(() => {
+      P.onPage(page);
+      if (page > counted.current) {
+        counted.current = page;
+        if (inTauri) call("focus_page").catch(() => {});
+      }
+    }, 600);
     return () => clearTimeout(t);
   }, [page]);
 

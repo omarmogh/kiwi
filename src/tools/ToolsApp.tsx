@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
-import { TOOL_TABS } from "../shared/tools";
+import { BETA, TOOL_TABS } from "../shared/tools";
+import { Px } from "../shared/Px";
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
@@ -144,11 +145,12 @@ export function ToolsApp() {
         {!editing && (
           <nav>
             {nav.map((id) => {
-              const [, emoji, name] = info(id);
+              const [, icon, name] = info(id);
               return (
                 <button key={id} className={tab === id ? "on" : ""} onClick={() => go(id)} title={name}>
-                  <span>{emoji}</span>
-                  {name}
+                  <Px id={icon} size={24} />
+                  <span className="nm">{name}</span>
+                  {BETA.has(id) && <em className="beta">beta</em>}
                   {live[id] && <i />}
                 </button>
               );
@@ -160,6 +162,12 @@ export function ToolsApp() {
             <Customize order={order} hidden={layout.hidden} save={setLayout} done={() => setEditing(false)} />
           ) : (
             <div className="pane" key={tab}>
+              {BETA.has(tab) && (
+                <div className="betanote">
+                  <em className="beta" style={{ margin: 0 }}>beta</em>
+                  <span>Still being worked on. It may change, and feedback helps.</span>
+                </div>
+              )}
               {tab === "focus" && <Productivity f={focus} set={setFocus} mode={mode} setMode={setMode} />}
               {tab === "timer" && <Timers items={items} />}
               {tab === "tasks" && <Tasks items={items} />}
@@ -223,13 +231,13 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
       <p className="ref">Tick the tools you want and drag ⠿ to reorder. Hidden tools still open from Spotlight.</p>
       <div className="custom" ref={list}>
         {shown.map((id) => {
-          const [, emoji, name] = TABS.find((t) => t[0] === id)!;
+          const [, icon, name] = TABS.find((t) => t[0] === id)!;
           const on = !hidden.includes(id);
           return (
             <div key={id} className={`row ${on ? "" : "off"} ${dragging === id ? "drag" : ""}`}>
               <input type="checkbox" checked={on} disabled={on && left <= 1} onChange={() => toggle(id)} />
-              <span className="emoji">{emoji}</span>
-              <span className="grow">{name}</span>
+              <Px id={icon} size={20} />
+              <span className="grow">{name}{BETA.has(id) && <em className="beta">beta</em>}</span>
               <span className="handle" title="Drag to reorder" onPointerDown={(e) => grab(e, id)} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>⠿</span>
             </div>
           );

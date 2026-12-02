@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
+import { Px } from "../shared/Px";
 
 type Note = { id: string; text: string; pinned?: boolean; updated: number };
 
@@ -86,7 +87,7 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
         <div className="row">
           <button className="btn ghost" onClick={() => { if (!note.text.trim()) setNotes((ns) => ns.filter((n) => n.id !== note.id)); setOpen(null); }}>‹ Notes</button>
           <span className="grow" />
-          <button className="btn ghost" title={note.pinned ? "Unpin" : "Pin to top"} onClick={() => edit({ pinned: !note.pinned })}>{note.pinned ? "📌 Pinned" : "📌 Pin"}</button>
+          <button className="btn ghost" title={note.pinned ? "Unpin" : "Pin to top"} onClick={() => edit({ pinned: !note.pinned })}><Px id="pin" size={16} />{note.pinned ? "Pinned" : "Pin"}</button>
           <button className="btn ghost" title="Copy" onClick={() => navigator.clipboard.writeText(note.text)}>Copy</button>
           <button className="btn ghost danger" onClick={() => { setNotes((ns) => ns.filter((n) => n.id !== note.id)); setOpen(null); }}>Delete</button>
         </div>
@@ -119,7 +120,7 @@ function Pad({ onOpen }: { onOpen: (open: boolean) => void }) {
         <div className="list">
           {shown.map((n) => (
             <div className="noteitem" key={n.id} onClick={() => setOpen(n.id)}>
-              <div className="row"><div className="t grow">{n.pinned ? "📌 " : ""}{title(n.text)}</div><span className="small muted">{ago(n.updated)}</span></div>
+              <div className="row"><div className="t grow">{n.pinned && <Px id="pin" size={14} className="inl" />}{title(n.text)}</div><span className="small muted">{ago(n.updated)}</span></div>
               <div className="p">{preview(n.text)}</div>
             </div>
           ))}

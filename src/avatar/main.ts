@@ -2,6 +2,7 @@
 import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
+import { pxImg } from "../shared/pxicons";
 import { bench, bird, branch, paint, perch, restPose, PROPS, HIT, SIZE, type Pose } from "./sprite";
 
 /**
@@ -1727,12 +1728,12 @@ function showOrbit() {
   const spread = Math.min(160, 38 * (n - 1));
   const sa = safeArea();
   orbit.replaceChildren(
-    ...tabs.map(([id, emoji, name], i) => {
+    ...tabs.map(([id, icon, name], i) => {
       const a = ((-90 + (n > 1 ? -spread / 2 + (spread * i) / (n - 1) : 0)) * Math.PI) / 180;
       const b = document.createElement("button");
-      b.textContent = emoji;
+      b.replaceChildren(pxImg(icon, Math.round(d * 0.62)));
       b.title = name;
-      b.style.cssText = `width:${d}px;height:${d}px;font-size:${Math.round(d * 0.52)}px;transition-delay:${i * 35}ms;` +
+      b.style.cssText = `width:${d}px;height:${d}px;transition-delay:${i * 35}ms;` +
         `left:${Math.round(clamp(cx + R * Math.cos(a) - d / 2, sa.l, sa.r - d))}px;top:${Math.round(clamp(cy + R * Math.sin(a) - d / 2, sa.t, innerHeight - d - 4))}px`;
       b.addEventListener("click", (e) => {
         e.stopPropagation();

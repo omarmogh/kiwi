@@ -1,42 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
 import { Anki } from "./Anki";
+import { Px } from "../shared/Px";
+import { label, preview, recallNow, type Grade, type Memory } from "./fsrs";
 
-type Card = { id: string; f: string; b: string; due: number; ivl: number; ease: number; reps: number; lapses: number };
-type Deck = { id: string; name: string; cards: Card[] };
+type Card = Memory & { id: string; f: string; b: string };
+type Deck = { id: string; name: string; cards: Card[]; retention?: number };
 
-const DAY = 86_400_000;
 const NEW_PER_SESSION = 20;
+const RETENTIONS = [0.85, 0.9, 0.95];
 
-const newCard = (f: string, b: string): Card => ({ id: uid(), f, b, due: 0, ivl: 0, ease: 2.5, reps: 0, lapses: 0 });
+const newCard = (f: string, b: string): Card => ({ id: uid(), f, b, due: 0, ivl: 0, reps: 0, lapses: 0, state: "new" });
 
-/** SM-2 style scheduling. Grade: 0 again, 1 hard, 2 good, 3 easy. */
-function schedule(c: Card, g: number, now = Date.now()): Card {
-  let { ivl, ease, reps, lapses } = c;
-  if (g === 0) {
-    return { ...c, reps: 0, lapses: lapses + 1, ivl: 0, ease: Math.max(1.3, ease - 0.2), due: now + 10 * 60_000 };
-  }
-  if (g === 1) {
-    ivl = reps === 0 ? 1 : Math.max(ivl + 1, ivl * 1.2);
-    ease = Math.max(1.3, ease - 0.15);
-  } else if (g === 2) {
-    ivl = reps === 0 ? 1 : reps === 1 ? 3 : Math.max(ivl + 1, ivl * ease);
-  } else {
-    ivl = reps === 0 ? 4 : Math.max(ivl + 2, ivl * ease * 1.3);
-    ease += 0.15;
-  }
-  ivl = Math.min(3650, Math.round(ivl));
-  return { ...c, ivl, ease, reps: reps + 1, lapses, due: now + ivl * DAY };
-}
-
-function span(c: Card, g: number) {
-  if (g === 0) return "10 min";
-  const d = schedule(c, g).ivl;
-  return d < 30 ? `${d}d` : d < 365 ? `${Math.round(d / 30)}mo` : `${(d / 365).toFixed(1)}y`;
-}
-
-const isDue = (c: Card, now: number) => c.reps > 0 || c.lapses > 0 ? c.due <= now : false;
-const isNew = (c: Card) => c.reps === 0 && c.lapses === 0;
+const isNew = (c: Card) => (c.state ? c.state === "new" : c.reps === 0 && c.lapses === 0);
+const isDue = (c: Card, now: number) => !isNew(c) && c.due <= now;
 
 function parse(text: string): [string, string][] {
   return text
@@ -74,7 +51,13 @@ export function Cards() {
 }
 
 function counts(d: Deck, now = Date.now()) {
-  return { due: d.cards.filter((c) => isDue(c, now)).length, fresh: d.cards.filter(isNew).length };
+  const r = d.cards.map((c) => recallNow(c, now)).filter((x): x is number => x != null);
+  return {
+    due: d.cards.filter((c) => isDue(c, now)).length,
+    fresh: d.cards.filter(isNew).length,
+    /** Average predicted recall of the cards you've seen, right now. */
+    memory: r.length ? r.reduce((a, x) => a + x, 0) / r.length : null,
+  };
 }
 
 function DeckList({ decks, open, add }: { decks: Deck[]; open: (id: string) => void; add: (name: string) => void }) {
@@ -91,7 +74,7 @@ function DeckList({ decks, open, add }: { decks: Deck[]; open: (id: string) => v
             const c = counts(d);
             return (
               <div className="deck" key={d.id} onClick={() => open(d.id)}>
-                <span style={{ fontSize: 20 }}>🗂️</span>
+                <Px id="cards" size={24} />
                 <div className="grow"><div className="n">{d.name}</div><div className="small muted">{d.cards.length} cards · {c.fresh} new</div></div>
                 <span className={`badge ${c.due ? "" : "zero"}`}>{c.due} due</span>
               </div>
@@ -105,7 +88,7 @@ function DeckList({ decks, open, add }: { decks: Deck[]; open: (id: string) => v
           onKeyDown={(e) => e.key === "Enter" && name.trim() && (add(name.trim()), setName(""))} />
         <button className="btn pri" disabled={!name.trim()} onClick={() => { add(name.trim()); setName(""); }}>Create</button>
       </div>
-      <p className="ref">Spaced repetition: cards you know come back less often, ones you miss come back soon.</p>
+      <p className="ref">Scheduled with FSRS-6, the open memory model Anki uses: each card gets its own forgetting curve, and comes back just before you'd forget it.</p>
     </>
   );
 }
@@ -138,11 +121,19 @@ function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (
       <div className="stats">
         <div className="stat"><b className="num">{c.due}</b><span>due</span></div>
         <div className="stat"><b className="num">{c.fresh}</b><span>new</span></div>
-        <div className="stat"><b className="num">{deck.cards.length}</b><span>total</span></div>
+        <div className="stat" title="Average chance you'd recall a card you've studied, if asked right now"><b className="num">{c.memory == null ? "–" : `${Math.round(c.memory * 100)}%`}</b><span>memory</span></div>
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className="small muted grow">Target recall <span title="Higher means more reviews but fewer forgotten cards">ⓘ</span></span>
+        <span className="seg mini">
+          {RETENTIONS.map((r) => (
+            <button key={r} className={(deck.retention ?? 0.9) === r ? "on" : ""} onClick={() => update((d) => ({ ...d, retention: r }))}>{Math.round(r * 100)}%</button>
+          ))}
+        </span>
       </div>
       <div className="sp" />
       <button className="btn pri big" style={{ width: "100%" }} disabled={n === 0} onClick={study}>
-        {n === 0 ? "Nothing due. Nice work 🌿" : `Study ${n} card${n === 1 ? "" : "s"}`}
+        {n === 0 ? "Nothing due. Nice work" : `Study ${n} card${n === 1 ? "" : "s"}`}
       </button>
 
       <h4>Add a card</h4>
@@ -176,7 +167,7 @@ function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (
                   <div className="t">{x.f}</div>
                   <div className="due">{x.b}</div>
                 </div>
-                <span className="small muted">{isNew(x) ? "new" : x.due <= Date.now() ? "due" : `${x.ivl}d`}</span>
+                <span className="small muted" title={x.s ? `Stability ${x.s.toFixed(1)} days · difficulty ${(x.d ?? 5).toFixed(1)}/10` : undefined}>{isNew(x) ? "new" : x.due <= Date.now() ? "due" : label(x)}</span>
                 <button className="x" title="Delete" onClick={() => update((d) => ({ ...d, cards: d.cards.filter((y) => y.id !== x.id) }))}>✕</button>
               </div>
             ))}
@@ -207,13 +198,17 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
   const [right, setRight] = useState(0);
   const card = deck.cards.find((c) => c.id === queue[0]);
 
-  const grade = (g: number) => {
-    if (!card) return;
-    const next = schedule(card, g);
+  const retention = deck.retention ?? 0.9;
+  const outcomes = card ? preview(card, retention) : null;
+  const grade = (i: number) => {
+    if (!card || !outcomes) return;
+    const g = (i + 1) as Grade;
+    const next = outcomes[g];
     if (inTauri) call("focus_card").catch(() => {}); // for the peak-hours heatmap
     update((d) => ({ ...d, cards: d.cards.map((c) => (c.id === card.id ? next : c)) }));
-    setQueue((q) => (g === 0 ? [...q.slice(1), q[0]] : q.slice(1)));
-    if (g > 0) setRight((r) => r + 1);
+    // Still in a short learning step: it comes back later this session.
+    setQueue((q) => (next.ivl === 0 ? [...q.slice(1), q[0]] : q.slice(1)));
+    if (next.ivl > 0) setRight((r) => r + 1);
     setFlipped(false);
   };
 
@@ -231,7 +226,7 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
   if (!card) {
     return (
       <div className="empty">
-        <div style={{ fontSize: 44 }}>🎉</div>
+        <Px id="sparkle" size={48} />
         <b>Session done!</b>
         {total} card{total === 1 ? "" : "s"} reviewed.
         <div className="sp" />
@@ -257,7 +252,7 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
       {flipped ? (
         <div className="grades">
           {["Again", "Hard", "Good", "Easy"].map((l, i) => (
-            <button key={l} className={`g${i}`} onClick={() => grade(i)}>{l}<small>{span(card, i)}</small></button>
+            <button key={l} className={`g${i}`} onClick={() => grade(i)}>{l}<small>{outcomes ? label(outcomes[(i + 1) as Grade]) : ""}</small></button>
           ))}
         </div>
       ) : (

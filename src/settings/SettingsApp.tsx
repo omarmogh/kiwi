@@ -29,9 +29,8 @@ const PAGES = [
   ["keys", "⌨️", "Shortcuts", "Click a shortcut, then press the keys you want."],
   ["focus", "🎯", "Focus", "Help staying on task during a sprint."],
   ["fav", "⭐", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and hover over Kiwi.`],
-  ["spot", "🔎", "Spotlight", "One box for apps, files, books, words and quick answers."],
+  ["spot", "🔎", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
   ["read", "🌙", "Reading", "Comfort for long nights with scanned textbooks."],
-  ["lib", "📚", "Library", "Your textbooks, indexed on this computer for Spotlight and peeks."],
   ["phone", "📱", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
   ["about", "ℹ️", "About", "Version and privacy."],
 ] as const;
@@ -188,7 +187,6 @@ export function SettingsApp() {
         {page === "fav" && <FavPage st={st} set={set} say={say} />}
         {page === "spot" && <SpotPage st={st} set={set} />}
         {page === "read" && <ReadPage st={st} set={set} />}
-        {page === "lib" && <LibraryPage />}
         {page === "phone" && <PhonePage st={st} set={set} />}
         {page === "about" && <AboutPage />}
       </main>
@@ -379,6 +377,7 @@ function SpotPage({ st, set }: P) {
         </Row>
         {dict !== "idle" && dict !== "busy" && dict !== "ok" && <p className="warn">{dict}</p>}
       </Card>
+      <LibraryPage />
       <Card title="Things to type">
         <dl className="cheat">
           <dt>serendipity</dt><dd>then “Look up definition”</dd>
@@ -503,7 +502,8 @@ function LibraryPage() {
     return () => off?.();
   }, []);
   return (
-    <Card>
+    <Card title="Search inside your books">
+      <p className="hint">Spotlight finds any PDF by its name on its own. Books you add here also get every page read and indexed, so typing a word or phrase finds the exact page it's on (and “peek guyton 143” works). Best for textbooks you study from.</p>
       {books.length === 0 && <p className="hint">No books yet. PDF, EPUB, TXT and MD all work.</p>}
       <ul className="books">
         {books.map((b) => (

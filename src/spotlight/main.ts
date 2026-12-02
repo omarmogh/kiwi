@@ -240,7 +240,20 @@ function preview(e: Entry) {
 pv.addEventListener("click", (e) => {
   const el = e.target as HTMLElement;
   const r = rows[sel];
-  if (el.closest(".say") && r?.type === "dict") {
+  const d = pdfOf(r);
+  const fl = el.closest<HTMLElement>("[data-flip]");
+  const act = el.closest<HTMLElement>("[data-pdf]");
+  if (d && fl) {
+    flip = { path: d.path, page: Math.max(1, pdfPage(d) + Number(fl.dataset.flip)) };
+    pv.innerHTML = pdfPreview(d);
+    loadThumb(d.path, flip.page);
+  } else if (d && act) {
+    const page = pdfPage(d);
+    if (act.dataset.pdf === "page") call("pin_pdf_page", { path: d.path, page }).catch(() => {});
+    else call("spotlight_open", { kind: "book", target: d.path, page, reveal: false }).catch(() => {});
+    hide();
+    return;
+  } else if (el.closest(".say") && r?.type === "dict") {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(r.e.word);
     u.lang = "en-GB";
@@ -302,8 +315,11 @@ function icon(r: Row): string {
   switch (it.kind) {
     case "suggest":
       return `<i class="ic plain">${SVG.search}</i>`;
-    case "app":
+    case "app": {
+      const src = appIcons.get(it.target);
+      if (src) return `<i class="ic app img"><img src="${src}" alt=""></i>`;
       return `<i class="ic app" style="--h:${hue(it.title)}">${it.title.trim()[0]?.toUpperCase() ?? "?"}</i>`;
+    }
     case "folder":
       return `<i class="ic folder">${SVG.folder}</i>`;
     case "book":
@@ -364,6 +380,73 @@ function render() {
   card.classList.toggle("open", !!input.value.trim());
   footer();
   side();
+  loadIcons();
+}
+
+// ---------------------------------------------------------------- app icons
+
+/** AUMID -> PNG data URL ("" = none, keep the letter). Extracted once by Windows' shell. */
+const appIcons = new Map<string, string>();
+let iconsBusy = false;
+async function loadIcons() {
+  if (!inTauri || iconsBusy) return;
+  const ids = (lanes.apps ?? []).flatMap((r) => (r.type === "item" && !appIcons.has(r.item.target) ? [r.item.target] : []));
+  if (!ids.length) return;
+  iconsBusy = true;
+  const got = await call<Record<string, string>>("app_icons", { ids }).catch(() => ({}) as Record<string, string>);
+  iconsBusy = false;
+  for (const id of ids) appIcons.set(id, got[id] ?? "");
+  list.querySelectorAll<HTMLElement>(".row").forEach((el) => {
+    const r = rows[Number(el.dataset.i)];
+    if (r?.type === "item" && r.item.kind === "app" && appIcons.get(r.item.target)) el.querySelector(".ic")!.outerHTML = icon(r);
+  });
+  loadIcons(); // anything that arrived meanwhile
+}
+
+// ---------------------------------------------------------------- pdf peek
+
+/** The PDF (and page) a row stands for: a library hit, or a .pdf file. */
+function pdfOf(r: Row | undefined): { path: string; page: number; title: string } | null {
+  if (r?.type !== "item") return null;
+  const it = r.item;
+  if (it.kind === "book" && /\.pdf$/i.test(it.target)) return { path: it.target, page: it.page || 1, title: it.title };
+  if (it.kind === "file" && /\.pdf$/i.test(it.target)) return { path: it.target, page: 1, title: it.title };
+  return null;
+}
+type Thumb = { url: string; pages: number };
+const thumbs = new Map<string, Thumb | string>();
+/** Page the preview shows, once you flip with the arrows (per PDF). */
+let flip: { path: string; page: number } | null = null;
+let thumbTimer = 0;
+
+function pdfPreview(d: { path: string; page: number; title: string }) {
+  const page = flip?.path === d.path ? flip.page : d.page;
+  const t = thumbs.get(`${d.path}#${page}`);
+  const pages = typeof t === "object" ? t.pages : 0;
+  const body = t == null ? `<div class="skel"><i></i><i></i><i style="width:70%"></i></div>` : typeof t === "string" ? `<p class="wnone">${esc(t)}</p>` : `<img src="${t.url}" alt="">`;
+  const folder = d.path.split(/[\\/]/).slice(-2, -1)[0] ?? "";
+  return `<div class="pdfh">${esc(d.title)}</div><div class="pdfs">PDF page ${page}${pages ? ` of ${pages}` : ""}${folder ? ` · ${esc(folder)}` : ""}</div>
+    <div class="acts"><button class="main" data-pdf="page">Just this page<small>floats on top of everything</small></button><button data-pdf="full">Open the full PDF<small>at this page</small></button></div>
+    <div class="page"><button class="nav l" data-flip="-1" ${page <= 1 ? "disabled" : ""}>‹</button>${body}<button class="nav r" data-flip="1" ${pages && page >= pages ? "disabled" : ""}>›</button></div>`;
+}
+
+function loadThumb(path: string, page: number) {
+  const k = `${path}#${page}`;
+  if (thumbs.has(k)) return;
+  clearTimeout(thumbTimer);
+  thumbTimer = window.setTimeout(async () => {
+    const r = await call<Thumb>("pdf_thumb", { path, page }).catch((e) => String(e));
+    thumbs.set(k, r);
+    const d = pdfOf(rows[sel]);
+    if (d?.path === path) {
+      pv.innerHTML = pdfPreview(d);
+      fit();
+    }
+  }, 160);
+}
+
+function pdfPage(d: { path: string; page: number }) {
+  return flip?.path === d.path ? flip.page : d.page;
 }
 
 type Hit = { title: string; url: string; site: string; snippet: string };
@@ -411,8 +494,14 @@ function loadPeek(q: string) {
 function side() {
   const r = rows[sel];
   const q = webQuery(r);
-  const on = r?.type === "dict" || (!!q && inTauri);
-  if (r?.type === "dict") {
+  const d = inTauri ? pdfOf(r) : null;
+  const on = r?.type === "dict" || (!!q && inTauri) || !!d;
+  if (flip && flip.path !== d?.path) flip = null;
+  if (d) {
+    pv.innerHTML = pdfPreview(d);
+    pv.scrollTop = 0;
+    loadThumb(d.path, pdfPage(d));
+  } else if (r?.type === "dict") {
     pv.innerHTML = preview(r.e);
     pv.scrollTop = 0;
     upgrade(r.e);

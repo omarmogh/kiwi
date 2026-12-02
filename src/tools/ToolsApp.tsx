@@ -78,8 +78,23 @@ function WeatherChip() {
   );
 }
 
+/** A popped-out window shows one tool: `#tool-cards:pop` or `#tool-cards:full`. */
+const SOLO = (() => {
+  const m = /^#tool-([a-z]+):?(pop|full)?/.exec(location.hash);
+  return m && isTab(m[1]) ? { tab: m[1] as Tab, full: m[2] === "full" } : null;
+})();
+
+const I = {
+  pop: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="12" height="12" rx="2" /><path d="M10 4h10v10M20 4l-8 8" /></svg>,
+  full: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>,
+  small: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>,
+  dock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M14 13l-3 3 3 3" /></svg>,
+  close: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>,
+};
+
 export function ToolsApp() {
-  const [tab, setTab] = useState<Tab>(() => remembered("kiwi.tools.tab", isTab, "focus"));
+  const [tab, setTab] = useState<Tab>(() => SOLO?.tab ?? remembered("kiwi.tools.tab", isTab, "focus"));
+  const [full, setFull] = useState(!!SOLO?.full);
   const [mode, setModeState] = useState<Mode>(() => remembered("kiwi.tools.mode", isMode, "pomo"));
   const [layout, setLayout] = useStore<Layout>("toolbox", LAYOUT);
   const [editing, setEditing] = useState(false);
@@ -88,6 +103,7 @@ export function ToolsApp() {
   const items = useAgenda();
 
   const go = (t: Tab) => {
+    if (SOLO) return;
     setTab(t);
     setEditing(false);
     remember("kiwi.tools.tab", t);
@@ -103,11 +119,20 @@ export function ToolsApp() {
     if (m) setMode(m);
   };
 
+  const closeMe = () => (SOLO ? call("pop_tool", { tab: SOLO.tab, mode: "close" }) : call("close_toolbox"));
+  const pop = (mode: "pop" | "full") => call("pop_tool", { tab, mode });
+  const resize = (e: React.PointerEvent) => {
+    if (e.button !== 0 || full) return;
+    e.preventDefault();
+    import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().startResizeDragging("SouthEast"));
+  };
+
   useEffect(() => {
+    if (SOLO) document.title = `Kiwi · ${TABS.find((t) => t[0] === SOLO.tab)![2]}`;
     let off: (() => void) | undefined;
-    listen<string>("tools://open", (e) => open(e.payload)).then((u) => (off = u));
+    if (!SOLO) listen<string>("tools://open", (e) => open(e.payload)).then((u) => (off = u));
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) call("close_toolbox");
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) closeMe();
     };
     window.addEventListener("keydown", key);
     return () => {
@@ -128,6 +153,54 @@ export function ToolsApp() {
     timer: items.some((i) => i.kind === "timer" && i.paused == null),
   };
 
+  const pane = (
+    <div className="pane" key={tab}>
+      {BETA.has(tab) && (
+        <div className="betanote">
+          <em className="beta" style={{ margin: 0 }}>beta</em>
+          <span>Still being worked on. It may change, and feedback helps.</span>
+        </div>
+      )}
+      {tab === "focus" && <Productivity f={focus} set={setFocus} mode={mode} setMode={setMode} />}
+      {tab === "timer" && <Timers items={items} />}
+      {tab === "tasks" && <Tasks items={items} />}
+      {tab === "cards" && <Cards />}
+      {tab === "notes" && <Notes />}
+      {tab === "calc" && <Calc />}
+      {tab === "convert" && <Convert />}
+      {tab === "countdown" && <Countdown />}
+      {tab === "sounds" && <Sounds />}
+      {tab === "vault" && <Vault onEdit={(i) => { setIncoming(i); if (!SOLO) go("studio"); }} />}
+      {tab === "studio" && <Studio incoming={incoming} />}
+      {tab === "pdf" && <Pdf />}
+      {tab === "calendar" && <Calendar />}
+    </div>
+  );
+
+  if (SOLO) {
+    const [, icon, name] = info(tab);
+    const mode2 = (f: boolean) => {
+      setFull(f);
+      pop(f ? "full" : "pop");
+    };
+    return (
+      <div className={`tb solo ${full ? "full" : ""}`}>
+        <div className="card">
+          <header data-tauri-drag-region onDoubleClick={(e) => e.target === e.currentTarget && mode2(!full)}>
+            <Px id={icon} size={24} />
+            <b data-tauri-drag-region>{name}</b>
+            {live[tab] && <i className="livedot" title="Running" />}
+            <button className="ic" title="Back into the toolbox" onClick={() => { call("open_toolbox", { tab }); closeMe(); }}>{I.dock}</button>
+            <button className="ic" title={full ? "Shrink to a popup" : "Full screen"} onClick={() => mode2(!full)}>{full ? I.small : I.full}</button>
+            <button className="ic" title="Close (Esc)" onClick={closeMe}>{I.close}</button>
+          </header>
+          <main className={full ? "wide" : ""}>{pane}</main>
+          {!full && <span className="grip" onPointerDown={resize} title="Drag to resize" />}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="tb">
       <div className="card">
@@ -138,9 +211,13 @@ export function ToolsApp() {
           <button className={`ic ${editing ? "on" : ""}`} title="Choose and order tools" onClick={() => setEditing(!editing)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
           </button>
-          <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+          {!editing && (
+            <>
+              <button className="ic" title={`Pop ${info(tab)[2]} out into its own window`} onClick={() => pop("pop")}>{I.pop}</button>
+              <button className="ic" title={`Open ${info(tab)[2]} full screen`} onClick={() => pop("full")}>{I.full}</button>
+            </>
+          )}
+          <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>{I.close}</button>
         </header>
         {!editing && (
           <nav>
@@ -161,27 +238,7 @@ export function ToolsApp() {
           {editing ? (
             <Customize order={order} hidden={layout.hidden} save={setLayout} done={() => setEditing(false)} />
           ) : (
-            <div className="pane" key={tab}>
-              {BETA.has(tab) && (
-                <div className="betanote">
-                  <em className="beta" style={{ margin: 0 }}>beta</em>
-                  <span>Still being worked on. It may change, and feedback helps.</span>
-                </div>
-              )}
-              {tab === "focus" && <Productivity f={focus} set={setFocus} mode={mode} setMode={setMode} />}
-              {tab === "timer" && <Timers items={items} />}
-              {tab === "tasks" && <Tasks items={items} />}
-              {tab === "cards" && <Cards />}
-              {tab === "notes" && <Notes />}
-              {tab === "calc" && <Calc />}
-              {tab === "convert" && <Convert />}
-              {tab === "countdown" && <Countdown />}
-              {tab === "sounds" && <Sounds />}
-              {tab === "vault" && <Vault onEdit={(i) => { setIncoming(i); go("studio"); }} />}
-              {tab === "studio" && <Studio incoming={incoming} />}
-              {tab === "pdf" && <Pdf />}
-              {tab === "calendar" && <Calendar />}
-            </div>
+            pane
           )}
         </main>
       </div>

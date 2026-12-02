@@ -183,22 +183,51 @@ pub async fn peek_page(app: AppHandle, book: String, page: i64) -> Result<(), St
     let a = app.clone();
     let png = blocking(move || {
         let b = find_book(&book).ok_or("no book in your library matches that")?;
-        let pdf = pdfium(&a)?;
-        let doc = open(pdf, Path::new(&b.path), None)?;
-        let n = doc.pages().len() as i64;
-        let i = crate::library::pdf_page(b.id, page).clamp(1, n.max(1)) - 1;
-        let p = doc.pages().get(i as i32).map_err(err)?;
-        let cfg = PdfRenderConfig::new().set_target_width(1100);
-        let img = p.render_with_config(&cfg).map_err(err)?.as_image().map_err(err)?.to_rgb8();
-        let (w, h) = (img.width(), img.height());
-        let mut out = Vec::new();
-        let mut enc = png::Encoder::new(&mut out, w, h);
-        enc.set_color(png::ColorType::Rgb);
-        enc.set_depth(png::BitDepth::Eight);
-        enc.write_header().and_then(|mut wr| wr.write_image_data(img.as_raw())).map_err(err)?;
-        Ok(out)
+        page_png(&a, &b.path, crate::library::pdf_page(b.id, page), 1100).map(|(png, _)| png)
     })
     .await?;
+    let (w, h) = crate::studio::png_size(&png).ok_or("render failed")?;
+    crate::pin::open(&app, w, h, &png)
+}
+
+/// PDF page `page` (1-based, as stored in the file) as a PNG `width` wide,
+/// plus the PDF's page count.
+fn page_png(app: &AppHandle, path: &str, page: i64, width: i32) -> Result<(Vec<u8>, i64), String> {
+    let pdf = pdfium(app)?;
+    let doc = open(pdf, Path::new(path), None)?;
+    let n = doc.pages().len() as i64;
+    let i = page.clamp(1, n.max(1)) - 1;
+    let p = doc.pages().get(i as i32).map_err(err)?;
+    let cfg = PdfRenderConfig::new().set_target_width(width);
+    let img = p.render_with_config(&cfg).map_err(err)?.as_image().map_err(err)?.to_rgb8();
+    let (w, h) = (img.width(), img.height());
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header().and_then(|mut wr| wr.write_image_data(img.as_raw())).map_err(err)?;
+    Ok((out, n))
+}
+
+#[derive(serde::Serialize)]
+pub struct Thumb {
+    url: String,
+    pages: i64,
+}
+
+/// A small render of one page for Spotlight's side panel.
+#[tauri::command]
+pub async fn pdf_thumb(app: AppHandle, path: String, page: i64) -> Result<Thumb, String> {
+    use base64::Engine;
+    let (png, pages) = blocking(move || page_png(&app, &path, page, 460)).await?;
+    Ok(Thumb { url: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)), pages })
+}
+
+/// Just that one page, in a floating pin.
+#[tauri::command]
+pub async fn pin_pdf_page(app: AppHandle, path: String, page: i64) -> Result<(), String> {
+    let a = app.clone();
+    let (png, _) = blocking(move || page_png(&a, &path, page, 1100)).await?;
     let (w, h) = crate::studio::png_size(&png).ok_or("render failed")?;
     crate::pin::open(&app, w, h, &png)
 }

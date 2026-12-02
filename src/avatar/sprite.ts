@@ -38,7 +38,58 @@ export const PALETTE: Record<string, string> = {
   y: "#ffd84a", // "!" and notes
   p: "#ff9bd2", // ball
   q: "#7fd3ff", // ball stripe
+  // phoenix fire and his golden rod
+  x: "#ff3b1f", // flame red
+  f: "#ff8a1a", // flame orange
+  e: "#ffd23f", // flame yellow
+  W: "#fff6c8", // white-hot
+  j: "#c98a12", // gold
+  J: "#ffe27a", // gold shine
+  V: "#b05cff", // gem
 };
+
+/** Kiwi as a phoenix: the same drawing, re-inked in fire. */
+export const PHOENIX: Record<string, string> = {
+  ...PALETTE,
+  o: "#3b0f12",
+  G: "#ff7a1a",
+  H: "#ffd23f",
+  S: "#e5383b",
+  D: "#9e1f2a",
+  Y: "#ffb347",
+  N: "#ff4f1f",
+  R: "#ffd84a",
+  L: "#fff3b0",
+  r: "#b06a00",
+  k: "#2a0a0a",
+  P: "#ffd23f",
+  O: "#ff2d2d",
+  T: "#ff3b1f",
+  U: "#ffd23f",
+  F: "#7a2d18",
+};
+
+/** Flame crest over his crown (3 flicker frames, 8x5; bottom row sits on the crown). */
+export const CREST = [
+  ["...e....", "..eWe.e.", ".efWfef.", ".fxffxf.", "..xxxx.."],
+  ["....e...", ".e.eWe..", ".fefWfe.", ".fxfxff.", "..xxxx.."],
+  ["..e..e..", ".eWeeWe.", ".fefefe.", ".fxfxxf.", "..xxxx.."],
+];
+
+/** Streaming tail fire, drawn just behind his tail (2 frames, 7x6, facing right). */
+export const TAILFIRE = [
+  ["....xf.", "..xxffe", ".xffeeW", "xffe.e.", ".fe....", "e......"],
+  ["...xf..", ".xxffe.", "xfffeeW", ".fee.e.", "fe.....", ".e....."],
+];
+
+/** The phoenix's majestic golden rod: a perch with a gem, 18 wide. Top surface is row 2. */
+export function rod(height: number): string[] {
+  const rows = [".J......VV......J.", "JjJ....VWVV....JjJ", "JJJJJJJJJJJJJJJJJJ", "ojjjjjjjjjjjjjjjjo", ".oooooooJjooooooo."];
+  const pole = height - rows.length - 4;
+  for (let i = 0; i < pole; i++) rows.push(i === Math.floor(pole / 2) ? "......oJJjjo......" : ".......oJjo.......");
+  rows.push(".......oJjo.......", ".....ojJJJjjo.....", "....oJJJJJjjjo....", "...oooooooooooo...");
+  return rows;
+}
 
 // Head: rows 0-11. Body: rows 12-23.
 const HEAD = [
@@ -271,6 +322,11 @@ export const PROPS: Record<string, string[]> = {
   Z: ["zzzz", "..z.", ".z..", "zzzz"],
   bang: ["y", "y", "y", ".", "y"],
   note: [".yy", ".y.", "yy."],
+  ember: ["e"],
+  ember2: ["f"],
+  spark: [".e.", "eWe", ".e."],
+  fire: [".e.", "efe", "fxf", ".x."],
+  feather: ["...J", "..Jj", ".Jjf", "Jjf.", "jf..", "m..."],
   dot: ["y"],
   huff: ["z.z", ".z."],
   drop: [".q.", "qzq", ".q."],
@@ -344,13 +400,14 @@ export function paint(
   x: number,
   y: number,
   flip = false,
+  pal: Record<string, string> = PALETTE,
 ) {
   const h = rows.length;
   for (let r = 0; r < h; r++) {
     const row = rows[r];
     const w = row.length;
     for (let c = 0; c < w; c++) {
-      const col = PALETTE[row[c]];
+      const col = pal[row[c]];
       if (!col) continue;
       ctx.fillStyle = col;
       ctx.fillRect(x + (flip ? w - 1 - c : c), y + r, 1, 1);

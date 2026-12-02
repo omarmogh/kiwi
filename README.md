@@ -42,6 +42,6 @@ Tauri 2 (Rust) + React/TypeScript + Vite. The site lives in `docs/` (GitHub Page
 .\scripts\release.ps1 -Version 0.3.0 -Notes "What changed"
 ```
 
-Leave out `-Version` to bump the last number. Add `-Urgent` for a fix that can't wait: installed copies check every hour and open Settings on the update.
+Leave out `-Version` to bump the last number. Add `-Urgent` for a fix that can't wait: installed copies (checking every 12 hours) open Settings on the update as soon as they see it.
 
 Builds, signs with the local updater key (`~\.kiwi-release\updater.key`, never committed), uploads the installer and `latest.json`, and pushes.

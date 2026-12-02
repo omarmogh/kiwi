@@ -2,14 +2,14 @@
 //! signed, installed from Settings).
 //!
 //! A release published with `release.ps1 -Urgent` (its notes start with
-//! "URGENT") is treated differently: Kiwi opens Settings on the update and
-//! checks for one every hour, so a bad bug can be fixed the same day.
+//! "URGENT") is treated differently: Kiwi opens Settings on the update as
+//! soon as it sees it, instead of just mentioning it.
 
 use std::{thread, time::Duration};
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
-/// A minute after start, and then every hour, asks GitHub whether there is
+/// A minute after start, and then every 12 hours, asks GitHub whether there is
 /// a newer version (one small JSON file). If so, the parrot mentions it once;
 /// installing happens in Settings, never by surprise.
 pub fn watch(app: &AppHandle) {
@@ -31,7 +31,7 @@ pub fn watch(app: &AppHandle) {
                     told = v;
                 }
             }
-            thread::sleep(Duration::from_secs(3600));
+            thread::sleep(Duration::from_secs(12 * 3600));
         }
     });
 }

@@ -88,6 +88,7 @@ function drawBird(cx: number, cy: number, k: number, pose: Pose, fire: boolean, 
   const d = Math.max(1, Math.round(k * dpr)) / dpr;
   const x = Math.round((cx - (bx + 12) * d) * dpr) / dpr;
   const y = Math.round((cy - (by + 12) * d) * dpr) / dpr;
+  ctx.imageSmoothingEnabled = false; // crisp square pixels at any size
   ctx.drawImage(sp, x, y, sp.width * d, sp.height * d);
 }
 

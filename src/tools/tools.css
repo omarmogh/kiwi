@@ -499,3 +499,11 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .strip .pg.gone img{opacity:.25;filter:grayscale(1)}
 .strip .pg.gone::after{content:"";position:absolute;left:10%;right:10%;top:45%;height:2px;background:#e5484d;transform:rotate(-30deg)}
 .strip .pg.drag{opacity:.4}
+/* Vault: quiz boxes over OCR'd labels */
+.tb .vault-big.occl{display:flex;justify-content:center}
+.occ-wrap{position:relative;display:inline-block;max-width:100%}
+.tb .vault-big .occ-wrap img{width:auto;max-width:100%}
+.occ{position:absolute;padding:0;border:2px solid #2b2140;border-radius:3px;background:#ffb43c;cursor:pointer;margin:-2px}
+.occ:hover{background:#ffc766}
+.occ.open{background:transparent;border-color:rgba(126,217,87,.9);cursor:default}
+.ocrtext{margin-top:6px}

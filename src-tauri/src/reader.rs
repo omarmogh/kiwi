@@ -300,6 +300,61 @@ pub async fn reader_page_text(path: String, page: i32) -> Result<String, String>
     .await
 }
 
+/// Where a cross-reference in the text points: "p. 412" (a printed page
+/// number) or "Figure 4.2" / "Table 3.1" (its caption). Returns the PDF page
+/// (0-based), or None. Remembers answers so hovering again is instant.
+#[tauri::command]
+pub async fn reader_xref(path: String, kind: String, label: String, near: i32) -> Result<Option<i32>, String> {
+    static SEEN: Mutex<Vec<(String, i32)>> = Mutex::new(Vec::new());
+    let key = format!("{path}|{kind}|{label}");
+    if let Some(&(_, p)) = SEEN.lock().unwrap().iter().find(|(k, _)| *k == key) {
+        return Ok((p >= 0).then_some(p));
+    }
+    let found = job(move |docs| {
+        let d = docs.get(&path)?;
+        let n = d.pages().len();
+        let text = |i: i32| d.pages().get(i).ok().and_then(|p| p.text().ok().map(|t| t.all())).unwrap_or_default();
+        if kind == "page" {
+            // Printed page n sits at PDF page n-1+offset; front matter makes the
+            // offset 0..~80. A page "is" n when a line of it is just "n".
+            let Ok(want) = label.parse::<i32>() else { return Ok(None) };
+            let is = |i: i32| text(i).lines().any(|l| l.trim() == label);
+            let tries = (0..80).map(|o| want - 1 + o).chain((1..10).map(|o| want - 1 - o));
+            let hit = tries.filter(|&i| i >= 0 && i < n).find(|&i| is(i));
+            return Ok(hit.or((want >= 1 && want <= n).then_some(want - 1)));
+        }
+        // A caption: a line that starts "Figure 4.2" / "Fig. 4.2" / "Table 4.2".
+        let words: &[&str] = if kind == "table" { &["table"] } else { &["figure", "fig.", "fig"] };
+        let lab = label.to_lowercase();
+        let is_caption = |i: i32| {
+            text(i).lines().any(|l| {
+                let l = l.trim_start().to_lowercase();
+                words.iter().any(|w| {
+                    l.strip_prefix(w)
+                        .and_then(|r| r.trim_start().strip_prefix(lab.as_str()))
+                        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+                })
+            })
+        };
+        // Search outwards from where you're reading; captions sit nearby.
+        for k in 0..n.min(400) {
+            for i in [near + k, near - k] {
+                if (k > 0 || i == near) && i >= 0 && i < n && is_caption(i) {
+                    return Ok(Some(i));
+                }
+            }
+        }
+        Ok(None)
+    })
+    .await?;
+    let mut seen = SEEN.lock().unwrap();
+    if seen.len() > 300 {
+        seen.clear();
+    }
+    seen.push((key, found.unwrap_or(-1)));
+    Ok(found)
+}
+
 #[derive(Serialize)]
 pub struct Found {
     page: i32,

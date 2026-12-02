@@ -1,4 +1,5 @@
 /** One PDF page: the picture, its text for selecting, links, form fields and your marks. */
+import { invoke } from "@tauri-apps/api/core";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Marks } from "./parts";
 import { cachedLayer, img, loadLayer, newId, ocrLayer, toPage, touches, type Ann, type Field, type Layer, type Link, type Pop, type Pt, type R4, type Sign, type Tool } from "./lib";
@@ -47,6 +48,24 @@ function natural(l: Layer) {
   return w;
 }
 
+/** "p. 412", "pages 12", "Fig. 4.2", "Figure 3", "Table 2.1". */
+const XREF = /\b(?:(pp?\.|pages?)\s*(\d{1,4})|(fig(?:ure)?s?\.?|tables?)\s*(\d+(?:[.\-–]\d+)*[a-z]?))/gi;
+/** The cross-reference under the mouse, if any. */
+function xrefAt(e: React.MouseEvent): { kind: string; label: string } | null {
+  const span = (e.target as HTMLElement).closest(".tl span");
+  if (!span?.textContent) return null;
+  const text = span.textContent;
+  const r = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+  const at = r && span.contains(r.startContainer) ? r.startOffset : -1;
+  for (const m of text.matchAll(XREF)) {
+    const a = m.index ?? 0, b = a + m[0].length;
+    if (at >= 0 && (at < a || at > b)) continue;
+    if (m[2]) return { kind: "page", label: m[2] };
+    return { kind: /^t/i.test(m[3]) ? "table" : "figure", label: m[4].replace("–", "-") };
+  }
+  return null;
+}
+
 const MARKUP = new Set<Tool>(["highlight", "underline", "strike"]);
 
 export const Page = memo(function Page({ path, i, pw, ph, x, y, w, h, rot, px, found, active, anns, tool, color, form, sign, ev }: Props) {
@@ -56,6 +75,7 @@ export const Page = memo(function Page({ path, i, pw, ph, x, y, w, h, rot, px, f
   const [box, setBox] = useState<[Pt, Pt] | null>(null);
   const [drag, setDrag] = useState<{ id: string; at: Pt } | null>(null);
   const hoverT = useRef(0);
+  const xref = useRef("");
   const swap = rot % 180 !== 0;
   // Size of the page itself (before turning it).
   const W = swap ? h : w,
@@ -178,7 +198,26 @@ export const Page = memo(function Page({ path, i, pw, ph, x, y, w, h, rot, px, f
           </div>
         )}
         <Marks anns={shown} w={pw} h={ph} onPin={pinDown} />
-        {spans && <div className="tl">{spans}</div>}
+        {spans && (
+          <div className="tl"
+            onMouseMove={tool === "select" ? (e) => {
+              const x = xrefAt(e);
+              const key = x ? `${x.kind}:${x.label}` : "";
+              if (key === xref.current) return;
+              xref.current = key;
+              clearTimeout(hoverT.current);
+              if (!x) return ev.linkHover(null, { x: 0, y: 0 });
+              const p = { x: e.clientX + 14, y: e.clientY + 170 };
+              hoverT.current = window.setTimeout(() => {
+                invoke<number | null>("reader_xref", { path, kind: x.kind, label: x.label, near: i })
+                  .then((pg) => pg != null && pg !== i && xref.current === key && ev.linkHover({ x: 0, y: 0, w: 0, h: 0, page: pg, uri: null }, p))
+                  .catch(() => {});
+              }, 400);
+            } : undefined}
+            onMouseLeave={() => { if (xref.current) { xref.current = ""; clearTimeout(hoverT.current); ev.linkHover(null, { x: 0, y: 0 }); } }}>
+            {spans}
+          </div>
+        )}
         {layer && tool === "select" && layer.links.length > 0 && (
           <div className="links">
             {layer.links.map((l, k) => (

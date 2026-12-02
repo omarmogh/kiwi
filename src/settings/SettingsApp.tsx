@@ -18,7 +18,7 @@ type Book = { id: number; title: string; path: string; pages: number; passages: 
 
 export const PAGES = [
   ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
-  ["care", "drop", "Wellbeing", "Where you are, prayer times, and gentle reminders in his speech bubble."],
+  ["care", "drop", "Wellbeing", "Gentle reminders in his speech bubble, and prayer times for your city."],
   ["keys", "keys", "Shortcuts", "What's on right now, and how to change it."],
   ["focus", "target", "Focus", "Help staying on task during a sprint."],
   ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
@@ -145,6 +145,17 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
   const today = st.place && prayerTimes(new Date(), st.place.lat, st.place.lon, method, st.prayerHanafi);
   return (
     <>
+      <Card title="Reminders">
+        <Row title={<><Px id="drop" size={18} /> Drink water</>}>
+          <Minutes value={st.waterMinutes} options={[0, 20, 30, 45, 60, 90, 120]} set={(v) => set("waterMinutes", v)} />
+        </Row>
+        <Row title={<><Px id="chair" size={18} /> Sit up straight</>}>
+          <Minutes value={st.postureMinutes} options={[0, 15, 20, 30, 45, 60, 90]} set={(v) => set("postureMinutes", v)} />
+        </Row>
+        <Row title={<><Px id="walk" size={18} /> Stand up and stretch</>} desc="After this long working without a break.">
+          <Minutes value={st.breakMinutes} options={[0, 45, 60, 90, 120]} set={(v) => set("breakMinutes", v)} every={false} />
+        </Row>
+      </Card>
       <Card title="Where you are">
         <Row title={<><Px id="home" size={18} /> City</>} desc="For the weather, sunset and prayer times. Pick the nearest one from the list.">
           <span className="place">
@@ -163,7 +174,7 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
         )}
       </Card>
       <Card title="Prayer times">
-        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "“It's Asr time”, and 15 minutes before a prayer's time runs out, a heads-up." : "Pick your city above first."}>
+        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "“It's Asr time”, and 15 minutes before a prayer's time runs out, a heads-up." : "Pick your city first."}>
           <Switch on={st.prayer && !!st.place} set={(v) => set("prayer", v)} disabled={!st.place} />
         </Row>
         {st.place && (
@@ -189,17 +200,6 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
             )}
           </>
         )}
-      </Card>
-      <Card title="Reminders">
-        <Row title={<><Px id="drop" size={18} /> Drink water</>}>
-          <Minutes value={st.waterMinutes} options={[0, 20, 30, 45, 60, 90, 120]} set={(v) => set("waterMinutes", v)} />
-        </Row>
-        <Row title={<><Px id="chair" size={18} /> Sit up straight</>}>
-          <Minutes value={st.postureMinutes} options={[0, 15, 20, 30, 45, 60, 90]} set={(v) => set("postureMinutes", v)} />
-        </Row>
-        <Row title={<><Px id="walk" size={18} /> Stand up and stretch</>} desc="After this long working without a break.">
-          <Minutes value={st.breakMinutes} options={[0, 45, 60, 90, 120]} set={(v) => set("breakMinutes", v)} every={false} />
-        </Row>
       </Card>
     </>
   );

@@ -4,7 +4,7 @@
  * with Pdfium; this page only gathers files and options.
  */
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call, inTauri } from "./shared";
 import { Px } from "../shared/Px";
 
@@ -135,6 +135,14 @@ export function Pdf() {
         )}
       </div>
 
+      {files[0] && total > 0 && ["organize", "extract", "toImages"].includes(op) && (
+        <Strip key={op} path={files[0].path} total={total} mode={op === "organize" ? "organize" : "pick"} angle={angle}
+          onSpec={(s) => {
+            if (op === "organize") { setPages(s.order); setDel(s.del); setRotate(s.rotate); }
+            else if (s.pages) setPages(s.pages);
+          }}
+          onExtract={(p) => run({ op: "extract", src: files[0].path, pages: p })} />
+      )}
       {(op === "extract" || op === "toImages") && (
         <Field label="Pages">
           <input value={pages} onChange={(e) => setPages(e.target.value)} placeholder={op === "extract" ? `120-145, 200-${total || "end"}` : "all"} />
@@ -183,6 +191,137 @@ export function Pdf() {
         <span className="grow small muted">{msg}</span>
       </div>
     </div>
+  );
+}
+
+/** 1-based page numbers as a short spec: [1,2,3,5] -> "1-3, 5". */
+export function toSpec(ps: number[]) {
+  const out: string[] = [];
+  for (let i = 0; i < ps.length; ) {
+    let j = i;
+    while (j + 1 < ps.length && ps[j + 1] === ps[j] + 1) j++;
+    out.push(j > i ? `${ps[i]}-${ps[j]}` : `${ps[i]}`);
+    i = j + 1;
+  }
+  return out.join(", ");
+}
+
+const BATCH = 12;
+
+/**
+ * Every page as a small picture. Pictures load a dozen at a time as they
+ * scroll into view, so a 900-page book costs nothing until you look.
+ * Organize: drag to reorder, select to delete / rotate / extract.
+ * Extract / To images: select the pages you want.
+ */
+function Strip({ path, total, mode, angle, onSpec, onExtract }: {
+  path: string; total: number; mode: "organize" | "pick"; angle: number;
+  onSpec: (s: { order: string; del: string; rotate: string; pages: string }) => void;
+  onExtract: (pages: string) => void;
+}) {
+  const [thumbs, setThumbs] = useState<Record<number, string>>({});
+  const [order, setOrder] = useState<number[]>(() => Array.from({ length: total }, (_, i) => i + 1));
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  const [gone, setGone] = useState<Set<number>>(new Set());
+  const [turned, setTurned] = useState<Set<number>>(new Set());
+  const [drag, setDrag] = useState<number | null>(null);
+  const last = useRef<number | null>(null);
+  const asked = useRef(new Set<number>());
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setThumbs({});
+    asked.current.clear();
+    setOrder(Array.from({ length: total }, (_, i) => i + 1));
+    setSel(new Set());
+    setGone(new Set());
+    setTurned(new Set());
+  }, [path, total]);
+
+  // Load the batch a page belongs to when it scrolls into view.
+  useEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) {
+        if (!e.isIntersecting) continue;
+        const p = Number((e.target as HTMLElement).dataset.p);
+        const from = Math.floor((p - 1) / BATCH) * BATCH + 1;
+        if (asked.current.has(from)) continue;
+        asked.current.add(from);
+        call<string[]>("pdf_thumbs", { path, from, count: BATCH })
+          .then((urls) => setThumbs((t) => { const n = { ...t }; urls.forEach((u, k) => (n[from + k] = u)); return n; }))
+          .catch(() => asked.current.delete(from));
+      }
+    }, { root, rootMargin: "200px" });
+    root.querySelectorAll("[data-p]").forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [path, order]);
+
+  // Tell the form what the strip now says.
+  useEffect(() => {
+    const moved = order.some((p, i) => p !== i + 1);
+    const picked = order.filter((p) => sel.has(p));
+    onSpec({ order: moved ? toSpec(order) : "", del: toSpec([...gone].sort((a, b) => a - b)), rotate: toSpec([...turned].sort((a, b) => a - b)), pages: toSpec(picked) });
+  }, [order, sel, gone, turned]);
+
+  const click = (p: number, e: React.MouseEvent) => {
+    setSel((s) => {
+      const n = new Set(s);
+      if (e.shiftKey && last.current != null) {
+        const a = order.indexOf(last.current), b = order.indexOf(p);
+        for (const q of order.slice(Math.min(a, b), Math.max(a, b) + 1)) n.add(q);
+      } else if (n.has(p)) n.delete(p);
+      else n.add(p);
+      return n;
+    });
+    last.current = p;
+  };
+  const toggleAll = (set: Set<number>, put: (s: Set<number>) => void) => {
+    const n = new Set(set);
+    const all = [...sel].every((p) => n.has(p));
+    for (const p of sel) all ? n.delete(p) : n.add(p);
+    put(n);
+  };
+  const drop = (onto: number) => {
+    if (drag == null || drag === onto) return;
+    // Move the dragged page (or the whole selection, if it's in it).
+    const moving = sel.has(drag) ? order.filter((p) => sel.has(p)) : [drag];
+    const rest = order.filter((p) => !moving.includes(p));
+    const at = rest.indexOf(onto);
+    const i = at < 0 ? rest.length : order.indexOf(drag) < order.indexOf(onto) ? at + 1 : at;
+    setOrder([...rest.slice(0, i), ...moving, ...rest.slice(i)]);
+    setDrag(null);
+  };
+
+  return (
+    <>
+      <div className="row wrap strip-bar">
+        <span className="small muted grow">{sel.size ? `${sel.size} selected` : mode === "organize" ? "Drag pages to reorder. Click to select, Shift+click for a run." : "Click the pages you want (Shift+click for a run)."}</span>
+        {sel.size > 0 && mode === "organize" && (
+          <>
+            <button className="btn ghost sm" onClick={() => toggleAll(gone, setGone)}>Delete</button>
+            <button className="btn ghost sm" onClick={() => toggleAll(turned, setTurned)}>Rotate</button>
+            <button className="btn ghost sm" onClick={() => onExtract(toSpec(order.filter((p) => sel.has(p))))}>Extract…</button>
+          </>
+        )}
+        {sel.size > 0 && <button className="btn ghost sm" onClick={() => setSel(new Set())}>Clear</button>}
+        {mode === "organize" && order.some((p, i) => p !== i + 1) && <button className="btn ghost sm" onClick={() => setOrder(Array.from({ length: total }, (_, i) => i + 1))}>Undo order</button>}
+      </div>
+      <div className="strip" ref={box}>
+        {order.map((p) => (
+          <div key={p} data-p={p}
+            className={`pg${sel.has(p) ? " on" : ""}${gone.has(p) ? " gone" : ""}${drag === p ? " drag" : ""}`}
+            draggable={mode === "organize"}
+            onDragStart={() => setDrag(p)} onDragEnd={() => setDrag(null)}
+            onDragOver={(e) => e.preventDefault()} onDrop={() => drop(p)}
+            onClick={(e) => click(p, e)} title={`Page ${p}`}>
+            {thumbs[p] ? <img src={thumbs[p]} alt="" draggable={false} style={turned.has(p) ? { transform: `rotate(${angle}deg)` } : undefined} /> : <span className="ph" />}
+            <small>{p}</small>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

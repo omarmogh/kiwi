@@ -488,3 +488,14 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .fc.sel i{opacity:1;outline:2px solid var(--accent-soft)}
 .fc small{font-size:9px;color:var(--muted)}
 .studio-view.picking img{cursor:crosshair;outline:2px dashed var(--accent)}
+/* PDF page strip */
+.strip-bar{margin:8px 0 4px;gap:4px}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;max-height:300px;overflow-y:auto;padding:4px;border-radius:8px;background:var(--soft2)}
+.strip .pg{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:3px;border-radius:5px;border:2px solid transparent;cursor:pointer;content-visibility:auto;contain-intrinsic-size:74px 110px}
+.strip .pg img,.strip .pg .ph{width:100%;aspect-ratio:1/1.4;object-fit:contain;background:#fff;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.2);transition:transform .15s}
+.strip .pg .ph{display:block;background:var(--soft)}
+.strip .pg small{font-size:10px;color:var(--muted)}
+.strip .pg.on{border-color:var(--accent);background:var(--accent-soft)}
+.strip .pg.gone img{opacity:.25;filter:grayscale(1)}
+.strip .pg.gone::after{content:"";position:absolute;left:10%;right:10%;top:45%;height:2px;background:#e5484d;transform:rotate(-30deg)}
+.strip .pg.drag{opacity:.4}

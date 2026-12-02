@@ -223,6 +223,27 @@ pub async fn pdf_thumb(app: AppHandle, path: String, page: i64) -> Result<Thumb,
     Ok(Thumb { url: format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)), pages })
 }
 
+/// Small JPEG renders of pages `from..from+count` (1-based) for the page
+/// strip; the strip asks for a dozen at a time as you scroll.
+#[tauri::command]
+pub async fn pdf_thumbs(app: AppHandle, path: String, from: i64, count: i64) -> Result<Vec<String>, String> {
+    use base64::Engine;
+    blocking(move || {
+        let pdf = pdfium(&app)?;
+        let doc = open(pdf, Path::new(&path), None)?;
+        let n = doc.pages().len() as i64;
+        let cfg = PdfRenderConfig::new().set_target_width(120);
+        let mut out = Vec::new();
+        for i in (from.max(1) - 1)..(from.max(1) - 1 + count.clamp(1, 24)).min(n) {
+            let p = doc.pages().get(i as PdfPageIndex).map_err(err)?;
+            let img = p.render_with_config(&cfg).map_err(err)?.as_image().map_err(err)?;
+            out.push(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(jpeg(&img, 70)?)));
+        }
+        Ok(out)
+    })
+    .await
+}
+
 /// Just that one page, in a floating pin.
 #[tauri::command]
 pub async fn pin_pdf_page(app: AppHandle, path: String, page: i64) -> Result<(), String> {

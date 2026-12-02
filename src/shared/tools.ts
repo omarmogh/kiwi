@@ -103,7 +103,7 @@ export const BETA: ReadonlySet<string> = new Set([
 ]);
 
 /** What a fresh toolbox shows; everything else waits behind the + tile. */
-export const DEFAULT_TOOLS: readonly ToolId[] = ["focus", "timer", "tasks", "countdown", "sounds", "zip", "resize", "pdf", "clip"];
+export const DEFAULT_TOOLS: readonly ToolId[] = ["focus", "timer", "tasks", "countdown", "sounds", "shade", "zip", "resize", "pdf", "clip"];
 
 /** One worked example per tool, before and after, shown at the top of it. */
 export const TOOL_EXAMPLE: Record<ToolId, readonly [before: string, after: string]> = {

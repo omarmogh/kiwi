@@ -42,6 +42,7 @@ button img { image-rendering: pixelated; display: block; flex: none; }
 button:hover, button:focus-visible { background: var(--hover); border-color: var(--hover-edge); }
 button:active { transform: translateY(1px); }
 button.quit:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+button[hidden] { display: none; }
 hr { border: 0; border-top: 2px dashed var(--line); margin: 3px 4px; }
 `;
 document.head.insertAdjacentHTML("beforeend", `<style>${css}</style>`);
@@ -79,7 +80,11 @@ function pick(id: string) {
   close();
   invoke("kiwi_action", { id });
 }
-listen("traymenu://open", () => {
+/** "Close pinned snips" only while something is pinned. */
+const unpin = m.querySelector<HTMLElement>("button.unpin")!;
+unpin.hidden = true;
+listen<boolean>("traymenu://open", ({ payload }) => {
+  unpin.hidden = !payload;
   m.classList.remove("on");
   requestAnimationFrame(() => m.classList.add("on"));
 });

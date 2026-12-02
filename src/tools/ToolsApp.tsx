@@ -3,7 +3,7 @@ import { BETA, CATEGORIES, DEFAULT_TOOLS, inCat, TOOL_EXAMPLE, TOOL_TABS, type C
 import { isPage, SettingsPanel, type Page } from "../settings/SettingsApp";
 import { Px } from "../shared/Px";
 import "../shared/lights.css";
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
 import { Productivity, type Mode } from "./Productivity";
@@ -48,13 +48,13 @@ const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
 /** Old tab ids that now live inside another tool. */
 const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], pomo: ["focus", "pomo"] };
 
-/** `v` 2: the short starter set (DEFAULT_TOOLS) shows, the rest waits behind +. */
+/** `v` 3: the short starter set (DEFAULT_TOOLS) shows, the rest waits behind +. */
 type Layout = { order: string[]; hidden: string[]; cats?: string[]; v?: number };
 const starter = (cats: string[] = []): Layout => ({
   order: [...DEFAULT_TOOLS, ...TOOL_TABS.map((t) => t[0]).filter((t) => !DEFAULT_TOOLS.includes(t))],
   hidden: TOOL_TABS.map((t) => t[0]).filter((t) => !DEFAULT_TOOLS.includes(t)),
   cats,
-  v: 2,
+  v: 3,
 });
 const LAYOUT = starter();
 /** With this many tools or fewer the shelf chips just add clutter. */
@@ -210,8 +210,11 @@ export function ToolsApp() {
     remember("kiwi.settings.page", p);
   };
   // A toolbox saved before the starter set: trim it down to the starter set once.
+  // One from v2 just gains Night, which joined the starter set.
   useEffect(() => {
-    if (layoutReady && layout.v !== 2) setLayout(starter(layout.cats));
+    if (!layoutReady || layout.v === 3) return;
+    if (layout.v === 2) setLayout({ ...layout, hidden: layout.hidden.filter((h) => h !== "shade"), v: 3 });
+    else setLayout(starter(layout.cats));
   }, [layoutReady]);
   const [editing, setEditing] = useState(false);
   const [cat, setCatState] = useState<CatId | "all">(() => remembered("kiwi.tools.cat", (c): c is CatId | "all" => c === "all" || CATEGORIES.some((x) => x[0] === c), "all"));
@@ -434,17 +437,20 @@ export function ToolsApp() {
 
 /** Pick which tools show and in what order. */
 function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string[]; save: (l: Layout) => void; done: () => void }) {
-  // Drag a row by its handle. Pointer events rather than HTML5 drag-and-drop,
-  // which WebView2 swallows while the window accepts dropped files.
+  // Ticked tools on top, in your order (drag ⠿ to reorder them). The rest
+  // underneath, grouped by shelf. Pointer events rather than HTML5
+  // drag-and-drop, which WebView2 swallows while the window accepts dropped files.
+  const ticked = order.filter((id) => !hidden.includes(id));
+  const rest = order.filter((id) => hidden.includes(id));
   const [live, setLive] = useState<Tab[] | null>(null);
   const [dragging, setDragging] = useState<Tab | null>(null);
   const list = useRef<HTMLDivElement>(null);
-  const shown = live ?? order;
+  const shown = live ?? ticked;
   const grab = (e: React.PointerEvent, id: Tab) => {
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     setDragging(id);
-    setLive(order);
+    setLive(ticked);
   };
   const drag = (e: React.PointerEvent) => {
     if (!dragging || !live || !list.current) return;
@@ -458,12 +464,29 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
     setLive(n);
   };
   const drop = () => {
-    if (live) save({ order: live, hidden });
+    if (live) save({ order: [...live, ...rest], hidden });
     setLive(null);
     setDragging(null);
   };
-  const toggle = (id: Tab) => save({ order, hidden: hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id] });
-  const left = order.length - hidden.length;
+  // Ticking a tool puts it at the end of your list; unticking drops it to its shelf.
+  const toggle = (id: Tab) =>
+    hidden.includes(id)
+      ? save({ order: [...ticked, id, ...rest.filter((x) => x !== id)], hidden: hidden.filter((h) => h !== id) })
+      : save({ order, hidden: [...hidden, id] });
+  // Each hidden tool under the first shelf it sits on.
+  const shelves = CATEGORIES.map(([c, name]) => [name, rest.filter((id) => CATEGORIES.find(([k]) => inCat(k, id))?.[0] === c)] as const);
+  const loose = rest.filter((id) => !CATEGORIES.some(([k]) => inCat(k, id)));
+  const row = (id: Tab, on: boolean) => {
+    const [, icon, name] = TABS.find((t) => t[0] === id)!;
+    return (
+      <div key={id} className={`row ${on ? "" : "off"} ${dragging === id ? "drag" : ""}`}>
+        <input type="checkbox" checked={on} disabled={on && ticked.length <= 1} onChange={() => toggle(id)} />
+        <Px id={icon} size={20} />
+        <span className="grow">{name}{BETA.has(id) && <em className="beta">beta</em>}</span>
+        {on && <span className="handle" title="Drag to reorder" onPointerDown={(e) => grab(e, id)} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>⠿</span>}
+      </div>
+    );
+  };
   return (
     <div className="pane">
       <div className="row">
@@ -473,18 +496,17 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
       </div>
       <p className="ref">Tick the tools you want and drag ⠿ to reorder. You can also drag tiles and shelf chips straight in the toolbox. Hidden tools still open from Spotlight.</p>
       <div className="custom" ref={list}>
-        {shown.map((id) => {
-          const [, icon, name] = TABS.find((t) => t[0] === id)!;
-          const on = !hidden.includes(id);
-          return (
-            <div key={id} className={`row ${on ? "" : "off"} ${dragging === id ? "drag" : ""}`}>
-              <input type="checkbox" checked={on} disabled={on && left <= 1} onChange={() => toggle(id)} />
-              <Px id={icon} size={20} />
-              <span className="grow">{name}{BETA.has(id) && <em className="beta">beta</em>}</span>
-              <span className="handle" title="Drag to reorder" onPointerDown={(e) => grab(e, id)} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}>⠿</span>
-            </div>
-          );
-        })}
+        {shown.map((id) => row(id, true))}
+      </div>
+      <div className="custom rest">
+        {shelves.map(([name, ids]) => ids.length > 0 && (
+          <Fragment key={name}>
+            <span className="grp">{name}</span>
+            {ids.map((id) => row(id, false))}
+          </Fragment>
+        ))}
+        {loose.length > 0 && <span className="grp">Other</span>}
+        {loose.map((id) => row(id, false))}
       </div>
     </div>
   );

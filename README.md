@@ -6,7 +6,13 @@ A tiny pixel parrot that lives on your Windows desktop and studies with you.
 - **Your books, cited.** Add PDFs, EPUBs and notes. He answers from them with printed page numbers and can open a book at a topic.
 - **Does things.** Timers, reminders, music on Spotify or YouTube, opening and closing apps, weather, web search, and "snip the screen and ask" (Ctrl+Alt+S).
 - **Live island.** A little pill beside him shows what's running: timers, the Pomodoro, the stopwatch and the song playing (with album art). Click it for a timer with controls, a focus dial, or a full music card with seek, skip, shuffle and repeat. Ask "what song is this?" and it pops up.
-- **Toolbox (Ctrl+Alt+T).** Ten study tools in one window: Pomodoro with stats and streaks, stopwatch with laps, timers, tasks and reminders, spaced-repetition flashcards with bulk import, notes, 20 medical calculators (eGFR, anion gap, A-a gradient, QTc, CHA₂DS₂-VASc...), a lab and unit converter, exam countdowns and ambient sounds made on your PC.
+- **Toolbox (Ctrl+Alt+T).** Ten study tools in one window: Pomodoro with stats and streaks, stopwatch with laps, timers, tasks and reminders, spaced-repetition flashcards with bulk import, notes, 20 medical calculators (eGFR, anion gap, A-a gradient, QTc, CHA₂DS₂-VASc...), a lab and unit converter, exam countdowns and ambient sounds made on your PC. Sorted into categories (chips at the top), plus 40 new tools marked **beta** while they're being tested:
+  - *Files & data:* batch renamer with undo, metadata scrubber, folder tree export, CSV/JSON/YAML converter, zip peek, file hashes, folder cleanup, watermark for images and PDFs.
+  - *Visual & screen:* image resize/convert, palette picker, contrast and colour-blindness check, grid slice/join, icon sets, on-screen angle and ratio lens, SVG optimizer, whiteboard photo cleaner, annotator, HEIC converter, chart data extractor, LaTeX to PNG, function plotter, screenshot stitcher, screen loupe.
+  - *Writing:* text diff, speech timer and readability, regex lab, citations (APA, MLA, Vancouver, Harvard, Chicago), offline dictionary, teleprompter, PDF table to TSV.
+  - *Everyday:* bill split, subscriptions and savings, 90-day habits, passphrases, dates/cron/epoch, decision wheel.
+  - *Desk:* per-app volume and output device, mic check, shortcut cheat sheets, lecture audio clarifier.
+- **Phone.** Call Kiwi to your phone on the same Wi-Fi: flashcard reviews that sync back, widgets for tasks and exam countdowns, and the Vault (photos, gallery uploads and PDFs).
 - **Desk life.** Naps, reads, dances to new songs, reminds you to drink water and sit up straight.
 - **Free and private.** Free tiers of Gemini, Groq and OpenRouter with your own keys (stored in Windows Credential Manager), falling back to an offline model via Ollama.
 

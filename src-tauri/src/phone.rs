@@ -339,7 +339,7 @@ fn file(s: &mut TcpStream, path: &str) -> std::io::Result<()> {
     let path = if path == "/" { "/phone.html" } else { path };
     let allowed = path == "/phone.html"
         || path == "/phone-icon.png"
-        || ["/assets/", "/src/phone/", "/src/avatar/sprite.ts", "/@vite/", "/@id/", "/node_modules/", "/@react-refresh"]
+        || ["/assets/", "/src/phone/", "/src/avatar/sprite.ts", "/src/tools/fsrs.ts", "/src/shared/pxicons.ts", "/@vite/", "/@id/", "/node_modules/", "/@react-refresh"]
             .iter()
             .any(|p| path.starts_with(p));
     if !allowed || path.contains("..") {
@@ -414,10 +414,58 @@ fn run(cmd: Cmd) -> Result<Value, String> {
         // Tap him on the phone: Spotlight on the laptop; hold him: the toolbox.
         "talk" => crate::spotlight::open_perched(APP.get().ok_or("not ready")?),
         "chat" => crate::open_tools(APP.get().ok_or("not ready")?, None),
+        // Flashcards on the phone: the due cards, and a graded card back.
+        "cards" => return cards_due(),
+        "grade" => return grade_card(&s("deck"), &a["card"]),
         "ping" => {}
         _ => return Err("unknown".into()),
     }
     push();
+    Ok(json!({ "ok": true }))
+}
+
+/// Cards due now across every deck (at most 40, most overdue first), with
+/// each deck's retention so the phone can schedule them itself.
+fn cards_due() -> Result<Value, String> {
+    let app = APP.get().ok_or("not ready")?;
+    let decks = crate::store::store_get(app.clone(), "flashcards".into())?;
+    let now = now_ms() as f64;
+    let mut due: Vec<(f64, Value)> = Vec::new();
+    let mut info = Vec::new();
+    for d in decks.as_array().into_iter().flatten() {
+        info.push(json!({ "id": d["id"], "name": d["name"], "retention": d["retention"] }));
+        for c in d["cards"].as_array().into_iter().flatten() {
+            let at = c["due"].as_f64().unwrap_or(0.0);
+            if at <= now {
+                due.push((at, json!({ "deck": d["id"], "card": c })));
+            }
+        }
+    }
+    due.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total = due.len();
+    Ok(json!({ "decks": info, "total": total, "due": due.into_iter().take(40).map(|x| x.1).collect::<Vec<_>>() }))
+}
+
+/// Saves a card the phone graded (its new schedule) back into its deck.
+fn grade_card(deck: &str, card: &Value) -> Result<Value, String> {
+    let app = APP.get().ok_or("not ready")?;
+    let id = card["id"].as_str().ok_or("which card?")?;
+    let mut decks = crate::store::store_get(app.clone(), "flashcards".into())?;
+    let c = decks
+        .as_array_mut()
+        .and_then(|ds| ds.iter_mut().find(|d| d["id"] == deck))
+        .and_then(|d| d["cards"].as_array_mut())
+        .and_then(|cs| cs.iter_mut().find(|c| c["id"] == id))
+        .ok_or("that card is gone")?;
+    // Only the schedule changes; the text stays as the laptop has it.
+    for k in ["due", "ivl", "reps", "lapses", "s", "d", "last", "state"] {
+        if let Some(v) = card.get(k) {
+            c[k] = v.clone();
+        }
+    }
+    crate::store::store_set(app.clone(), "flashcards".into(), decks)?;
+    let _ = app.emit("store://changed", "flashcards");
+    crate::focus::focus_card();
     Ok(json!({ "ok": true }))
 }
 

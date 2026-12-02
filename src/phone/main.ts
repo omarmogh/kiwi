@@ -3,6 +3,8 @@ import "@fontsource/pixelify-sans/latin-500.css";
 import "./phone.css";
 import NoSleep from "nosleep.js";
 import { Scene } from "./scene";
+import { label, preview, type Grade, type Memory } from "../tools/fsrs";
+import { pxHtml } from "../shared/pxicons";
 
 /**
  * Kiwi's phone holder: widgets that drive the laptop (clock, music, Pomodoro,
@@ -58,6 +60,19 @@ async function cmd(c: string, a: Record<string, unknown> = {}) {
     if (r.status === 401) return showPair();
   } catch {
     setOnline(false);
+  }
+}
+
+/** A command whose answer we need (the cards). */
+async function ask<T>(c: string, a: Record<string, unknown> = {}): Promise<T | null> {
+  touch();
+  try {
+    const r = await fetch(`/api/cmd?k=${encodeURIComponent(key)}`, { method: "POST", body: JSON.stringify({ c, a }) });
+    if (r.status === 401) return showPair(), null;
+    return r.ok ? ((await r.json()) as T) : null;
+  } catch {
+    setOnline(false);
+    return null;
   }
 }
 
@@ -150,17 +165,18 @@ document.body.innerHTML = `
         <div class="page focus" data-page="focus"></div>
         <div class="page timer" data-page="timer"></div>
         <div class="page watch" data-page="watch"></div>
+        <div class="page cards" data-page="cards"></div>
       </div>
       <div class="dots"></div>
     </section>
     <section id="nest">
       <div id="status"><i></i><span>Looking for your laptop…</span></div>
       <div id="toys">
-        <button data-toy="photo" title="Photo to Vault">📷</button>
-        <button data-toy="feed" title="Feed him">🍎</button>
-        <button data-toy="ball" title="Ball">⚽</button>
-        <button data-toy="sleep" title="Bedtime">🌙</button>
-        <button data-toy="send" title="Send to laptop">💻</button>
+        <button data-toy="photo" title="Photo to Vault">${pxHtml("studio", 22)}</button>
+        <button data-toy="feed" title="Feed him">${pxHtml("leaf", 22)}</button>
+        <button data-toy="ball" title="Ball">${pxHtml("star", 22)}</button>
+        <button data-toy="sleep" title="Bedtime">${pxHtml("moon", 22)}</button>
+        <button data-toy="send" title="Send to laptop">${pxHtml("home", 22)}</button>
       </div>
       <input id="cam" type="file" accept="image/*" capture="environment" hidden />
       <div id="away"><p class="px">Kiwi's on your laptop</p><button class="btn wide go" data-call>Call Kiwi</button></div>
@@ -169,7 +185,7 @@ document.body.innerHTML = `
 
 const pager = $("#pager");
 const pages = [...pager.querySelectorAll<HTMLElement>(".page")];
-const P = Object.fromEntries(pages.map((p) => [p.dataset.page!, p])) as Record<"clock" | "music" | "focus" | "timer" | "watch", HTMLElement>;
+const P = Object.fromEntries(pages.map((p) => [p.dataset.page!, p])) as Record<"clock" | "music" | "focus" | "timer" | "watch" | "cards", HTMLElement>;
 const dots = $(".dots");
 dots.innerHTML = pages.map(() => "<i></i>").join("");
 let pageIx = Number(store.get("kiwi.phone.page") || 0);
@@ -197,7 +213,7 @@ addEventListener("resize", () => {
 });
 
 function syncDots() {
-  const live = [false, !!st?.np?.playing, !!st?.focus.pomo, !!st?.timers.length, !!st?.focus.watch];
+  const live = [false, !!st?.np?.playing, !!st?.focus.pomo, !!st?.timers.length, !!st?.focus.watch, !!cards.total];
   [...dots.children].forEach((d, i) => {
     d.classList.toggle("on", i === pageIx);
     d.classList.toggle("live", live[i]);
@@ -301,12 +317,82 @@ function renderWatch() {
       <button class="btn big ${run ? "" : "go"}" data-w="${!w ? "start" : run ? "pause" : "resume"}">${run ? ICON.pause : ICON.play}</button></div>`;
 }
 
+// ---------------------------------------------------------------- flashcards
+
+/** Review due flashcards on the phone; grades go straight back to the laptop's decks. */
+type PCard = Memory & { id: string; f: string; b: string; cl?: number; fi?: string; bi?: string };
+type DueCard = { deck: string; card: PCard };
+const cards = { loaded: false, total: 0, queue: [] as DueCard[], ret: {} as Record<string, number>, flipped: false, done: 0 };
+
+async function loadCards() {
+  const r = await ask<{ decks: { id: string; retention?: number }[]; total: number; due: DueCard[] }>("cards");
+  if (!r) return;
+  cards.loaded = true;
+  cards.total = r.total;
+  cards.queue = r.due;
+  cards.ret = Object.fromEntries(r.decks.map((d) => [d.id, d.retention ?? 0.9]));
+  cards.flipped = false;
+  renderCards();
+  syncDots();
+}
+
+const CLOZE = /\{\{(?:c(\d+)::)?([^}]*?)(?:::([^}]*))?\}\}/g;
+function face(c: PCard, back: boolean) {
+  const img = back ? c.bi : c.fi;
+  let text: string;
+  if (/\{\{[^}]+\}\}/.test(c.f)) {
+    const n = c.cl ?? 0;
+    text = esc(c.f).replace(CLOZE, (_m, k, a, hint) =>
+      n === 0 || (k ? +k : 0) === n ? (back ? `<mark>${a}</mark>` : `<span class="cz">[${hint || "…"}]</span>`) : a);
+    if (back && c.b) text += `<small>${esc(c.b)}</small>`;
+  } else text = esc(back ? c.b : c.f);
+  return `<div class="txt">${text}</div>${img && img.startsWith("data:image/") ? `<img src="${img}" alt="" />` : ""}`;
+}
+
+function renderCards() {
+  const head = `<div class="k" style="color:var(--kiwi)">${pxHtml("cards", 16)} Flashcards</div>`;
+  if (!cards.loaded) {
+    P.cards.innerHTML = `${head}<div class="mid-msg"><p>Review your due cards here.</p><button class="btn wide go" data-c="load">Load due cards</button></div>`;
+    return;
+  }
+  const it = cards.queue[0];
+  if (!it) {
+    P.cards.innerHTML = `${head}<div class="mid-msg"><p class="px">${cards.done ? `Done! ${cards.done} reviewed.` : "Nothing due. Nice work."}</p><button class="btn wide" data-c="load">Check again</button></div>`;
+    return;
+  }
+  const c = it.card;
+  const out = preview(c, cards.ret[it.deck] ?? 0.9, now());
+  P.cards.innerHTML = `${head}<div class="left small">${cards.total - cards.done} due</div>
+    <div class="fc ${cards.flipped ? "flip" : ""}" data-c="flip">
+      <div class="q">${face(c, false)}</div>
+      ${cards.flipped ? `<div class="a">${face(c, true)}</div>` : `<div class="hint">Tap to show the answer</div>`}
+    </div>
+    <div class="grades">${cards.flipped
+      ? (["Again", "Hard", "Good", "Easy"] as const).map((l, i) => `<button class="g g${i}" data-c="g${i + 1}">${l}<small>${label(out[(i + 1) as Grade], now())}</small></button>`).join("")
+      : ""}</div>`;
+}
+
+async function gradeCard(g: Grade) {
+  const it = cards.queue.shift();
+  if (!it) return;
+  const next = preview(it.card, cards.ret[it.deck] ?? 0.9, now())[g];
+  cards.flipped = false;
+  cards.done++;
+  // A miss comes back at the end of this session.
+  if (g === 1) cards.queue.push({ deck: it.deck, card: next }), cards.done--;
+  renderCards();
+  syncDots();
+  await ask("grade", { deck: it.deck, card: next });
+  if (!cards.queue.length && cards.total > cards.done) loadCards();
+}
+
 function renderAll() {
   renderClock();
   renderMusic();
   renderFocus();
   renderTimer();
   renderWatch();
+  renderCards();
   syncDots();
   tick();
 }
@@ -438,10 +524,15 @@ function setTint(url: string, k: string) {
 
 let seeking = false;
 document.addEventListener("click", (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-m],[data-p],[data-w],[data-t-act],[data-start],[data-sel],[data-toy],[data-call]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-m],[data-p],[data-w],[data-t-act],[data-start],[data-sel],[data-toy],[data-call],[data-c]");
   if (!el) return;
   const d = el.dataset;
-  if (d.m) {
+  if (d.c === "load") loadCards();
+  else if (d.c === "flip") {
+    cards.flipped = !cards.flipped;
+    renderCards();
+  } else if (d.c?.startsWith("g")) gradeCard(Number(d.c.slice(1)) as Grade);
+  else if (d.m) {
     cmd("music", { action: d.m });
     if (d.m === "play_pause" && st?.np) {
       st.np.position = musicPos(st.np);

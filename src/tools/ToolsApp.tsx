@@ -340,7 +340,7 @@ export function ToolsApp() {
             <Px id={icon} size={24} />
             <b data-tauri-drag-region>{name}</b>
             {live[tab] && <i className="livedot" title="Running" />}
-            <button className="ic" title="Back into the toolbox" onClick={() => { call("open_toolbox", { tab }); closeMe(); }}>{I.dock}</button>
+            <button className="ic" title="Back into the toolbox" onClick={() => call("pop_tool", { tab, mode: "dock" })}>{I.dock}</button>
           </header>
           <main className={full ? "wide" : ""}>{pane}</main>
           {!full && <span className="grip" onPointerDown={resize} title="Drag to resize" />}

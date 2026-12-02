@@ -1016,7 +1016,11 @@ fn open_toolbox(app: AppHandle, tab: Option<String>) {
 
 /// Pops one tool out of the toolbox into its own window: a small floating
 /// popup that stays on top ("pop"), or a full-screen workspace ("full").
-/// "close" closes it. One window per tool, reused if it's already open.
+/// "close" closes it; "dock" closes it and opens that tool in the toolbox.
+/// One window per tool, reused if it's already open. Popping a tool out hides
+/// the toolbox; closing the last popped tool brings it back.
+static TOOLBOX_STEPPED_ASIDE: AtomicBool = AtomicBool::new(false);
+
 #[tauri::command]
 async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), String> {
     if tab.is_empty() || !tab.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -1025,11 +1029,22 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
     let label = format!("tool-{tab}");
     let full = mode == "full";
     let w = match app.get_webview_window(&label) {
-        Some(w) if mode == "close" => {
+        Some(w) if mode == "close" || mode == "dock" => {
             let _ = w.destroy();
+            let others = app.webview_windows().keys().any(|l| l.starts_with("tool-") && *l != label);
+            if mode == "dock" {
+                TOOLBOX_STEPPED_ASIDE.store(false, Ordering::SeqCst);
+                open_tools(&app, Some(&tab));
+            } else if !others && TOOLBOX_STEPPED_ASIDE.swap(false, Ordering::SeqCst) {
+                open_tools(&app, None);
+            }
             return Ok(());
         }
         Some(w) => w,
+        None if mode == "dock" => {
+            open_tools(&app, Some(&tab));
+            return Ok(());
+        }
         None if mode == "close" => return Ok(()),
         None => {
             let w = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(format!("index.html#{label}:{mode}").into()))
@@ -1049,6 +1064,7 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
                     let _ = w.set_position(PhysicalPosition::new(p.x + s.width as i32 / 6, p.y + s.height as i32 / 10));
                 }
                 let _ = t.hide();
+                TOOLBOX_STEPPED_ASIDE.store(true, Ordering::SeqCst);
             } else if let Some(m) = main_window(&app).and_then(|m| m.current_monitor().ok().flatten()) {
                 if let Ok(sz) = w.outer_size() {
                     let a = m.work_area();

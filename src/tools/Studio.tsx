@@ -5,7 +5,7 @@
  * signatures on a plain background rather than busy photos.
  */
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { call, inTauri, useStore } from "./shared";
 import { Px } from "../shared/Px";
 
@@ -18,8 +18,9 @@ export const GRADIENTS: [string, string, string][] = [
   ["Paper", "#fdfbfb", "#ebedee"],
 ];
 
-type Look = { frame: boolean; bg: number; pad: number; radius: number; shadow: number; cut: boolean; tol: number; feather: number };
-const LOOK: Look = { frame: true, bg: 0, pad: 8, radius: 14, shadow: 40, cut: false, tol: 18, feather: 1 };
+type Look = { frame: boolean; bg: number; pad: number; radius: number; shadow: number; cut: boolean; tol: number; feather: number; dark: boolean; trim: boolean };
+const LOOK: Look = { frame: true, bg: 0, pad: 8, radius: 14, shadow: 40, cut: false, tol: 18, feather: 1, dark: false, trim: false };
+type RGB = [number, number, number];
 
 /** A picture handed over by the vault or the snip bar. */
 export type Incoming = { url: string; cut?: boolean; name?: string };
@@ -32,17 +33,65 @@ const load = (url: string) =>
     i.src = url;
   });
 
+/** The background colour: the one picked, else the average of the four corners. */
+function bgOf(px: Uint8ClampedArray, w: number, h: number, key: RGB | null): RGB {
+  if (key) return key;
+  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+  return [0, 1, 2].map((k) => corners.reduce((a, i) => a + px[i * 4 + k], 0) / 4) as RGB;
+}
+
+/**
+ * The picture before framing: dark-mode diagrams (invert, then turn the hues
+ * back so red stays red) and auto-trim of the plain border.
+ */
+function prep(img: HTMLImageElement, look: Look, key: RGB | null) {
+  let w = img.naturalWidth, h = img.naturalHeight;
+  let c = new OffscreenCanvas(w, h);
+  let g = c.getContext("2d", { willReadFrequently: true })!;
+  if (look.dark) g.filter = "invert(1) hue-rotate(180deg)";
+  g.drawImage(img, 0, 0);
+  g.filter = "none";
+  if (look.trim) {
+    const px = g.getImageData(0, 0, w, h).data;
+    const bg = bgOf(px, w, h, key);
+    const lim = Math.max(12, (look.tol / 100) * 442);
+    const ink = (i: number) => {
+      const r = px[i * 4] - bg[0], gg = px[i * 4 + 1] - bg[1], b = px[i * 4 + 2] - bg[2];
+      return px[i * 4 + 3] > 16 && r * r + gg * gg + b * b > lim * lim;
+    };
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (ink(y * w + x)) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+    if (x1 >= x0) {
+      const m = Math.round(Math.max(w, h) * 0.01) + 2; // a breath of margin
+      x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m);
+      x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+      const t = new OffscreenCanvas(x1 - x0 + 1, y1 - y0 + 1);
+      t.getContext("2d")!.drawImage(c, -x0, -y0);
+      c = t;
+      w = c.width;
+      h = c.height;
+      g = c.getContext("2d", { willReadFrequently: true })!;
+    }
+  }
+  return c;
+}
+
 /** Makes the plain background around the subject transparent. */
-function cutOut(img: HTMLImageElement, tol: number, feather: number) {
-  const { naturalWidth: w, naturalHeight: h } = img;
+function cutOut(src: OffscreenCanvas, tol: number, feather: number, key: RGB | null) {
+  const { width: w, height: h } = src;
   const c = new OffscreenCanvas(w, h);
   const g = c.getContext("2d")!;
-  g.drawImage(img, 0, 0);
+  g.drawImage(src, 0, 0);
   const data = g.getImageData(0, 0, w, h);
   const px = data.data;
-  // The background colour: the average of the four corners.
-  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
-  const bg = [0, 1, 2].map((k) => corners.reduce((a, i) => a + px[i * 4 + k], 0) / 4);
+  const bg = bgOf(px, w, h, key);
   const limit = (tol / 100) * 442; // 442 ≈ the longest RGB distance
   const near = (i: number) => {
     const r = px[i * 4] - bg[0], gg = px[i * 4 + 1] - bg[1], b = px[i * 4 + 2] - bg[2];
@@ -105,10 +154,11 @@ function rounded(g: CanvasRenderingContext2D, x: number, y: number, w: number, h
   g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
 }
 
-/** The finished picture as a PNG data URL. */
-function render(img: HTMLImageElement, look: Look) {
-  const pic: CanvasImageSource = look.cut ? cutOut(img, look.tol, look.feather) : img;
-  const { naturalWidth: w, naturalHeight: h } = img;
+/** The finished picture as a PNG data URL, plus where the picture sits in it. */
+function render(img: HTMLImageElement, look: Look, key: RGB | null) {
+  const base = prep(img, look, key);
+  const pic: CanvasImageSource = look.cut ? cutOut(base, look.tol, look.feather, key) : base;
+  const { width: w, height: h } = base;
   const scale = Math.max(w, h) / 800; // sliders feel the same on small and big snips
   const pad = look.frame ? Math.round((look.pad / 100) * Math.max(w, h)) : 0;
   const r = look.radius * scale;
@@ -147,15 +197,18 @@ function render(img: HTMLImageElement, look: Look) {
   }
   g.drawImage(pic, pad, pad);
   g.restore();
-  return c.toDataURL("image/png");
+  return { url: c.toDataURL("image/png"), pad, w: c.width, base };
 }
 
 export function Studio({ incoming }: { incoming: Incoming | null }) {
   const [src, setSrc] = useState<Incoming | null>(incoming);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [saved, setLook] = useStore<Look>("studio", LOOK);
-  const look = { ...LOOK, ...saved }; // older saves may miss newer fields
+  const look = useMemo(() => ({ ...LOOK, ...saved }), [saved]); // older saves may miss newer fields
   const [out, setOut] = useState("");
+  const [key, setKey] = useState<RGB | null>(null);
+  const [picking, setPicking] = useState(false);
+  const geo = useRef<{ pad: number; w: number; base: OffscreenCanvas } | null>(null);
   const [msg, setMsg] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
@@ -192,9 +245,26 @@ export function Studio({ incoming }: { incoming: Incoming | null }) {
   // Re-render after the sliders settle for a frame.
   useEffect(() => {
     if (!img) return;
-    const t = requestAnimationFrame(() => setOut(render(img, look)));
+    const t = requestAnimationFrame(() => {
+      const r = render(img, look, key);
+      geo.current = r;
+      setOut(r.url);
+    });
     return () => cancelAnimationFrame(t);
-  }, [img, look]);
+  }, [img, look, key]);
+  useEffect(() => setKey(null), [src]);
+
+  /** Click the preview to say which colour is the background. */
+  const pick = (e: React.MouseEvent<HTMLImageElement>) => {
+    const G = geo.current;
+    if (!picking || !G) return;
+    const k = G.w / e.currentTarget.clientWidth;
+    const x = Math.round(e.nativeEvent.offsetX * k - G.pad), y = Math.round(e.nativeEvent.offsetY * k - G.pad);
+    if (x < 0 || y < 0 || x >= G.base.width || y >= G.base.height) return;
+    const d = G.base.getContext("2d")!.getImageData(x, y, 1, 1).data;
+    setKey([d[0], d[1], d[2]]);
+    setPicking(false);
+  };
 
   const openFile = (f: File) => {
     const r = new FileReader();
@@ -224,7 +294,7 @@ export function Studio({ incoming }: { incoming: Incoming | null }) {
 
   return (
     <>
-      <div className="studio-view">{out ? <img src={out} alt="" /> : <div className="ph" />}</div>
+      <div className={`studio-view${picking ? " picking" : ""}`}>{out ? <img src={out} alt="" onClick={pick} /> : <div className="ph" />}</div>
       <div className="sp" />
       <div className="row wrap">
         <button className="btn pri" onClick={() => done(copy(), "Copied")}>Copy</button>
@@ -234,6 +304,11 @@ export function Studio({ incoming }: { incoming: Incoming | null }) {
         <span className="grow small muted">{msg}</span>
         <button className="btn ghost" title="Another picture" onClick={() => file.current?.click()}><Px id="folder" size={18} /></button>
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0])} />
+      </div>
+
+      <div className="row wrap" style={{ marginTop: 8, gap: 12 }}>
+        <label className="row" title="Flip a white-page diagram to dark, keeping its colours' hues"><input type="checkbox" checked={look.dark} onChange={(e) => set({ dark: e.target.checked })} /> Dark diagram</label>
+        <label className="row" title="Crop away the plain border around the content"><input type="checkbox" checked={look.trim} onChange={(e) => set({ trim: e.target.checked })} /> Auto-trim</label>
       </div>
 
       <h4>
@@ -259,6 +334,11 @@ export function Studio({ incoming }: { incoming: Incoming | null }) {
         <>
           <Slider label="Tolerance" value={look.tol} max={60} on={(tol) => set({ tol })} />
           <Slider label="Soft edge" value={look.feather} max={6} on={(feather) => set({ feather })} />
+          <div className="row" style={{ gap: 6 }}>
+            <button className={`btn ${picking ? "pri" : "ghost"}`} onClick={() => setPicking((p) => !p)}>{picking ? "Click the background…" : "Pick background colour"}</button>
+            {key && <span className="swatch on" style={{ background: `rgb(${key.join(",")})`, width: 22, height: 22 }} />}
+            {key && <button className="btn ghost" onClick={() => setKey(null)}>Use corners</button>}
+          </div>
           <p className="ref">Best on diagrams, logos and signatures on a plain background: it clears whatever touches the edges and matches the corner colour.</p>
         </>
       )}

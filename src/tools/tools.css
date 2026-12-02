@@ -487,3 +487,4 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .fc i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:2px 2px 0 0;opacity:.75}
 .fc.sel i{opacity:1;outline:2px solid var(--accent-soft)}
 .fc small{font-size:9px;color:var(--muted)}
+.studio-view.picking img{cursor:crosshair;outline:2px dashed var(--accent)}

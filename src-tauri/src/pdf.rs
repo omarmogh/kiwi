@@ -445,7 +445,7 @@ fn photo_jpeg(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
 }
 
 /// PNG (any colour type) onto white, as RGB.
-fn decode_png(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+pub(crate) fn decode_png(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     let mut dec = png::Decoder::new(Cursor::new(bytes));
     dec.set_transformations(png::Transformations::normalize_to_color8());
     let mut r = dec.read_info().map_err(err)?;
@@ -468,7 +468,7 @@ fn over_white(r: u8, g: u8, b: u8, a: u8) -> [u8; 3] {
     [mix(r), mix(g), mix(b)]
 }
 
-fn jpeg(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+pub(crate) fn jpeg(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(&img.to_rgb8()).map_err(err)?;
     Ok(out)

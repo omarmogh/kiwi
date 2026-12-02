@@ -758,7 +758,7 @@ pub async fn reader_ocr(path: String, page: i32) -> Result<Vec<Seg>, String> {
 }
 
 #[cfg(windows)]
-mod ocr {
+pub(crate) mod ocr {
     use super::Seg;
     use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
     use windows::Media::Ocr::OcrEngine;
@@ -796,7 +796,7 @@ mod ocr {
 }
 
 #[cfg(not(windows))]
-mod ocr {
+pub(crate) mod ocr {
     pub fn lines(_: usize, _: usize, _: &[u8]) -> Result<Vec<super::Seg>, String> {
         Err("Reading scans needs Windows.".into())
     }

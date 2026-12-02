@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { FAV_CHOICES, MAX_FAVOURITES } from "../shared/tools";
 import { Px } from "../shared/Px";
-import { bird, paint, restPose } from "../avatar/sprite";
+import { bird, paint, restPose, type Pose } from "../avatar/sprite";
 import { HotkeyInput } from "./HotkeyInput";
 import { Updates } from "./Updates";
 import { PhonePairing } from "./Phone";
@@ -24,15 +24,15 @@ type Book = { id: number; title: string; path: string; pages: number; passages: 
 type Set = <K extends keyof Settings>(k: K, v: Settings[K], now?: boolean) => void;
 
 const PAGES = [
-  ["kiwi", "🐦", "Kiwi", "How he looks, sounds and behaves on your desk."],
-  ["care", "💧", "Wellbeing", "Gentle reminders in his speech bubble. They're on by default; set any to Off."],
-  ["keys", "⌨️", "Shortcuts", "Click a shortcut, then press the keys you want."],
-  ["focus", "🎯", "Focus", "Help staying on task during a sprint."],
-  ["fav", "⭐", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and hover over Kiwi.`],
-  ["spot", "🔎", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
-  ["read", "🌙", "Reading", "Comfort for long nights with scanned textbooks."],
-  ["phone", "📱", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
-  ["about", "ℹ️", "About", "Version and privacy."],
+  ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
+  ["care", "drop", "Wellbeing", "Gentle reminders in his speech bubble. They're on by default; set any to Off."],
+  ["keys", "keys", "Shortcuts", "Click a shortcut, then press the keys you want."],
+  ["focus", "target", "Focus", "Help staying on task during a sprint."],
+  ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and hover over Kiwi.`],
+  ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
+  ["read", "moon", "Reading", "Comfort for long nights with scanned textbooks."],
+  ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
+  ["about", "info", "About", "Version and privacy."],
 ] as const;
 type Page = (typeof PAGES)[number][0];
 
@@ -46,7 +46,7 @@ const remembered = (): Page => {
 
 // ---------------------------------------------------------------- small parts
 
-function Row({ title, desc, children, wide }: { title: string; desc?: ReactNode; children?: ReactNode; wide?: boolean }) {
+function Row({ title, desc, children, wide }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; wide?: boolean }) {
   return (
     <div className={`srow${wide ? " wide" : ""}`}>
       <div className="lbl">
@@ -90,14 +90,30 @@ function Card({ title, children }: { title?: string; children: ReactNode }) {
   );
 }
 
-function Avatar() {
+function Avatar({ pose, className = "me" }: { pose?: Partial<Pose>; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const key = JSON.stringify(pose ?? {});
   useEffect(() => {
     const g = ref.current?.getContext("2d");
-    if (g) paint(g, bird(restPose()), 0, 0);
-  }, []);
-  return <canvas ref={ref} width={24} height={24} className="me" />;
+    if (!g) return;
+    g.clearRect(0, 0, 24, 24);
+    paint(g, bird({ ...restPose(), ...pose }), 0, 0);
+  }, [key]);
+  return <canvas ref={ref} width={24} height={24} className={className} />;
 }
+
+/** How Kiwi looks while he explains each page (Duolingo-style guide). */
+const MOODS: Record<string, Partial<Pose>> = {
+  kiwi: { eyes: "happy", wings: "up" },
+  care: { eyes: "happy" },
+  keys: { eyes: "down", hx: -1, hy: 1 },
+  focus: { eyes: "cross" },
+  fav: { eyes: "happy", wings: "up", beak: "open" },
+  spot: { eyes: "up" },
+  read: { eyes: "closed", fluff: true },
+  phone: { eyes: "open", beak: "open" },
+  about: { eyes: "happy" },
+};
 
 // ---------------------------------------------------------------- app
 
@@ -165,20 +181,23 @@ export function SettingsApp() {
         </div>
         {PAGES.map(([id, icon, name]) => (
           <button key={id} className={page === id ? "on" : ""} onClick={() => go(id)}>
-            <span className="ic">{icon}</span>
+            <span className="ic"><Px id={icon} size={20} /></span>
             {name}
           </button>
         ))}
         <div className="grow" />
-        <small className="local">🔒 Everything stays on this computer</small>
+        <small className="local"><Px id="lock" size={14} /> Everything stays on this computer</small>
       </nav>
 
       <main key={page}>
         <header>
           <h1>
-            <span>{info[1]}</span> {info[2]}
+            <Px id={info[1]} size={28} /> {info[2]}
           </h1>
-          <p>{info[3]}</p>
+          <div className="guide">
+            <Avatar pose={MOODS[page]} className="guide-kiwi" />
+            <p className="bubble">{info[3]}</p>
+          </div>
         </header>
         {page === "kiwi" && <KiwiPage st={st} set={set} />}
         {page === "care" && <CarePage st={st} set={set} />}
@@ -191,7 +210,7 @@ export function SettingsApp() {
         {page === "about" && <AboutPage />}
       </main>
 
-      {toast && <div className={`toast ${toast.kind}`}>{toast.kind === "ok" ? "✓" : "⚠"} {toast.text}</div>}
+      {toast && <div className={`toast ${toast.kind}`}><Px id={toast.kind === "ok" ? "check" : "bell"} size={16} /> {toast.text}</div>}
     </div>
   );
 }
@@ -244,13 +263,13 @@ function KiwiPage({ st, set }: P) {
 function CarePage({ st, set }: P) {
   return (
     <Card>
-      <Row title="💧 Drink water">
+      <Row title={<><Px id="drop" size={18} /> Drink water</>}>
         <Minutes value={st.waterMinutes} options={[0, 20, 30, 45, 60, 90, 120]} set={(v) => set("waterMinutes", v)} />
       </Row>
-      <Row title="🪑 Sit up straight">
+      <Row title={<><Px id="chair" size={18} /> Sit up straight</>}>
         <Minutes value={st.postureMinutes} options={[0, 15, 20, 30, 45, 60, 90]} set={(v) => set("postureMinutes", v)} />
       </Row>
-      <Row title="🚶 Stand up and stretch" desc="After this long working without a break.">
+      <Row title={<><Px id="walk" size={18} /> Stand up and stretch</>} desc="After this long working without a break.">
         <Minutes value={st.breakMinutes} options={[0, 45, 60, 90, 120]} set={(v) => set("breakMinutes", v)} every={false} />
       </Row>
     </Card>
@@ -346,7 +365,7 @@ function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => 
             <button key={id} className={`tile${fav.includes(id) ? " on" : ""}`} onClick={() => flip(id)}>
               <span className="em"><Px id={icon} size={22} /></span>
               <span>{name}</span>
-              <i>{fav.includes(id) ? "★" : "☆"}</i>
+              <i><Px id={fav.includes(id) ? "star" : "starOff"} size={16} /></i>
             </button>
           ))}
         </div>
@@ -379,7 +398,7 @@ function SpotPage({ st, set }: P) {
         </Row>
         <Row title="Dictionary" desc="Type a word, or “define word”. Online it uses Wiktionary (free) and keeps every word you look up; offline it uses WordNet, about 10 MB, downloaded once.">
           <button className="btn" disabled={!inTauri || dict === "busy" || dict === "ok"} onClick={warm}>
-            {dict === "busy" ? "Getting it…" : dict === "ok" ? "✓ Ready" : "Get it now"}
+            {dict === "busy" ? "Getting it…" : dict === "ok" ? "Ready" : "Get it now"}
           </button>
         </Row>
         {dict !== "idle" && dict !== "busy" && dict !== "ok" && <p className="warn">{dict}</p>}
@@ -515,7 +534,7 @@ function LibraryPage() {
       <ul className="books">
         {books.map((b) => (
           <li key={b.id} title={b.path}>
-            <span className="bk">📕</span>
+            <span className="bk"><Px id="book" size={20} /></span>
             <div>
               <div className="t">{b.title}</div>
               <small className={b.status.startsWith("error") || b.status.startsWith("no text") ? "warn" : ""}>

@@ -119,7 +119,14 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
-    "shortDescription": "Kiwi, a pixel parrot study companion"
+    "shortDescription": "Kiwi, a pixel parrot study companion",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/installer-header.bmp",
+        "sidebarImage": "icons/installer-sidebar.bmp"
+      }
+    }
   },
   "plugins": {
     "updater": {

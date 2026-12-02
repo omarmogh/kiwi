@@ -4,18 +4,8 @@ const inTauri = "__TAURI_INTERNALS__" in window;
 
 type Found = { version: string; notes: string; install: (onProgress: (pct: number | null) => void) => Promise<void> };
 
-/** Kiwi Dev (this private phone branch) never updates itself, so a public release can't replace it. */
-export function Updates() {
-  return (
-    <section>
-      <h2>Updates</h2>
-      <p className="note">This is Kiwi Dev, your private phone build. It never updates itself, so public Kiwi releases can't replace it.</p>
-    </section>
-  );
-}
-
 /** "Updates" section: current version, check, download and restart. */
-export function PublicUpdates() {
+export function Updates() {
   const [version, setVersion] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "none" | "found" | "installing" | "error">("idle");
   const [found, setFound] = useState<Found | null>(null);

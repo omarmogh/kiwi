@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn looks_up_words() {
         let Some(d) = std::env::var_os("LOCALAPPDATA")
-            .map(|p| std::path::PathBuf::from(p).join("com.kiwi.companion.dev/dictionary/dict"))
+            .map(|p| std::path::PathBuf::from(p).join("com.kiwi.companion/dictionary/dict"))
             .filter(|d| d.join("data.noun").exists())
         else {
             return;

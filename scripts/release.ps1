@@ -6,8 +6,8 @@
     .\scripts\release.ps1 -Notes "Fixes the toolbox crash." -Urgent
 
   Without -Version it bumps the last number (0.3.1 -> 0.3.2).
-  -Urgent: installed copies check every hour and open Settings on the update
-  as soon as they see it, instead of just mentioning it.
+  -Urgent: installed copies (which check every 12 hours) open Settings on the
+  update as soon as they see it, instead of just mentioning it.
 
   Builds locally and signs with the updater key in ~\.kiwi-release (never
   committed, never uploaded). Needs: gh signed in, Rust, Node.

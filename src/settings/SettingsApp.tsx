@@ -167,6 +167,13 @@ export function SettingsApp() {
       localStorage.setItem("kiwi.settings.page", p);
     } catch {}
   };
+  // An urgent update opens Settings on About, where Updates lives.
+  useEffect(() => {
+    if (!inTauri) return;
+    let off: (() => void) | undefined;
+    import("@tauri-apps/api/event").then(({ listen }) => listen<Page>("settings://page", (e) => go(e.payload)).then((u) => (off = u)));
+    return () => off?.();
+  }, []);
   const info = PAGES.find((p) => p[0] === page)!;
 
   return (

@@ -32,7 +32,7 @@ type View = { kind: "pill" } | { kind: "peek"; what: What; id?: number } | { kin
 // ---------------------------------------------------------------- state
 
 const W = 340, H = 344, M = 10; // window (logical px), margin around the island
-const PILL_H = 38;
+const PILL_H = 58;
 let side: "left" | "right" = "left";
 let timers: Item[] = [];
 let focus: FocusView | null = null;
@@ -216,15 +216,15 @@ function segHTML(s: Seg, alone: boolean) {
   if (s.what === "focus" && focus?.pomo) {
     const p = focus.pomo;
     const paused = p.paused != null;
-    return `<div class="seg ${paused ? "paused" : ""}" ${click}>${p.phase === "focus" ? I.tomato : I.cup}<b class="num" data-short data-t="pomo">${short(pomoLeft(p))}</b></div>`;
+    return `<div class="seg big ${paused ? "paused" : ""} ${phaseCls(p)}" ${click}>${p.phase === "focus" ? I.tomato : I.cup}<span class="st"><b class="num" data-short data-t="pomo">${short(pomoLeft(p))}</b><small>${phaseName(p)}</small></span><i class="pf" data-pf="pomo"></i></div>`;
   }
   if (s.what === "watch" && focus?.watch) {
-    return `<div class="seg ${focus.watch.paused != null ? "paused" : ""}" ${click}>${I.watch}<b class="num" data-short data-t="watch">${short(watchMs(focus.watch))}</b></div>`;
+    return `<div class="seg big watch ${focus.watch.paused != null ? "paused" : ""}" ${click}>${I.watch}<span class="st"><b class="num" data-short data-t="watch">${short(watchMs(focus.watch))}</b><small>Stopwatch</small></span><i class="pf" data-pf="watch"></i></div>`;
   }
   const t = timers.find((x) => x.id === s.id);
   if (!t) return "";
-  const label = t.text && t.text !== "Timer" && alone ? `<small>${esc(t.text)}</small>` : "";
-  return `<div class="seg ${t.paused != null ? "paused" : ""}" ${click}>${ring(timerFrac(t))}<b class="num" data-short data-t="timer-${t.id}">${short(timerLeft(t))}</b>${label}${timers.length > 1 ? `<sup>+${timers.length - 1}</sup>` : ""}</div>`;
+  const label = `<small>${esc(t.text && t.text !== "Timer" ? t.text : "Timer")}</small>`;
+  return `<div class="seg big ${t.paused != null ? "paused" : ""}" ${click}>${ring(timerFrac(t))}<span class="st"><b class="num" data-short data-t="timer-${t.id}">${short(timerLeft(t))}</b>${label}</span>${timers.length > 1 ? `<sup>+${timers.length - 1}</sup>` : ""}<i class="pf" data-pf="timer-${t.id}"></i></div>`;
 }
 
 // At most two things show at once; the rest scroll sideways (wheel, touchpad, or the arrow).
@@ -554,6 +554,19 @@ function tickText() {
     const big = isl.querySelector<HTMLElement>('[data-t="watch-cs"]');
     if (big) big.innerHTML = watchBig(focus.watch);
   }
+  // the progress fill along the bottom of each pill segment (how much is done)
+  isl.querySelectorAll<HTMLElement>("[data-pf]").forEach((e) => {
+    const k = e.dataset.pf!;
+    let done = 0;
+    if (k === "pomo" && focus?.pomo) done = 1 - Math.min(1, pomoLeft(focus.pomo) / focus.pomo.length);
+    else if (k === "watch" && focus?.watch) done = (watchMs(focus.watch) % 3_600_000) / 3_600_000;
+    else {
+      const t = timers.find((x) => `timer-${x.id}` === k);
+      if (t) done = 1 - timerFrac(t);
+    }
+    const w = `${(done * 100).toFixed(2)}%`;
+    if (e.style.width !== w) e.style.width = w;
+  });
   // rings in the pill and peek
   isl.querySelectorAll<SVGCircleElement>("[data-ring]").forEach((c) => {
     const seg = c.closest<HTMLElement>("[data-id]");
@@ -601,6 +614,10 @@ function go(v: View) {
     void invoke("island_open", { open });
   }
 }
+// The cursor landed on it: it fades nearly away and lets clicks through
+// (hold Ctrl, or come from Kiwi, to keep it solid).
+void listen<boolean>("island://ghost", (e) => document.body.classList.toggle("ghost", e.payload));
+
 // A click anywhere outside the island folds a preview or widget back to the pill.
 void listen("island://outside", () => {
   if (view.kind !== "pill" && !dragging) go({ kind: "pill" });

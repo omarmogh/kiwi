@@ -254,3 +254,23 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 .marq.go > span { animation-timing-function: steps(90); }
 .cover .sq { box-shadow: 0 4px 0 rgba(0,0,0,.35); }
 .peek .art { box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+
+/* ---------------------------------------------------------------- big, high-contrast pill
+   Readable from across the desk; ghosts to 12% while the cursor is on it. */
+#isl { transition: width 0.42s var(--spring), height 0.42s var(--spring), border-radius 0.42s var(--spring),
+    opacity 0.12s ease, transform 0.42s var(--spring), box-shadow 0.4s ease; }
+body.ghost #isl.on { opacity: 0.12; }
+#isl:not(.open) { border-radius: 29px; background: #000; box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 0 1.5px rgba(255,255,255,.16) inset; }
+.pill { padding: 0 8px; }
+.seg.big { position: relative; height: 48px; gap: 9px; padding: 0 14px 0 8px; border-radius: 24px; overflow: hidden; }
+.seg.big + .seg { border-radius: 0 24px 24px 0; }
+.seg.big .st { display: flex; flex-direction: column; line-height: 1; gap: 3px; }
+.seg.big b { font-size: 24px; font-weight: 800; color: #fff; letter-spacing: .3px; }
+.seg.big small { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .9px; color: rgba(255,255,255,.78); max-width: 120px; }
+.seg.big.paused b { color: rgba(255,255,255,.55); }
+.seg.big .ico { width: 24px; height: 24px; }
+.seg.big .ring { width: 26px; height: 26px; }
+.seg.big .pf { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--kiwi); box-shadow: 0 0 8px var(--kiwi); border-radius: 0 2px 2px 0; transition: width .5s linear; }
+.seg.big.focus .pf { background: var(--tomato); box-shadow: 0 0 8px var(--tomato); }
+.seg.big.break .pf { background: var(--break); box-shadow: 0 0 8px var(--break); }
+.seg.big.watch .pf { background: #f2c14e; box-shadow: 0 0 8px #f2c14e; }

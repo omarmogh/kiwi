@@ -241,6 +241,9 @@ function KiwiPage({ st, set }: P) {
         <Row title="Live island" desc="Timers, Pomodoro and the song playing, right next to him.">
           <Switch on={st.island} set={(v) => set("island", v)} />
         </Row>
+        <Row title="Progress thread" desc="A thin glowing line along the very top of the screen for the Pomodoro or next timer. Blocks nothing.">
+          <Switch on={st.progressThread} set={(v) => set("progressThread", v)} />
+        </Row>
       </Card>
       <Card title="Sounds">
         <Row title="Alarms and reminders">

@@ -7,6 +7,7 @@
 
 mod agenda;
 mod focus;
+mod edge;
 mod island;
 mod library;
 mod music;
@@ -103,6 +104,8 @@ pub struct Settings {
     pub web_engine: String,
     /// The live island next to him (timers, Pomodoro, the song playing).
     pub island: bool,
+    /// A 2px glowing progress line along the top edge of the screen.
+    pub progress_thread: bool,
     /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
     pub phone: bool,
     /// Minutes of work without a break before a stand-up nudge; 0 = off.
@@ -160,6 +163,7 @@ impl Default for Settings {
             spotlight_web: true,
             web_engine: "kiwi".into(),
             island: true,
+            progress_thread: false,
             phone: false,
             break_minutes: 90,
             lecture_pause: true,
@@ -421,6 +425,11 @@ fn watch_cursor(app: AppHandle) {
         let mut tick = 0u32;
         let mut was_down = false;
         let mut menu_was_down = false;
+        // The island ghosts (fades, lets clicks through) when the cursor lands on
+        // it, unless Ctrl is held or the cursor came straight from him.
+        let mut ghost = false;
+        let mut solid = false;
+        let mut kiwi_at = std::time::Instant::now() - Duration::from_secs(60);
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
@@ -451,7 +460,26 @@ fn watch_cursor(app: AppHandle) {
                 let (x, y) = ((c.x - wx) / sf, (c.y - wy) / sf);
                 let inside = c.x >= wx && c.y >= wy && c.x < wx + ww && c.y < wy + wh;
                 let rects = if i == 0 { state.hit.lock().unwrap().clone() } else { island::hit() };
-                let over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+                let mut over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+                if i == 0 && over {
+                    kiwi_at = std::time::Instant::now();
+                }
+                if i == 1 {
+                    let was = ghost;
+                    if !over || island::OPEN.load(Ordering::SeqCst) {
+                        ghost = false;
+                        solid = false;
+                    } else if sys::ctrl_down() || kiwi_at.elapsed() < Duration::from_millis(1500) {
+                        ghost = false;
+                        solid = true;
+                    } else if !solid {
+                        ghost = true;
+                    }
+                    if was != ghost {
+                        let _ = w.emit_to(*label, "island://ghost", ghost);
+                    }
+                    over &= !ghost;
+                }
                 if ignoring[i] != Some(!over) && w.set_ignore_cursor_events(!over).is_ok() {
                     ignoring[i] = Some(!over);
                     // He hears when the mouse comes and goes (the favourites' grace period).
@@ -725,6 +753,7 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     write_settings(&state.path, &new)?;
     let _ = app.emit("kiwi://settings", &new);
     island::place(&app);
+    edge::sync(&app);
     phone::set_enabled(new.phone);
     overlay::settings_changed(&app);
     Ok(new)
@@ -1001,6 +1030,7 @@ pub fn run() {
             place_main(&handle, &settings);
             build_tray(&handle)?;
             watch_cursor(handle.clone());
+            edge::sync(&handle);
             music::watch(handle.clone());
             agenda::init(&handle);
             focus::init(&handle);

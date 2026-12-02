@@ -3,7 +3,7 @@ import "@fontsource/pixelify-sans/latin-500.css";
 import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
-import { bench, bird, branch, paint, perch, restPose, PROPS, HIT, SIZE, type Pose } from "./sprite";
+import { bench, bird, branch, paint, perch, restPose, rod, CREST, PHOENIX, PROPS, TAILFIRE, HIT, SIZE, type Pose } from "./sprite";
 
 /**
  * Kiwi's patch of desk: a small transparent window above the taskbar.
@@ -71,13 +71,13 @@ style.textContent = `
   .bubble.more b { visibility: visible; }
   .bubble i { position: absolute; display: block; }
   @keyframes blink { 50% { opacity: 0; } }
-  .pmenu { position: absolute; display: none; background: #fffaf0; color: #23301f; white-space: pre;
+  .pmenu { position: absolute; display: none; background: #fffaf0; color: #2b2335; white-space: pre;
            font-family: "Pixelify Sans", monospace; font-weight: 500; user-select: none; cursor: default; }
   .pmenu.on { display: block; }
-  .pmenu div:hover { background: #c9f27c; }
+  .pmenu div:hover { background: #e3f3d6; box-shadow: inset 3px 0 0 #3f9a36; }
   .pmenu div.off { color: #b3ab98; }
   .pmenu div.off:hover { background: none; }
-  .pmenu hr { border: 0; background: #e6d9bb; }
+  .pmenu hr { border: 0; background: repeating-linear-gradient(90deg, #e9dfc8 0 4px, transparent 4px 8px); }
   .orbit button { position: absolute; padding: 0; border: 0; border-radius: 50%; cursor: pointer; line-height: 1;
                   display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fffef8, #e4f5c6 70%, #cdeca0);
                   box-shadow: 0 0 0 2px #1f3d1a, 0 3px 0 2px rgba(31,61,26,.28);
@@ -172,7 +172,10 @@ function paintScene() {
   ctx.clearRect(0, 0, SW, SH);
   // His desk things stay at home while he's off at an edge.
   const atHome = !home;
-  if (atHome && props.perch) paint(ctx, perch(PERCH_H), PERCH_X, SH - PERCH_H);
+  if (atHome && props.perch) {
+    if (phoenix) paint(ctx, rod(PERCH_H + 2), PERCH_X - 1, SH - PERCH_H - 2);
+    else paint(ctx, perch(PERCH_H), PERCH_X, SH - PERCH_H);
+  }
   if (edge) {
     const e = edge;
     paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip);
@@ -183,8 +186,15 @@ function paintScene() {
   if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
   if (props.mug) paint(ctx, PROPS.mug, props.mug.x, SH - 5, flip);
   if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
-  if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
-  if (!kiwi.hidden && isNight()) {
+  if (!kiwi.hidden && phoenix) {
+    const bx = Math.round(kiwi.x);
+    const by = Math.round(kiwi.y);
+    const p = kiwi.pose;
+    paint(ctx, TAILFIRE[flame % 2], flip ? bx + SIZE : bx - 7, by + 16, flip, PHOENIX);
+    paint(ctx, bird(shownPose()), bx, by, flip, PHOENIX);
+    paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
+  } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  if (!kiwi.hidden && !phoenix && isNight()) {
     const h = headTop();
     // headTop sits a touch toward the beak; the cap centres on the crown.
     paint(ctx, PROPS.cap, Math.round(h.x - 3.5 - kiwi.face * 1.5), Math.round(h.y) - 4, flip);
@@ -197,6 +207,14 @@ function paintScene() {
     paint(ctx, art, Math.round(a.x), Math.round(a.y) + 7 - art.length);
   }
   for (const f of fx) paint(ctx, PROPS[f.kind], Math.round(f.x), Math.round(f.y));
+  for (const f of feathers) paint(ctx, PROPS.feather, Math.round(f.x), Math.round(f.y), f.flip);
+  if (ring) {
+    ctx.fillStyle = ring.r < 10 ? "#fff6c8" : ring.r < 20 ? "#ffd23f" : "#ff8a1a";
+    for (let a = 0; a < 48; a++) {
+      const t = (a / 48) * Math.PI * 2;
+      ctx.fillRect(Math.round(ring.x + Math.cos(t) * ring.r), Math.round(ring.y + Math.sin(t) * ring.r * 0.8), 1, 1);
+    }
+  }
   placeBubble();
 
   // Tell the shell where he is, so clicks land on him and pass through elsewhere.
@@ -204,6 +222,8 @@ function paintScene() {
   const r = kiwi.hidden
     ? []
     : [[left + (kiwi.x + hx) * s, top + (kiwi.y + HIT.y) * s, HIT.w * s, HIT.h * s].map(Math.round)];
+  // Falling feathers in the phoenix's game can be clicked.
+  for (const f of feathers) r.push([left + (f.x - 2) * s, top + (f.y - 2) * s, 8 * s, 10 * s].map(Math.round));
   if (menuOpen) {
     const b = Math.ceil(border);
     r.push([pmenu.offsetLeft - b, pmenu.offsetTop - b, pmenu.offsetWidth + 2 * b, pmenu.offsetHeight + 2 * b]);
@@ -861,6 +881,7 @@ function chooseActivity(): () => Promise<void> {
     [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
     [play, 7],
     [preen, 10],
+    [peekaboo, 3],
     [nap, night ? 40 : 9],
   ];
   const total = options.reduce((t, o) => t + o[1], 0);
@@ -875,6 +896,13 @@ function next() {
     return run(async () => {
       if (!atPerch) await goToPerch();
       await (staring ? stare() : perchSit());
+    });
+  }
+  if (phoenix && !demoActivity) {
+    const act = phoenixActivity();
+    return run(async () => {
+      if (home) await returnHome();
+      await act();
     });
   }
   const act = chooseActivity();
@@ -971,30 +999,53 @@ async function stare() {
   setPose({});
 }
 
-// ---- music: a short dance at the start of a new song
+// ---- music: a short dance at the start of a new song, or for as long as
+// you like with the Dance button on the music popup (or his menu)
 
 let lastJam = 0;
 let jamming = false;
+/** Dancing on request, until turned off (or 15 minutes pass). */
+let dancing = false;
+
+function tellDancing() {
+  if (inTauri) void import("@tauri-apps/api/event").then((m) => m.emit("kiwi://dancing", dancing));
+}
+
+function setDance(on: boolean) {
+  if (on === dancing) return;
+  dancing = on;
+  tellDancing();
+  if (!visible || kiwi.hidden) return;
+  if (on) run(() => jam(true));
+  else if (jamming) next();
+}
 
 function onMusic() {
   if (!visible || kiwi.hidden || staring || jamming) return;
   if (Date.now() - lastJam < 60000) return;
   lastJam = Date.now();
-  run(jam);
+  run(() => jam());
 }
 
-async function jam() {
+async function jam(forever = false) {
   jamming = true;
   try {
-    if (kiwi.where === "perch" && !home) await flyDown();
-    const end = Date.now() + rand(15000, 30000);
+    if (kiwi.where === "perch" && !home && !phoenix) await flyDown();
+    if (forever) say(phoenix ? "Behold. The fire dance." : pick(["Let's go!", "Ooh, I love this one", "Dance time!"]), 2.5);
+    const end = Date.now() + (forever ? 15 * 60000 : rand(15000, 30000));
     const canStep = kiwi.where === "ground";
     const x0 = Math.round(kiwi.x);
+    const y0 = kiwi.y;
     const note = () => addFx("note", headTop().x + kiwi.face * 5, kiwi.y + 1, -0.45, 9, kiwi.face * 0.2);
     note();
     let beat = 0;
-    while (Date.now() < end) {
+    while (Date.now() < end && (!forever || dancing)) {
       const on = beat % 2 === 0;
+      if (phoenix) {
+        await fireBeat(beat, y0);
+        beat++;
+        continue;
+      }
       if (beat % 16 === 15) {
         // A little hop and turn.
         kiwi.y -= 3;
@@ -1007,25 +1058,424 @@ async function jam() {
         beat++;
         continue;
       }
-      const move = Math.floor(beat / 8) % 3;
+      const move = Math.floor(beat / 8) % (forever ? 5 : 3);
       if (move === 0) setPose({ eyes: "happy", hy: on ? 2 : 0, hx: on ? 1 : 0 });
       else if (move === 1) setPose({ eyes: "happy", hy: 1, hx: on ? -1 : 1, wings: on ? "up" : "fold" });
-      else {
+      else if (move === 2) {
         if (canStep) kiwi.x = clamp(x0 + [0, 2, 0, -2][beat % 4], MIN_X, MAX_X);
         setPose({ eyes: "happy", feet: on ? "stepA" : "stepB", hy: on ? 1 : 0 });
+      } else if (move === 3) {
+        // The head-bang.
+        setPose({ eyes: on ? "closed" : "happy", hy: on ? 3 : -1, hx: on ? 2 : 0, beak: on ? "open" : "shut" });
+      } else {
+        // Wing wave, side to side.
+        if (beat % 4 === 0) kiwi.face = kiwi.face > 0 ? -1 : 1;
+        setPose({ eyes: "happy", wings: on ? "up" : "down", hy: on ? -1 : 1 });
       }
       if (beat % 6 === 0) note();
       beat++;
       await wait(480);
     }
     kiwi.x = x0;
+    kiwi.y = y0;
     setPose({ eyes: "happy", fluff: true });
     await wait(700);
-    setPose({});
+    setPose(phoenix ? { eyes: "cross" } : {});
   } finally {
     jamming = false;
+    if (dancing) {
+      dancing = false;
+      tellDancing();
+    }
   }
-  await sit(rand(8000, 15000));
+  await (phoenix ? wait(rand(4000, 8000)) : sit(rand(8000, 15000)));
+}
+
+// ---- peekaboo: he ducks below the desk edge, peeks, and pops up
+
+async function peekaboo() {
+  if (kiwi.where !== "ground" || home) await (home ? returnHome() : flyDown());
+  const y0 = GROUND_Y;
+  setPose({ eyes: "happy" });
+  for (let i = 1; i <= 24; i++) {
+    kiwi.y = y0 + i;
+    dirty();
+    await wait(35);
+  }
+  await wait(rand(1500, 3200));
+  // Just his eyes over the edge, looking one way, then the other.
+  for (let i = 24; i >= 13; i--) {
+    kiwi.y = y0 + i;
+    dirty();
+    await wait(70);
+  }
+  setPose({ eyes: "open" });
+  await wait(900);
+  kiwi.face = kiwi.face > 0 ? -1 : 1;
+  dirty();
+  await wait(800);
+  for (let i = 13; i <= 24; i++) {
+    kiwi.y = y0 + i;
+    dirty();
+    await wait(25);
+  }
+  await wait(rand(700, 1400));
+  kiwi.y = y0 - 4;
+  setPose({ eyes: "happy", wings: "up", beak: "open" });
+  sfx.chirp();
+  say(phoenix ? "PEEKABOO. Fear me." : "Peekaboo!", 2.5);
+  await wait(160);
+  kiwi.y = y0;
+  setPose({ eyes: "happy", wings: "up" });
+  addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 9);
+  await wait(500);
+  setPose({ eyes: "happy" });
+  await wait(1500);
+  setPose(phoenix ? { eyes: "cross" } : {});
+}
+
+// ---- the phoenix: poke him way too many times and he flies up, bursts
+// into flame and spends half an hour as a very angry, very majestic phoenix
+// on a golden rod, with his own moves, a feather game and a fire dance.
+
+const PHOENIX_MS = 30 * 60000;
+let phoenix: null | { until: number } = null;
+/** Crest / tail flicker frame. */
+let flame = 0;
+let flameTimer = 0;
+let phoenixEnd = 0;
+let ring: null | { x: number; y: number; r: number } = null;
+type Feather = { x: number; y: number; vy: number; t: number; flip: boolean };
+let feathers: Feather[] = [];
+let caught = 0;
+/** Pokes in the last 15 s, for the transformation. */
+const rage: number[] = [];
+
+function flicker(on: boolean) {
+  clearInterval(flameTimer);
+  flameTimer = 0;
+  if (!on) return;
+  flameTimer = window.setInterval(() => {
+    if (!visible || kiwi.hidden) return;
+    flame = (flame + 1) % 6;
+    // Embers drift up off his tail now and then.
+    if (flame % 2 === 0) {
+      const tx = kiwi.face > 0 ? kiwi.x - 2 : kiwi.x + SIZE + 1;
+      addFx(Math.random() < 0.5 ? "ember" : "ember2", tx + rand(-2, 2), kiwi.y + rand(15, 20), -rand(0.4, 0.9), Math.round(rand(5, 9)), rand(-0.2, 0.2));
+    }
+    dirty();
+  }, 260);
+}
+
+function burst(x: number, y: number, n = 12, kinds = ["spark", "fire", "ember", "ember2"]) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2);
+    const v = rand(0.8, 1.8);
+    addFx(pick(kinds), x, y, Math.sin(a) * v, Math.round(rand(6, 11)), Math.cos(a) * v);
+  }
+}
+
+async function shockwave(x: number, y: number) {
+  for (let r = 2; r <= 34; r += 3) {
+    ring = { x, y, r };
+    dirty();
+    await wait(40);
+  }
+  ring = null;
+  dirty();
+}
+
+function savePhoenix() {
+  try {
+    if (phoenix) localStorage.setItem("kiwi.phoenix", String(phoenix.until));
+    else localStorage.removeItem("kiwi.phoenix");
+  } catch {}
+}
+
+function armPhoenixEnd() {
+  clearTimeout(phoenixEnd);
+  if (phoenix) phoenixEnd = window.setTimeout(() => run(cooldown), Math.max(1000, phoenix.until - Date.now()));
+}
+
+/** The transformation. */
+async function ignite() {
+  rage.length = 0;
+  const h = headTop();
+  kiwi.face = kiwi.face > 0 ? -1 : 1;
+  setPose({ eyes: "cross", fluff: true });
+  addFx("huff", h.x - kiwi.face * 6, h.y + 2, -0.3, 6);
+  sfx.huff();
+  say("That's it. THAT'S IT.", 2);
+  await wait(1400);
+  // Shaking with rage...
+  for (let i = 0; i < 8; i++) {
+    kiwi.x += i % 2 ? 1 : -1;
+    setPose({ eyes: "cross", fluff: i % 2 === 0 });
+    await wait(60);
+  }
+  // ...up into the air, faster and faster, sparks trailing.
+  kiwi.where = "air";
+  sfx.flap(5);
+  let vy = 0.6;
+  while (kiwi.y > -14) {
+    kiwi.y -= vy;
+    vy = Math.min(3, vy * 1.12);
+    setPose({ wings: kiwi.y % 2 < 1 ? "up" : "down", feet: "tuck", eyes: "cross" });
+    if (Math.random() < 0.5) addFx("spark", kiwi.x + rand(4, 18), kiwi.y + 20, 0.6, 6);
+    await wait(55);
+  }
+  // Out of sight. A flash, and something else comes back down.
+  kiwi.hidden = true;
+  dirty();
+  await wait(500);
+  phoenix = { until: Date.now() + PHOENIX_MS };
+  savePhoenix();
+  armPhoenixEnd();
+  flicker(true);
+  const cx = SW / 2;
+  const cy = 20;
+  burst(cx, cy, 18);
+  sfx.trill();
+  await shockwave(cx, cy);
+  kiwi.hidden = false;
+  kiwi.x = cx - 12;
+  kiwi.y = -20;
+  // Slow, majestic descent onto his new golden rod.
+  props.perch = true;
+  dirty();
+  const tx = PERCH_X + 8 - 10;
+  const sx = kiwi.x;
+  for (let i = 1; i <= 28; i++) {
+    const t = i / 28;
+    kiwi.x = sx + (tx - sx) * t;
+    kiwi.y = -20 + (PERCH_Y + 20) * (1 - Math.pow(1 - t, 2));
+    setPose({ wings: i % 4 < 2 ? "up" : "down", feet: "tuck", eyes: "cross" });
+    if (i % 3 === 0) addFx("ember", kiwi.x + rand(2, 20), kiwi.y + 18, 0.4, 7);
+    await wait(80);
+  }
+  kiwi.where = "perch";
+  kiwi.face = 1;
+  kiwi.x = tx;
+  setPose({ wings: "up", eyes: "cross", beak: "open" });
+  burst(kiwi.x + 12, kiwi.y + 8, 10, ["spark", "ember"]);
+  say("I AM THE PHOENIX.\nFear my flames.", 4);
+  await wait(2600);
+  setPose({ eyes: "cross" });
+  await wait(2000);
+}
+
+/** Half an hour later: smoke, a cough, and Kiwi again. */
+async function cooldown() {
+  if (!phoenix) return;
+  if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  say("Hm. The fire is... going out.", 3);
+  setPose({ eyes: "cross", wings: "up" });
+  await wait(1500);
+  for (let i = 0; i < 6; i++) {
+    addFx("huff", headTop().x + rand(-8, 8), kiwi.y + rand(0, 12), -0.4, 8);
+    await wait(180);
+  }
+  burst(kiwi.x + 12, kiwi.y + 10, 10, ["huff", "ember"]);
+  phoenix = null;
+  savePhoenix();
+  clearTimeout(phoenixEnd);
+  flicker(false);
+  feathers = [];
+  setPose({ eyes: "closed", fluff: true });
+  sfx.huff();
+  await wait(1200);
+  setPose({ eyes: "happy" });
+  say("...I'm Kiwi again. Sorry about the fire.", 4);
+  await wait(2500);
+  if (kiwi.where === "perch") await flyDown();
+  setPose({});
+}
+
+const PHOENIX_LINES = [
+  "Do NOT poke me.",
+  "Bow before the flame.",
+  "I'm on fire. Literally.",
+  "Who dares disturb me?",
+  "Feathers? No. Fire.",
+  "Ash to ash. Bird to bird.",
+  "I'll calm down. Eventually.",
+];
+
+/** Standing tall on the golden rod, wings flaring now and then. */
+async function rodPose() {
+  if (kiwi.where !== "perch") await flyToPerch();
+  kiwi.face = 1;
+  const end = Date.now() + rand(15000, 30000);
+  let n = 0;
+  while (Date.now() < end) {
+    if (n % 7 === 3) {
+      setPose({ eyes: "cross", wings: "up", beak: "open" });
+      burst(kiwi.x + 12, kiwi.y + 10, 8, ["spark", "ember", "ember2"]);
+      await wait(900);
+    } else setPose({ eyes: n % 5 === 0 ? "up" : "cross", hy: n % 2 ? 0 : -1 });
+    if (n % 11 === 6) say(pick(PHOENIX_LINES), 3);
+    n++;
+    await wait(rand(1200, 2200));
+  }
+}
+
+/** Swooping loops round his patch of desk, trailing fire. */
+async function soar() {
+  const loops = Math.round(rand(2, 4));
+  for (let l = 0; l < loops; l++) {
+    const x = rand(MIN_X - 6, MAX_X + 4);
+    const y = rand(2, GROUND_Y - 10);
+    const sx = kiwi.x;
+    const sy = kiwi.y;
+    faceTo(x);
+    kiwi.where = "air";
+    const n = Math.max(10, Math.round(Math.hypot(x - sx, y - sy) / 1.6));
+    sfx.flap(3);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      kiwi.x = sx + (x - sx) * t;
+      kiwi.y = sy + (y - sy) * t - Math.sin(Math.PI * t) * 9;
+      setPose({ wings: i % 2 ? "up" : "down", feet: "tuck", eyes: "cross" });
+      const tx = kiwi.face > 0 ? kiwi.x - 1 : kiwi.x + SIZE;
+      addFx(i % 3 ? "ember" : "fire", tx, kiwi.y + rand(14, 19), rand(-0.1, 0.2), 6, -kiwi.face * 0.3);
+      await wait(60);
+    }
+  }
+  await (Math.random() < 0.6 ? flyToPerch() : flyTo(Math.round(rand(MIN_X + 4, MAX_X)), GROUND_Y, "ground"));
+  setPose({ eyes: "cross" });
+}
+
+/** A fire blast and a grumble, from the desk. */
+async function blaze() {
+  if (kiwi.where !== "ground") await flyTo(Math.round(rand(MIN_X + 4, MAX_X)), GROUND_Y, "ground");
+  setPose({ eyes: "cross", fluff: true });
+  await wait(700);
+  kiwi.y -= 2;
+  setPose({ eyes: "cross", wings: "up", beak: "open" });
+  sfx.huff();
+  burst(kiwi.x + 12, kiwi.y + 10, 16);
+  void shockwave(kiwi.x + 12, kiwi.y + 12);
+  await wait(250);
+  kiwi.y += 2;
+  // Breathes a little fire towards whatever way he faces.
+  for (let i = 0; i < 6; i++) {
+    const h = headTop();
+    addFx(i % 2 ? "fire" : "spark", h.x + kiwi.face * 8, h.y + 6, rand(-0.3, 0.1), 7, kiwi.face * rand(1, 1.8));
+    await wait(110);
+  }
+  setPose({ eyes: "cross" });
+  if (Math.random() < 0.6) say(pick(PHOENIX_LINES), 3);
+  await wait(rand(4000, 9000));
+}
+
+/** His game: catch the golden feathers he drops before they hit the desk. */
+async function featherGame() {
+  if (kiwi.where !== "perch") await flyToPerch();
+  kiwi.face = 1;
+  say("Catch my golden feathers!\nClick them before they land.", 3.5);
+  setPose({ eyes: "happy", wings: "up" });
+  await wait(2200);
+  caught = 0;
+  const total = 6;
+  let dropped = 0;
+  let tick = 0;
+  while (dropped < total || feathers.length) {
+    if (dropped < total && tick % 14 === 0) {
+      feathers.push({ x: rand(MIN_X - 8, MAX_X + 6), y: -6, vy: rand(0.35, 0.6), t: rand(0, 6), flip: Math.random() < 0.5 });
+      dropped++;
+      setPose({ eyes: "cross", wings: tick % 28 ? "up" : "down" });
+    }
+    for (const f of feathers) {
+      f.t += 0.25;
+      f.y += f.vy;
+      f.x += Math.sin(f.t) * 0.5;
+      f.flip = Math.cos(f.t) < 0;
+    }
+    const landed = feathers.filter((f) => f.y > SH - 6);
+    for (const f of landed) addFx("huff", f.x, SH - 6, -0.2, 4);
+    feathers = feathers.filter((f) => f.y <= SH - 6);
+    tick++;
+    dirty();
+    await wait(80);
+  }
+  const verdict = caught === total ? "ALL of them?! ...You are worthy." : caught >= 4 ? "Not bad, mortal." : caught >= 1 ? "Pathetic. But brave." : "Zero. ZERO.";
+  say(`${caught}/${total} feathers.\n${verdict}`, 4);
+  setPose({ eyes: caught >= 4 ? "happy" : "cross", wings: "up" });
+  if (caught >= 4) burst(kiwi.x + 12, kiwi.y + 6, 10, ["spark", "heart"]);
+  await wait(3000);
+  setPose({ eyes: "cross" });
+}
+
+/** A feather under the click? Catch it. */
+function catchFeather(e: MouseEvent) {
+  if (!feathers.length) return false;
+  const ax = (e.clientX - left) / s;
+  const ay = (e.clientY - top) / s;
+  const i = feathers.findIndex((f) => ax >= f.x - 2 && ax <= f.x + 6 && ay >= f.y - 2 && ay <= f.y + 8);
+  if (i < 0) return false;
+  const [f] = feathers.splice(i, 1);
+  caught++;
+  burst(f.x + 2, f.y + 3, 6, ["spark", "ember"]);
+  sfx.chirp();
+  dirty();
+  return true;
+}
+
+/** The dance moves of a phoenix: flares, hovering, a spinning ember ring. */
+async function fireBeat(beat: number, y0: number) {
+  const on = beat % 2 === 0;
+  const move = Math.floor(beat / 8) % 4;
+  const cx = kiwi.x + 12;
+  if (move === 0) {
+    // Flare: wings snap up with a burst on every other beat.
+    setPose({ eyes: "cross", wings: on ? "up" : "down", beak: on ? "open" : "shut" });
+    if (on) burst(cx, kiwi.y + 10, 6, ["spark", "ember"]);
+  } else if (move === 1) {
+    // Hover-bob, rising a little higher each beat.
+    kiwi.y = y0 - (on ? 3 + (beat % 8) / 2 : 1);
+    setPose({ eyes: "happy", wings: on ? "up" : "down", feet: "tuck" });
+    addFx("fire", cx + rand(-4, 4), kiwi.y + 22, 0.3, 5);
+  } else if (move === 2) {
+    // Spin: about-face every beat inside a ring of embers.
+    kiwi.y = y0;
+    kiwi.face = kiwi.face > 0 ? -1 : 1;
+    setPose({ eyes: "cross", wings: "up", hy: on ? -1 : 0 });
+    const a = (beat % 8) * (Math.PI / 4);
+    addFx("ember", cx + Math.cos(a) * 14, kiwi.y + 10 + Math.sin(a) * 8, -0.2, 6);
+  } else {
+    // The fire head-bang, crest blazing.
+    kiwi.y = y0;
+    setPose({ eyes: on ? "closed" : "cross", hy: on ? 3 : -1, hx: on ? 2 : 0, beak: on ? "open" : "shut" });
+    if (on) addFx("spark", headTop().x, kiwi.y - 4, -0.6, 5);
+  }
+  if (beat % 6 === 0) addFx("note", headTop().x + kiwi.face * 5, kiwi.y + 1, -0.45, 9, kiwi.face * 0.2);
+  await wait(420);
+}
+
+function phoenixActivity(): () => Promise<void> {
+  const options: [() => Promise<void>, number][] = [
+    [rodPose, 34],
+    [soar, 22],
+    [blaze, 20],
+    [featherGame, 12],
+    [peekaboo, 4],
+  ];
+  const total = options.reduce((t, o) => t + o[1], 0);
+  let r = Math.random() * total;
+  for (const [f, w] of options) if ((r -= w) < 0) return f;
+  return rodPose;
+}
+
+/** Poked while a phoenix: a hiss of fire. */
+async function scorch() {
+  const h = headTop();
+  setPose({ eyes: "cross", wings: "up", beak: "open" });
+  sfx.huff();
+  for (let i = 0; i < 5; i++) addFx(i % 2 ? "fire" : "spark", h.x + kiwi.face * 6, h.y + 6, rand(-0.6, 0.2), 6, kiwi.face * rand(0.8, 1.6));
+  say(pick(["HOT!", "Careful. I burn.", "Ssss...", "You dare?!", "Poke me again. I dare you."]), 2);
+  await wait(1100);
+  setPose({ eyes: "cross" });
+  await wait(1500);
 }
 
 // ---- reminders: water and posture
@@ -1394,6 +1844,11 @@ function poke() {
   const now = Date.now();
   while (pokes.length && now - pokes[0] > 7000) pokes.shift();
   pokes.push(now);
+  while (rage.length && now - rage[0] > 15000) rage.shift();
+  rage.push(now);
+  if (phoenix) return run(scorch);
+  // Way too many pokes: he flies up and comes back as a phoenix.
+  if (rage.length >= 12 && visible && !onPhone && !perchBox) return run(ignite);
   const asleep = kiwi.pose.eyes === "closed" && kiwi.pose.fluff;
   run(async () => {
     const h = headTop();
@@ -1509,6 +1964,7 @@ function endGesture() {
 
 addEventListener("mousedown", (e) => {
   if (menuOpen) return closeMenu();
+  if (e.button === 0 && catchFeather(e)) return;
   if (orbitOpen && !overBird(e)) return hideOrbit();
   if (e.button !== 0 || !overBird(e)) return;
   if (modifierHeld(e)) {
@@ -1544,6 +2000,18 @@ addEventListener("mouseup", (e) => {
   press = null;
 });
 addEventListener("blur", endGesture);
+addEventListener("dblclick", (e) => {
+  if (overBird(e) && !phoenix) run(peekaboo);
+});
+// Still a phoenix from before a restart? Pick up where he left off.
+try {
+  const until = Number(localStorage.getItem("kiwi.phoenix"));
+  if (until > Date.now()) {
+    phoenix = { until };
+    armPhoenixEnd();
+    flicker(true);
+  } else localStorage.removeItem("kiwi.phoenix");
+} catch {}
 addEventListener("mousemove", async (e) => {
   // Ctrl (the key from Settings) + hover = favourite tools.
   if (!e.buttons && !gesture && !menuOpen && (clickModifier === "off" ? e.ctrlKey : modifierHeld(e)) && overBird(e)) showOrbit();
@@ -1630,19 +2098,21 @@ async function carry() {
 // after a few seconds without the mouse on it.
 let menuOpen = false;
 let menuTimer = 0;
-type MenuItem = { label: string; enabled?: boolean; act: () => void } | null;
+type MenuItem = { label: string; icon?: string; enabled?: boolean; act: () => void } | null;
 
 function menuItems(): MenuItem[] {
   return [
-    { label: "Give an apple", enabled: !props.apple, act: () => feed() },
-    { label: "Spotlight", act: () => invoke("open_spotlight") },
-    { label: `Night light: ${nightOn ? "on" : "off"}`, act: () => invoke("night_toggle") },
-    { label: "Toolbox", act: () => invoke("open_toolbox") },
-    { label: "Snip the screen", act: () => invoke("snip_screen") },
-    ...(phoneOn ? [{ label: "Go to my phone", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
+    { label: "Give an apple", icon: "leaf", enabled: !props.apple, act: () => feed() },
+    { label: "Spotlight", icon: "search", act: () => invoke("open_spotlight") },
+    { label: `Night light: ${nightOn ? "on" : "off"}`, icon: "moon", act: () => invoke("night_toggle") },
+    { label: "Toolbox", icon: "toolbox", act: () => invoke("open_toolbox") },
+    { label: "Snip the screen", icon: "scissors", act: () => invoke("snip_screen") },
+    ...(phoneOn ? [{ label: "Go to my phone", icon: "bell", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
+    { label: dancing ? "Stop dancing" : "Dance!", icon: "note", act: () => setDance(!dancing) },
+    ...(phoenix ? [{ label: `Calm down (${Math.max(1, Math.round((phoenix.until - Date.now()) / 60000))} min left)`, icon: "feather", act: () => run(cooldown) }] : []),
     null,
-    { label: "Settings", act: () => invoke("open_settings") },
-    { label: "Hide Kiwi", act: () => invoke("hide_kiwi") },
+    { label: "Settings", icon: "gear", act: () => invoke("open_settings") },
+    { label: "Hide Kiwi", icon: "eye", act: () => invoke("hide_kiwi") },
   ];
 }
 
@@ -1672,7 +2142,13 @@ function showMenu() {
         return hr;
       }
       const d = document.createElement("div");
-      d.textContent = it.label;
+      if (it.icon) {
+        const ic = Math.round(fontPx * 1.05);
+        const img = pxImg(it.icon, ic);
+        img.style.cssText += `;display:inline-block;vertical-align:${-Math.round(ic * 0.18)}px;margin-right:${Math.round(pad * 0.5)}px`;
+        d.append(img);
+      }
+      d.append(it.label);
       d.style.padding = `0 ${padX}px`;
       d.style.lineHeight = `${line}px`;
       if (it.enabled === false) d.className = "off";
@@ -1685,7 +2161,7 @@ function showMenu() {
       return d;
     }),
   );
-  const o = "#1f3d1a";
+  const o = "#2b2335";
   const b = border;
   pmenu.style.fontSize = `${fontPx}px`;
   pmenu.style.padding = `${Math.round(pad * 0.4)}px 0`;
@@ -1941,6 +2417,7 @@ async function connectTauri() {
   await listen("kiwi://feed", () => feed());
   await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
   await listen("kiwi://music", () => onMusic());
+  await listen<boolean>("kiwi://dance", (e) => setDance(e.payload));
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
   await listen("kiwi://stretch", () => onStretch());
   await listen("kiwi://welcome", () => onWelcome());
@@ -1989,7 +2466,7 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show";
+  label.textContent = "f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -2000,6 +2477,10 @@ function browserDemo() {
     else if (e.key === "a") feed();
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
+    else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));
+    else if (e.key === "k") run(peekaboo);
+    else if (e.key === "d") setDance(!dancing);
+    else if (e.key === "g" && phoenix) run(featherGame);
     else if (e.key === "s") scratch();
     else if (e.key === "t")
       say("Your Guyton says on page 412 that cardiac output equals heart rate times stroke volume, so both matter here.", 6);

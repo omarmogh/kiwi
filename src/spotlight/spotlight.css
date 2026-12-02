@@ -161,3 +161,23 @@ html.demo body { background: #9aa596; padding-top: 40px; }
 .pv .skel i { height: 10px; border-radius: 5px; background: rgba(127,127,127,.18); animation: skel 1.1s ease-in-out infinite alternate; }
 @keyframes skel { to { opacity: .35; } }
 .pv .wnone { opacity: .7; }
+
+/* real app icons (falls back to the letter badge) */
+.ic.app.img { background: none; }
+.ic.app img { width: 26px; height: 26px; display: block; }
+
+/* a PDF page preview, like the web peek */
+.pv .pdfh { font-weight: 600; font-size: 15px; margin: 0 0 2px; word-break: break-word; }
+.pv .pdfs { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.pv .page { position: relative; border: 2px solid var(--ink, #2b2335); border-radius: 8px; overflow: hidden; background: #fff; box-shadow: 0 3px 0 rgba(43,35,53,.25); min-height: 120px; }
+.pv .page img { width: 100%; display: block; }
+.pv .page .skel { margin: 14px; }
+.pv .page .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 28px; height: 40px; border: 0; border-radius: 6px; background: rgba(43,35,53,.55); color: #fff; font-size: 18px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.pv .page:hover .nav { opacity: 1; }
+.pv .page .nav:disabled { display: none; }
+.pv .page .nav.l { left: 6px; } .pv .page .nav.r { right: 6px; }
+.pv .acts { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+.pv .acts button { flex: 1; min-width: 130px; padding: 8px 10px; border: 2px solid var(--ink, #2b2335); border-radius: 8px; background: var(--card, #fffaf0); color: inherit; font: 600 12.5px "Segoe UI", system-ui, sans-serif; cursor: pointer; box-shadow: 0 2px 0 var(--ink, #2b2335); }
+.pv .acts button.main { background: var(--accent); color: #fff; }
+.pv .acts button:active { transform: translateY(2px); box-shadow: none; }
+.pv .acts small { display: block; font-weight: 400; opacity: .75; margin-top: 1px; }

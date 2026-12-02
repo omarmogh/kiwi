@@ -29,6 +29,7 @@ mod dict;
 mod overlay;
 mod sys;
 mod updates;
+mod traymenu;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -42,7 +43,6 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
@@ -603,30 +603,15 @@ fn open_settings_window(app: &AppHandle) {
 // ---------------------------------------------------------------- tray
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
-    let spot = MenuItem::with_id(app, "spotlight", "Spotlight", true, None::<&str>)?;
-    let toggle = MenuItem::with_id(app, "toggle", "Show / hide Kiwi", true, None::<&str>)?;
-    let snip = MenuItem::with_id(app, "snip", "Snip the screen", true, None::<&str>)?;
-    let unpin = MenuItem::with_id(app, "unpin", "Close pinned snips", true, None::<&str>)?;
-    let tools = MenuItem::with_id(app, "tools", "Toolbox", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
-    let reset = MenuItem::with_id(app, "reset", "Reset position", true, None::<&str>)?;
-    let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Kiwi", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&spot, &snip, &unpin, &tools, &toggle, &settings, &reset, &sep, &quit])?;
-
     let mut tray = TrayIconBuilder::with_id("kiwi")
         .tooltip("Kiwi")
-        .menu(&menu)
-        .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| menu_action(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                toggle_shown(tray.app_handle());
+            if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
+                match button {
+                    MouseButton::Left => toggle_shown(tray.app_handle()),
+                    MouseButton::Right => traymenu::show(tray.app_handle(), position),
+                    _ => {}
+                }
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -838,6 +823,64 @@ fn open_toolbox(app: AppHandle, tab: Option<String>) {
     open_tools(&app, tab.as_deref());
 }
 
+/// Pops one tool out of the toolbox into its own window: a small floating
+/// popup that stays on top ("pop"), or a full-screen workspace ("full").
+/// "close" closes it. One window per tool, reused if it's already open.
+#[tauri::command]
+async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), String> {
+    if tab.is_empty() || !tab.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("bad tool".into());
+    }
+    let label = format!("tool-{tab}");
+    let full = mode == "full";
+    let w = match app.get_webview_window(&label) {
+        Some(w) if mode == "close" => {
+            let _ = w.destroy();
+            return Ok(());
+        }
+        Some(w) => w,
+        None if mode == "close" => return Ok(()),
+        None => {
+            let w = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(format!("index.html#{label}:{mode}").into()))
+                .title("Kiwi")
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .resizable(true)
+                .min_inner_size(300.0, 260.0)
+                .inner_size(400.0, 560.0)
+                .visible(false)
+                .build()
+                .map_err(|e| e.to_string())?;
+            // Next to the toolbox if it's up, else centred on Kiwi's screen.
+            if let Some(t) = app.get_webview_window("tools").filter(|t| t.is_visible().unwrap_or(false)) {
+                if let (Ok(p), Ok(s)) = (t.outer_position(), t.outer_size()) {
+                    let _ = w.set_position(PhysicalPosition::new(p.x + s.width as i32 / 6, p.y + s.height as i32 / 10));
+                }
+                let _ = t.hide();
+            } else if let Some(m) = main_window(&app).and_then(|m| m.current_monitor().ok().flatten()) {
+                if let Ok(sz) = w.outer_size() {
+                    let a = m.work_area();
+                    let x = a.position.x + (a.size.width as i32 - sz.width as i32) / 2;
+                    let y = a.position.y + (a.size.height as i32 - sz.height as i32) / 2;
+                    let _ = w.set_position(PhysicalPosition::new(x, y));
+                }
+            }
+            w
+        }
+    };
+    let _ = w.set_always_on_top(!full);
+    if full {
+        let _ = w.maximize();
+    } else if w.is_maximized().unwrap_or(false) {
+        let _ = w.unmaximize();
+    }
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
+    Ok(())
+}
+
 #[tauri::command]
 fn close_toolbox(app: AppHandle) {
     if let Some(w) = app.get_webview_window("tools") {
@@ -961,6 +1004,7 @@ pub fn run() {
             spotlight::spotlight_open,
             spotlight::spotlight_hide,
             spotlight::spotlight_size,
+            apps::app_icons,
             vault::vault_snip,
             open_spotlight,
             snip::snip_preview,
@@ -1034,6 +1078,8 @@ pub fn run() {
             dict::dict_get,
             pdf::peek_find,
             pdf::peek_page,
+            pdf::pdf_thumb,
+            pdf::pin_pdf_page,
             overlay::night_toggle,
             overlay::night_on,
             overlay::night_look,
@@ -1054,6 +1100,7 @@ pub fn run() {
             store::store_get,
             store::store_set,
             open_toolbox,
+            pop_tool,
             close_toolbox
         ])
         .run(tauri::generate_context!())

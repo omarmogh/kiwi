@@ -10,6 +10,8 @@
     "spotlight",
     "snipbar",
     "pin-*",
+    "tool-*",
+    "traymenu",
     "curtain",
     "sticky",
     "reader"

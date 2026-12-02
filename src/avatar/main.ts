@@ -281,7 +281,11 @@ function cancel() {
 }
 
 /** Runs one activity or reaction; when it ends by itself, `then` picks what's next. */
+let igniting = false;
 function run(job: () => Promise<void>, then: () => void = next) {
+  // Mid-transformation nothing else may interrupt (you're usually still
+  // clicking him when it starts).
+  if (igniting) return;
   cancel();
   const t = token;
   job().then(
@@ -1199,6 +1203,15 @@ function armPhoenixEnd() {
 
 /** The transformation. */
 async function ignite() {
+  igniting = true;
+  try {
+    await transform();
+  } finally {
+    igniting = false;
+  }
+}
+
+async function transform() {
   rage.length = 0;
   const h = headTop();
   kiwi.face = kiwi.face > 0 ? -1 : 1;

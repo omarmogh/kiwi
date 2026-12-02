@@ -79,3 +79,12 @@ body.ghosted:not(.peek) .ctl { opacity: 0; }
 .ctl svg { width: 15px; height: 15px; }
 .op { width: 70px; accent-color: var(--accent); }
 @media (max-width: 220px) { .op { width: 36px; } .ctl { top: 3px; right: 3px; padding: 2px 3px; gap: 2px; } }
+.pinpage .lights { position: absolute; top: 8px; left: 8px; padding: 4px 6px; border-radius: 8px; opacity: 0; transition: opacity .15s;
+  background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--line); }
+body:hover .lights, body.peek .lights { opacity: 1; }
+body.ghosted:not(.peek) .lights { opacity: 0; }
+@media (max-width: 160px) { .pinpage .lights { top: 3px; left: 3px; padding: 3px 4px; gap: 4px; } }
+/* Filling the screen: the picture fits, the rest goes dim. */
+body.maxed { background: rgba(15, 13, 22, .86); }
+body.maxed .pic { box-shadow: none; }
+body.maxed .grip { display: none; }

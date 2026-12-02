@@ -440,3 +440,4 @@
 .tb main.wide .flip { height: 340px; }
 .tb main.wide .flip .face { font-size: 20px; }
 .tb main.wide textarea.note { min-height: 60vh; }
+.tb.solo header .lights { margin-right: 2px; }

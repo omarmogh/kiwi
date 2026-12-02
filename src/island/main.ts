@@ -375,14 +375,42 @@ function watchBig(w: Watch) {
   return `${a}<small>.${b}</small>`;
 }
 
+/**
+ * The blurred backdrop, made once per cover: the art squeezed into a 10 px
+ * image and stretched back up (the browser's smoothing does the blur). A live
+ * CSS blur behind moving parts was the popup's biggest cost on slow laptops.
+ */
+const soft = new Map<string, string>();
+function softArt(url: string) {
+  const got = soft.get(url);
+  if (got != null) return got;
+  soft.set(url, "");
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 10;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0, 10, 10);
+    g.fillStyle = "rgba(0,0,0,.42)";
+    g.fillRect(0, 0, 10, 10);
+    const out = c.toDataURL();
+    if (soft.size > 30) soft.clear();
+    soft.set(url, out);
+    if (np?.art === url) isl.querySelector<HTMLElement>(".mus .blur")?.style.setProperty("background-image", `url('${out}')`);
+  };
+  img.src = url;
+  return "";
+}
+
 function musicHTML() {
   const n = np;
   if (!n) return "";
   const art = n.art ? `style="background-image:url('${n.art}')"` : "";
+  const blurArt = n.art && softArt(n.art) ? `style="background-image:url('${softArt(n.art)}')"` : "";
   const rep = n.repeat;
   const appName = { spotify: "Spotify", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", zune: "Media Player", music: "Media Player" }[n.app] ?? n.app;
   const openable = ["spotify", "zune", "music"].includes(n.app);
-  return `<div class="mus ${n.playing ? "playing" : ""}"><div class="blur" ${art}></div><div class="shade"></div><div class="in">
+  return `<div class="mus ${n.playing ? "playing" : ""}"><div class="blur" ${blurArt}></div><div class="shade"></div><div class="in">
     <div class="top" style="margin:-4px -6px 6px 0"><span class="k" style="color:rgba(255,255,255,.7)">${n.playing ? "Now playing" : "Paused"}</span>${eq(!n.playing)}<button class="dance ${dancing ? "on" : ""}" data-act="dance" title="${dancing ? "Stop dancing" : "Make Kiwi dance"}">${pxHtml("sparkle", 14)}<span>${dancing ? "Dancing!" : "Dance"}</span></button><button class="x" data-act="close" title="Close">${I.down}</button></div>
     <div class="head"><div class="cover"><div class="vinyl ${n.playing ? "spin" : ""}"></div><div class="sq" ${art}></div></div>
       <div class="meta">${marq(n.title, "t")}<div class="a">${esc(n.artist)}${n.album && n.album !== n.title ? ` · ${esc(n.album)}` : ""}</div>

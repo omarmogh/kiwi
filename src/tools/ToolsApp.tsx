@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { BETA, TOOL_TABS } from "../shared/tools";
 import { Px } from "../shared/Px";
+import "../shared/lights.css";
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
@@ -187,12 +188,15 @@ export function ToolsApp() {
       <div className={`tb solo ${full ? "full" : ""}`}>
         <div className="card">
           <header data-tauri-drag-region onDoubleClick={(e) => e.target === e.currentTarget && mode2(!full)}>
+            <span className={`lights ${full ? "maxed" : ""}`}>
+              <button className="r" title="Close (Esc)" onClick={closeMe} />
+              <button className="y" title="Minimize" onClick={() => void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().minimize())} />
+              <button className="g" title={full ? "Shrink to a popup" : "Full screen"} onClick={() => mode2(!full)} />
+            </span>
             <Px id={icon} size={24} />
             <b data-tauri-drag-region>{name}</b>
             {live[tab] && <i className="livedot" title="Running" />}
             <button className="ic" title="Back into the toolbox" onClick={() => { call("open_toolbox", { tab }); closeMe(); }}>{I.dock}</button>
-            <button className="ic" title={full ? "Shrink to a popup" : "Full screen"} onClick={() => mode2(!full)}>{full ? I.small : I.full}</button>
-            <button className="ic" title="Close (Esc)" onClick={closeMe}>{I.close}</button>
           </header>
           <main className={full ? "wide" : ""}>{pane}</main>
           {!full && <span className="grip" onPointerDown={resize} title="Drag to resize" />}

@@ -18,6 +18,12 @@ pub struct Snip {
     /// (None = not read yet). Searchable, and the boxes drive "Quiz me".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ocr: Option<Vec<crate::reader::Seg>>,
+    /// "pdf" for a PDF (from the phone); None for a picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// A PDF's file name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -55,9 +61,59 @@ pub fn store(app: &AppHandle, png: &[u8], tags: &[String]) -> Result<String, Str
     let id = at.to_string();
     fs::write(d.join(format!("{id}.png")), png).map_err(|e| format!("couldn't save the picture ({e})"))?;
     let tags = tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
-    all.push(Snip { id: id.clone(), at, tags, note: String::new(), ocr: None });
+    all.push(Snip { id: id.clone(), at, tags, note: String::new(), ocr: None, kind: None, name: None });
     write(&d, &all)?;
     Ok(id)
+}
+
+/// Keeps a PDF in the vault (tagged like a snip); returns its id.
+pub fn store_pdf(app: &AppHandle, pdf: &[u8], name: &str, tags: &[String]) -> Result<String, String> {
+    if !pdf.starts_with(b"%PDF") {
+        return Err("not a PDF".into());
+    }
+    let _g = LOCK.lock().unwrap();
+    let d = dir(app)?;
+    let mut all = read(&d);
+    let mut at = crate::sys::now_ms();
+    while all.iter().any(|s| s.id == at.to_string()) {
+        at += 1;
+    }
+    let id = at.to_string();
+    fs::write(d.join(format!("{id}.pdf")), pdf).map_err(|e| format!("couldn't save the PDF ({e})"))?;
+    let name: String = name.chars().filter(|c| !"\\/:*?\"<>|".contains(*c)).take(120).collect();
+    let name = if name.trim().is_empty() { "document.pdf".to_string() } else { name };
+    let tags = tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+    all.push(Snip { id: id.clone(), at, tags, note: String::new(), ocr: None, kind: Some("pdf".into()), name: Some(name) });
+    write(&d, &all)?;
+    Ok(id)
+}
+
+/// The stored file (PNG or PDF): bytes, MIME type and a download name.
+pub fn file(app: &AppHandle, id: &str) -> Result<(Vec<u8>, &'static str, String), String> {
+    let id = clean_id(id).ok_or("bad id")?;
+    let d = dir(app)?;
+    let all = read(&d);
+    let s = all.iter().find(|s| s.id == id).ok_or("not found")?;
+    if s.kind.as_deref() == Some("pdf") {
+        let b = fs::read(d.join(format!("{id}.pdf"))).map_err(|e| e.to_string())?;
+        Ok((b, "application/pdf", s.name.clone().unwrap_or_else(|| format!("{id}.pdf"))))
+    } else {
+        let b = fs::read(d.join(format!("{id}.png"))).map_err(|e| e.to_string())?;
+        let tag = s.tags.first().cloned().unwrap_or_else(|| "snip".into());
+        Ok((b, "image/png", format!("{tag}-{id}.png")))
+    }
+}
+
+/// Opens a vault PDF in Kiwi's reader.
+#[tauri::command]
+pub fn vault_open(app: AppHandle, id: String) -> Result<(), String> {
+    let id = clean_id(&id).ok_or("bad id")?;
+    let p = dir(&app)?.join(format!("{id}.pdf"));
+    if !p.exists() {
+        return Err("not a PDF".into());
+    }
+    crate::reader::open(&app, Some((p.to_string_lossy().into_owned(), 1)));
+    Ok(())
 }
 
 /// Shows the Vault tab and tells it something new arrived.
@@ -132,6 +188,7 @@ pub fn vault_delete(app: AppHandle, id: String) -> Result<(), String> {
     all.retain(|s| s.id != id);
     write(&d, &all)?;
     let _ = fs::remove_file(d.join(format!("{id}.png")));
+    let _ = fs::remove_file(d.join(format!("{id}.pdf")));
     let _ = fs::remove_file(d.join(format!("{id}.t.jpg")));
     Ok(())
 }
@@ -152,6 +209,18 @@ pub async fn vault_thumb(app: AppHandle, id: String) -> Result<String, String> {
     let id = clean_id(&id).ok_or("bad id")?.to_string();
     let d = dir(&app)?;
     let t = d.join(format!("{id}.t.jpg"));
+    let pdf = d.join(format!("{id}.pdf"));
+    if !t.exists() && pdf.exists() {
+        // A PDF: its first page, small (needs the PDF engine; else no thumbnail).
+        let url = crate::pdf::pdf_thumbs(app.clone(), pdf.to_string_lossy().into_owned(), 1, 1)
+            .await?
+            .pop()
+            .ok_or("empty PDF")?;
+        if let Some(b) = url.split_once(',').and_then(|(_, b)| base64::engine::general_purpose::STANDARD.decode(b).ok()) {
+            let _ = fs::write(&t, b);
+        }
+        return Ok(url);
+    }
     let bytes = match fs::read(&t) {
         Ok(b) => b,
         Err(_) => tauri::async_runtime::spawn_blocking(move || {

@@ -261,3 +261,53 @@ body.dim .music .bg { opacity: 0.35; }
 .cards .g2 { color: var(--kiwi); }
 .cards .g:active { transform: scale(0.94); }
 #toys button img { image-rendering: pixelated; }
+
+/* widget row + editor */
+.dotrow { position: relative; display: flex; justify-content: center; pointer-events: auto; }
+#editw { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.06); opacity: .7; }
+#editw img { image-rendering: pixelated; }
+#wedit .wl { width: min(360px, 90vw); display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+#wedit .wr { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 14px; background: rgba(255,255,255,.05); opacity: .55; }
+#wedit .wr.on { opacity: 1; background: rgba(255,255,255,.1); }
+#wedit .wr span { flex: 1; text-align: left; font-weight: 600; }
+#wedit .wr button { width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.08); display: grid; place-items: center; font-size: 13px; }
+#wedit .wt { border: 2px solid rgba(255,255,255,.25); }
+#wedit .wr.on .wt { border-color: var(--kiwi); background: rgba(123,214,95,.2); }
+
+/* tasks */
+.tasks { justify-content: flex-start; padding-top: 22px; }
+.tasks .tl { flex: 1; min-height: 0; width: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.task { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); text-align: left; font-size: 16px; }
+.task i { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 2px solid rgba(255,255,255,.3); }
+.task span { flex: 1; }
+.task small { color: var(--dim); font-size: 12px; }
+.task.done { opacity: .45; }
+.task.done span { text-decoration: line-through; }
+.task.done i { background: var(--kiwi); border-color: var(--kiwi); }
+.tadd { display: flex; gap: 8px; width: 100%; }
+.tadd input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 14px; border: 0; background: rgba(255,255,255,.08); color: inherit; font: inherit; font-size: 16px; }
+
+/* exam countdown */
+.ex-big { font-size: 96px; font-weight: 800; line-height: 1; margin-top: 8px; color: var(--tomato); }
+.ex-unit { font-size: 17px; color: var(--dim); margin-top: 4px; }
+.ex-unit b { color: var(--ink, #fff); }
+.ex-list { width: 100%; max-width: 320px; margin-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+.ex-list div { display: flex; justify-content: space-between; padding: 7px 12px; border-radius: 12px; background: rgba(255,255,255,.05); font-size: 14px; }
+
+/* vault */
+.vault { justify-content: flex-start; padding: 18px 14px 12px; gap: 8px; }
+.vhead { display: flex; align-items: center; gap: 6px; width: 100%; }
+.vhead .k { flex: 1; text-align: left; }
+.btn.sm { height: 34px; padding: 0 12px; font-size: 13px; gap: 6px; display: inline-flex; align-items: center; }
+.btn.sm img, .vault img[src^="data:image/svg"] { image-rendering: pixelated; }
+.vgrid { flex: 1; min-height: 0; width: 100%; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; align-content: start; }
+.vgrid button { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.06); padding: 0; }
+.vgrid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vgrid .pdf img { object-fit: contain; background: #fff; }
+.vgrid span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; padding: 3px 4px; background: rgba(0,0,0,.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vview { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.vview img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 12px; background: #fff; }
+.vname { font-weight: 600; }
+.vtags { font-size: 13px; }
+.vault .mid-msg { flex: 1; display: flex; align-items: center; justify-content: center; }
+.vault a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }

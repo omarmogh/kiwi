@@ -28,12 +28,12 @@ type Focus = {
   today: { minutes: number; pomodoros: number };
   now: number;
 };
-type Item = { id: number; kind: string; text: string; due: number | null; length: number | null; paused: number | null };
+type Item = { done?: boolean; id: number; kind: string; text: string; due: number | null; length: number | null; paused: number | null };
 type Now = {
   key: string; title: string; artist: string; album: string; app: string; playing: boolean;
   position: number; duration: number; sampled: number; can_seek: boolean; can_next: boolean; can_prev: boolean; art: string | null;
 };
-type State = { now: number; where: "laptop" | "phone"; np: Now | null; focus: Focus; timers: Item[]; soon: Item[] };
+type State = { now: number; where: "laptop" | "phone"; np: Now | null; focus: Focus; timers: Item[]; soon: Item[]; tasks?: Item[] };
 
 // ---------------------------------------------------------------- pairing + connection
 
@@ -154,20 +154,30 @@ function dial(frac: number, cls: string, time: string, sub: string, id: string) 
 
 // ---------------------------------------------------------------- layout
 
+type PageId = "clock" | "music" | "focus" | "timer" | "watch" | "cards" | "tasks" | "exams" | "vault";
+const ALL: [PageId, string][] = [
+  ["clock", "Clock"], ["music", "Music"], ["focus", "Pomodoro"], ["timer", "Timer"], ["watch", "Stopwatch"],
+  ["cards", "Flashcards"], ["tasks", "Tasks"], ["exams", "Exam countdown"], ["vault", "Vault"],
+];
+/** Which widgets show, in order (saved on this phone). */
+let order: PageId[] = (() => {
+  try {
+    const v = JSON.parse(store.get("kiwi.phone.widgets") || "null") as PageId[] | null;
+    const ok = v?.filter((x) => ALL.some(([id]) => id === x));
+    if (ok?.length) return ok;
+  } catch {}
+  return ALL.map(([id]) => id);
+})();
+
 document.body.innerHTML = `
   <canvas id="scene"></canvas>
   <div id="app">
     <section id="widgets">
       <div id="toast"></div>
       <div id="pager">
-        <div class="page clock" data-page="clock"></div>
-        <div class="page music" data-page="music"></div>
-        <div class="page focus" data-page="focus"></div>
-        <div class="page timer" data-page="timer"></div>
-        <div class="page watch" data-page="watch"></div>
-        <div class="page cards" data-page="cards"></div>
+        ${ALL.map(([id]) => `<div class="page ${id}" data-page="${id}"></div>`).join("")}
       </div>
-      <div class="dots"></div>
+      <div class="dotrow"><div class="dots"></div><button id="editw" title="Edit widgets">${pxHtml("gear", 16)}</button></div>
     </section>
     <section id="nest">
       <div id="status"><i></i><span>Looking for your laptop…</span></div>
@@ -184,11 +194,17 @@ document.body.innerHTML = `
   </div>`;
 
 const pager = $("#pager");
-const pages = [...pager.querySelectorAll<HTMLElement>(".page")];
-const P = Object.fromEntries(pages.map((p) => [p.dataset.page!, p])) as Record<"clock" | "music" | "focus" | "timer" | "watch" | "cards", HTMLElement>;
+const P = Object.fromEntries([...pager.querySelectorAll<HTMLElement>(".page")].map((p) => [p.dataset.page!, p])) as Record<PageId, HTMLElement>;
 const dots = $(".dots");
-dots.innerHTML = pages.map(() => "<i></i>").join("");
-let pageIx = Number(store.get("kiwi.phone.page") || 0);
+/** Puts the chosen widgets in the pager, in order; the rest wait off-page. */
+function layoutPages() {
+  for (const [id] of ALL) if (!order.includes(id)) P[id].remove();
+  for (const id of order) pager.append(P[id]);
+  dots.innerHTML = order.map(() => "<i></i>").join("");
+}
+layoutPages();
+let pageIx = Math.min(order.length - 1, Number(store.get("kiwi.phone.page") || 0));
+const curId = () => order[pageIx];
 requestAnimationFrame(() => pager.scrollTo({ left: pageIx * pager.clientWidth }));
 pager.addEventListener("scroll", () => {
   const i = Math.round(pager.scrollLeft / Math.max(1, pager.clientWidth));
@@ -198,6 +214,8 @@ pager.addEventListener("scroll", () => {
     syncDots();
     tick();
     scheduleFast();
+    if (curId() === "vault" && !vault.loaded) loadVault();
+    if (curId() === "exams") loadExams();
   }
 }, { passive: true });
 dots.addEventListener("click", (e) => {
@@ -213,10 +231,13 @@ addEventListener("resize", () => {
 });
 
 function syncDots() {
-  const live = [false, !!st?.np?.playing, !!st?.focus.pomo, !!st?.timers.length, !!st?.focus.watch, !!cards.total];
+  const live: Partial<Record<PageId, boolean>> = {
+    music: !!st?.np?.playing, focus: !!st?.focus.pomo, timer: !!st?.timers.length, watch: !!st?.focus.watch,
+    cards: !!cards.total, tasks: !!st?.tasks?.some((t) => !t.done),
+  };
   [...dots.children].forEach((d, i) => {
     d.classList.toggle("on", i === pageIx);
-    d.classList.toggle("live", live[i]);
+    d.classList.toggle("live", !!live[order[i]]);
   });
 }
 
@@ -393,6 +414,9 @@ function renderAll() {
   renderTimer();
   renderWatch();
   renderCards();
+  renderTasks();
+  renderExams();
+  renderVault();
   syncDots();
   tick();
 }
@@ -439,7 +463,7 @@ second();
 function scheduleFast() {
   clearInterval(fast);
   const w = st?.focus.watch;
-  if (pageIx === 4 && w && w.paused == null && !document.body.classList.contains("dim")) fast = window.setInterval(tick, 100);
+  if (curId() === "watch" && w && w.paused == null && !document.body.classList.contains("dim")) fast = window.setInterval(tick, 100);
 }
 
 // ---------------------------------------------------------------- state from the laptop
@@ -456,10 +480,10 @@ function onState(s: State) {
     if (s.np?.playing && s.np.key !== lastKey && lastKey !== "") toastSong(s.np);
     if (s.timers.length > lastTimers) {
       const t = s.timers[s.timers.length - 1];
-      toast("⏲️", t.text && t.text !== "Timer" ? t.text : "Timer started", fmt(timerLeft(t)), 3);
+      toast("⏲️", t.text && t.text !== "Timer" ? t.text : "Timer started", fmt(timerLeft(t)), "timer");
     }
     const pk = s.focus.pomo ? s.focus.pomo.phase + s.focus.pomo.round : "";
-    if (pk && pk !== lastPomo) toast("🍅", `${phaseName(s.focus.pomo!)} started`, fmt(pomoLeft(s.focus.pomo!)), 2);
+    if (pk && pk !== lastPomo) toast("🍅", `${phaseName(s.focus.pomo!)} started`, fmt(pomoLeft(s.focus.pomo!)), "focus");
   }
   if (s.np?.key) lastKey = s.np.key;
   else if (!prev) lastKey = "-";
@@ -482,21 +506,22 @@ function setOnline(ok: boolean) {
 // ---------------------------------------------------------------- toast
 
 let toastTimer = 0;
-function toast(icon: string, title: string, sub: string, page: number, art?: string) {
+function toast(icon: string, title: string, sub: string, page: PageId, art?: string) {
   const el = $("#toast");
   el.innerHTML = `<div class="art" style="${art ? `background-image:url('${art}')` : ""}">${art ? "" : icon}</div><div class="txt"><b>${esc(title)}</b><span>${esc(sub)}</span></div>`;
-  el.dataset.page = String(page);
+  el.dataset.page = page;
   el.classList.add("on");
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el.classList.remove("on"), 4200);
 }
 function toastSong(n: Now) {
-  toast("♪", n.title, n.artist || n.app, 1, n.art ?? undefined);
+  toast("♪", n.title, n.artist || n.app, "music", n.art ?? undefined);
 }
 $("#toast").addEventListener("click", (e) => {
   const el = e.currentTarget as HTMLElement;
   el.classList.remove("on");
-  goPage(Number(el.dataset.page || 0));
+  const i = order.indexOf(el.dataset.page as PageId);
+  if (i >= 0) goPage(i);
 });
 
 // Average colour of the album art, for the glow behind the music card.
@@ -524,10 +549,19 @@ function setTint(url: string, k: string) {
 
 let seeking = false;
 document.addEventListener("click", (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-m],[data-p],[data-w],[data-t-act],[data-start],[data-sel],[data-toy],[data-call],[data-c]");
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-m],[data-p],[data-w],[data-t-act],[data-start],[data-sel],[data-toy],[data-call],[data-c],[data-task],[data-v]");
   if (!el) return;
   const d = el.dataset;
-  if (d.c === "load") loadCards();
+  if (d.task) {
+    const t = st?.tasks?.find((x) => x.id === Number(d.task));
+    if (t) {
+      t.done = !t.done;
+      renderTasks();
+      cmd("taskDone", { id: t.id, done: t.done });
+    }
+  } else if (d.c === "taskAdd") addTask();
+  else if (d.v) vaultTap(d.v, el);
+  else if (d.c === "load") loadCards();
   else if (d.c === "flip") {
     cards.flipped = !cards.flipped;
     renderCards();
@@ -568,16 +602,16 @@ $<HTMLInputElement>("#cam").addEventListener("change", async (e) => {
   input.value = "";
   if (!file) return;
   touch();
-  toast("📷", "Sending to your laptop…", "Snip Vault · #phone", pageIx);
+  toast("📷", "Sending to your laptop…", "Snip Vault · #phone", curId());
   try {
     const png = await toPng(file);
     const r = await fetch(`/api/photo?k=${encodeURIComponent(key)}`, { method: "POST", body: png });
     if (r.status === 401) return showPair();
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-    toast("✅", "Saved to Vault", "Tagged #phone", pageIx);
+    toast("✅", "Saved to Vault", "Tagged #phone", curId());
     scene.cheer();
   } catch (err) {
-    toast("⚠️", "Couldn't send the photo", String((err as Error)?.message || err), pageIx);
+    toast("⚠️", "Couldn't send the photo", String((err as Error)?.message || err), curId());
   }
 });
 
@@ -778,11 +812,187 @@ const scene = new Scene($<HTMLCanvasElement>("#scene"), {
   tap: () => cmd("talk"),
   hold: () => {
     cmd("chat");
-    toast("🧰", "Toolbox opened", "on your laptop", pageIx);
+    toast("🧰", "Toolbox opened", "on your laptop", curId());
   },
   bed: (on) => $('[data-toy="sleep"]').classList.toggle("on", on),
 });
 if (import.meta.env.DEV) (window as any).__scene = scene;
+
+// ---------------------------------------------------------------- tasks
+
+function renderTasks() {
+  const el = P.tasks;
+  if (!el.querySelector(".tadd")) {
+    el.innerHTML = `<div class="k">Tasks</div><div class="tl"></div>
+      <div class="tadd"><input placeholder="Add a task…" enterkeyhint="done" /><button class="btn" data-c="taskAdd">+</button></div>`;
+    el.querySelector("input")!.addEventListener("keydown", (e) => e.key === "Enter" && addTask());
+  }
+  const ts = [...(st?.tasks ?? [])].sort((a, b) => Number(a.done) - Number(b.done) || (a.due ?? 9e15) - (b.due ?? 9e15));
+  const html = ts.length
+    ? ts.map((t) => `<button class="task ${t.done ? "done" : ""}" data-task="${t.id}"><i></i><span>${esc(t.text)}</span>${t.due ? `<small>${new Date(t.due - skew).toLocaleDateString([], { month: "short", day: "numeric" })}</small>` : ""}</button>`).join("")
+    : `<div class="muted">Nothing to do. Nice.</div>`;
+  const tl = el.querySelector(".tl")!;
+  if (tl.innerHTML !== html) tl.innerHTML = html;
+}
+function addTask() {
+  const i = P.tasks.querySelector("input");
+  const t = i?.value.trim();
+  if (!i || !t) return;
+  i.value = "";
+  cmd("taskAdd", { text: t });
+}
+
+// ---------------------------------------------------------------- exam countdown
+
+type Exam = { id: string; name: string; date: string };
+let exams: Exam[] = [];
+let examsAt = 0;
+async function loadExams() {
+  if (Date.now() - examsAt < 60_000) return;
+  examsAt = Date.now();
+  const r = await ask<{ exams: Exam[] | null }>("exams");
+  exams = Array.isArray(r?.exams) ? r!.exams : [];
+  renderExams();
+}
+function renderExams() {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const days = (e: Exam) => Math.round((new Date(`${e.date}T00:00`).getTime() - t0.getTime()) / 864e5);
+  const up = exams.filter((e) => days(e) >= 0).sort((a, b) => days(a) - days(b));
+  const html = !up.length
+    ? `<div class="k">Exams</div><div class="muted" style="margin-top:12px">No exams coming up.<br>Add them in the Countdown tab on your laptop.</div>`
+    : `<div class="k">Next exam</div><div class="ex-big num">${days(up[0])}</div><div class="ex-unit">${days(up[0]) === 1 ? "day" : "days"} to <b>${esc(up[0].name)}</b></div>
+      <div class="ex-list">${up.slice(1, 5).map((e) => `<div><span>${esc(e.name)}</span><b class="num">${days(e)}d</b></div>`).join("")}</div>`;
+  if (P.exams.innerHTML !== html) P.exams.innerHTML = html;
+}
+
+// ---------------------------------------------------------------- vault
+
+type VItem = { id: string; at: number; tags: string[]; note: string; kind?: string | null; name?: string | null };
+const vault = { loaded: false, items: [] as VItem[], open: null as VItem | null };
+const vthumbs = new Map<string, string>();
+async function loadVault() {
+  const r = await ask<{ items: VItem[] }>("vault");
+  if (!r) return;
+  vault.loaded = true;
+  vault.items = r.items;
+  renderVault();
+}
+const fileUrl = (id: string) => `/api/vault/file?k=${encodeURIComponent(key)}&id=${id}`;
+function renderVault() {
+  const el = P.vault;
+  const head = `<div class="vhead"><div class="k">Vault</div><button class="btn sm" data-v="pdf">${pxHtml("pdf", 16)} PDF</button><button class="btn sm" data-v="photo">${pxHtml("studio", 16)} Photo</button></div>`;
+  let html: string;
+  if (vault.open) {
+    const v = vault.open;
+    const pdf = v.kind === "pdf";
+    html = `${head}<div class="vview">${pdf ? `<img data-th="${v.id}" alt=""/><div class="vname">${esc(v.name ?? "PDF")}</div>` : `<img src="${fileUrl(v.id)}" alt=""/>`}</div>
+      <div class="vtags muted">${v.tags.map((t) => `#${esc(t)}`).join(" ")}${v.note ? ` · ${esc(v.note)}` : ""}</div>
+      <div class="ctl"><button class="btn" data-v="back">‹</button><a class="btn wide go" href="${fileUrl(v.id)}" download="${esc(pdf ? v.name ?? "file.pdf" : `snip-${v.id}.png`)}">Download</a></div>`;
+  } else if (!vault.loaded) html = `${head}<div class="mid-msg"><button class="btn wide" data-v="load">Show the Vault</button></div>`;
+  else if (!vault.items.length) html = `${head}<div class="mid-msg muted">Nothing in the Vault yet.</div>`;
+  else html = `${head}<div class="vgrid">${vault.items.map((v) => `<button data-v="o${v.id}" class="${v.kind === "pdf" ? "pdf" : ""}"><img data-th="${v.id}" alt=""/>${v.kind === "pdf" ? `<span>${esc(v.name ?? "PDF")}</span>` : ""}</button>`).join("")}</div>`;
+  if (el.dataset.h === html) return;
+  el.dataset.h = html;
+  el.innerHTML = html;
+  thumbsIn(el);
+}
+/** Thumbnails load as they scroll into view, one request each. */
+let vio: IntersectionObserver | null = null;
+function thumbsIn(el: HTMLElement) {
+  vio?.disconnect();
+  vio = new IntersectionObserver((es) => {
+    for (const e of es) {
+      if (!e.isIntersecting) continue;
+      const img = e.target as HTMLImageElement;
+      vio!.unobserve(img);
+      const id = img.dataset.th!;
+      const have = vthumbs.get(id);
+      if (have) img.src = have;
+      else ask<{ url: string }>("vaultThumb", { id }).then((r) => {
+        if (!r) return;
+        vthumbs.set(id, r.url);
+        img.src = r.url;
+      });
+    }
+  }, { root: el });
+  el.querySelectorAll<HTMLImageElement>("img[data-th]").forEach((i) => vio!.observe(i));
+}
+function vaultTap(v: string, _el: HTMLElement) {
+  if (v === "load") loadVault();
+  else if (v === "back") { vault.open = null; renderVault(); }
+  else if (v === "photo") $<HTMLInputElement>("#cam").click();
+  else if (v === "pdf") $<HTMLInputElement>("#pdfin").click();
+  else if (v.startsWith("o")) { vault.open = vault.items.find((x) => x.id === v.slice(1)) ?? null; renderVault(); }
+}
+const pdfIn = document.createElement("input");
+pdfIn.type = "file";
+pdfIn.accept = "application/pdf,.pdf";
+pdfIn.id = "pdfin";
+pdfIn.hidden = true;
+document.body.append(pdfIn);
+pdfIn.addEventListener("change", async () => {
+  const f = pdfIn.files?.[0];
+  pdfIn.value = "";
+  if (!f) return;
+  if (f.size > 64 << 20) return toast("⚠️", "That PDF is too big", "64 MB at most", curId());
+  toast("📄", "Sending to your laptop…", f.name, curId());
+  try {
+    const r = await fetch(`/api/pdf?k=${encodeURIComponent(key)}&name=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+    if (r.status === 401) return showPair();
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    toast("✅", "PDF saved to Vault", "Tagged #phone", curId());
+    loadVault();
+  } catch (err) {
+    toast("⚠️", "Couldn't send the PDF", String((err as Error)?.message || err), curId());
+  }
+});
+
+// ---------------------------------------------------------------- widget editor
+
+$("#editw").addEventListener("click", () => {
+  const o = document.createElement("div");
+  o.className = "over";
+  o.id = "wedit";
+  let draft = [...order];
+  const draw = () => {
+    const rows = [...draft, ...ALL.map(([id]) => id).filter((id) => !draft.includes(id))];
+    o.innerHTML = `<h1 class="px">Widgets</h1><div class="wl">${rows.map((id) => {
+      const on = draft.includes(id);
+      const name = ALL.find(([x]) => x === id)![1];
+      return `<div class="wr ${on ? "on" : ""}"><button data-w-t="${id}" class="wt">${on ? pxHtml("check", 16) : ""}</button><span>${name}</span>
+        ${on ? `<button data-w-u="${id}">▲</button><button data-w-d="${id}">▼</button>` : ""}</div>`;
+    }).join("")}</div><button class="btn wide go" data-w-save>Save</button>`;
+  };
+  draw();
+  o.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.wT) {
+      const id = d.wT as PageId;
+      draft = draft.includes(id) ? draft.filter((x) => x !== id) : [...draft, id];
+      if (!draft.length) draft = ["clock"];
+    } else if (d.wU || d.wD) {
+      const id = (d.wU || d.wD) as PageId;
+      const i = draft.indexOf(id), j = i + (d.wU ? -1 : 1);
+      if (j >= 0 && j < draft.length) [draft[i], draft[j]] = [draft[j], draft[i]];
+    } else if (d.wSave !== undefined) {
+      order = draft;
+      store.set("kiwi.phone.widgets", JSON.stringify(order));
+      layoutPages();
+      pageIx = 0;
+      store.set("kiwi.phone.page", "0");
+      pager.scrollTo({ left: 0 });
+      renderAll();
+      o.remove();
+      return;
+    }
+    draw();
+  });
+  document.body.append(o);
+});
+
 renderAll();
 showStart();
 connect();

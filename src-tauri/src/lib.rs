@@ -1083,6 +1083,7 @@ pub fn run() {
             pin::pin_ghost,
             vault::vault_list,
             vault::vault_image,
+            vault::vault_open,
             vault::vault_thumb,
             vault::vault_ocr,
             vault::vault_update,

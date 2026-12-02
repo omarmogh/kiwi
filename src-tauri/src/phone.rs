@@ -166,8 +166,14 @@ fn state() -> Value {
         .filter(|i| i.kind != "timer" && !i.done && i.due.is_some_and(|d| d > now_ms() && d < now_ms() + 86_400_000))
         .take(3)
         .collect();
+    let tasks: Vec<_> = crate::agenda::agenda_list()
+        .into_iter()
+        .filter(|i| i.kind == "task" && (!i.done || i.created > now_ms() - 86_400_000))
+        .take(40)
+        .collect();
     json!({
         "t": "state",
+        "tasks": tasks,
         "now": now_ms(),
         "where": *WHERE.lock().unwrap(),
         "np": crate::music::now(),
@@ -270,7 +276,11 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
         }
     }
     let (path, query) = target.split_once('?').unwrap_or((&target, ""));
-    let cap = if path == "/api/photo" { PHOTO_MAX } else { 65_536 };
+    let cap = match path {
+        "/api/photo" => PHOTO_MAX,
+        "/api/pdf" => PDF_MAX,
+        _ => 65_536,
+    };
     if len > cap {
         return respond(&mut s, "413 Payload Too Large", "application/json", b"{\"error\":\"too big\"}");
     }
@@ -293,6 +303,29 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
             Ok(()) => respond(&mut s, "200 OK", "application/json", b"{\"ok\":true}"),
             Err(e) => respond(&mut s, "400 Bad Request", "application/json", json!({ "error": e }).to_string().as_bytes()),
         },
+        ("POST", "/api/pdf") if authed => {
+            let name = query.split('&').find_map(|p| p.strip_prefix("name=")).map(unescape).unwrap_or_default();
+            match pdf(&body, &name) {
+                Ok(()) => respond(&mut s, "200 OK", "application/json", b"{\"ok\":true}"),
+                Err(e) => respond(&mut s, "400 Bad Request", "application/json", json!({ "error": e }).to_string().as_bytes()),
+            }
+        }
+        ("GET", "/api/vault/file") if authed => {
+            let id = query.split('&').find_map(|p| p.strip_prefix("id=")).unwrap_or("");
+            match APP.get().ok_or("not ready".to_string()).and_then(|a| crate::vault::file(a, id)) {
+                Ok((b, mime, name)) => {
+                    let name: String = name.chars().filter(|c| c.is_ascii() && *c != '"' && !c.is_control()).collect();
+                    write!(
+                        s,
+                        "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                        b.len()
+                    )?;
+                    s.write_all(&b)?;
+                    s.flush()
+                }
+                Err(_) => respond(&mut s, "404 Not Found", "text/plain", b""),
+            }
+        }
         (_, p) if p.starts_with("/api/") => respond(&mut s, "401 Unauthorized", "application/json", b"{\"error\":\"pair\"}"),
         ("GET", p) => file(&mut s, p),
         _ => respond(&mut s, "405 Method Not Allowed", "text/plain", b""),
@@ -368,6 +401,41 @@ fn file(s: &mut TcpStream, path: &str) -> std::io::Result<()> {
 /// The phone shrinks photos to PNGs of a few MB before sending.
 const PHOTO_MAX: usize = 24 << 20;
 
+/// PDFs from the phone go straight into the Vault too.
+const PDF_MAX: usize = 64 << 20;
+
+fn pdf(b: &[u8], name: &str) -> Result<(), String> {
+    let app = APP.get().ok_or("not ready")?;
+    crate::vault::store_pdf(app, b, name, &["phone".to_string()])?;
+    let _ = app.emit("vault://added", ());
+    Ok(())
+}
+
+/// %-decoding for a query value (the PDF's name).
+fn unescape(v: &str) -> String {
+    let b = v.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+                    Ok(x) => {
+                        out.push(x);
+                        i += 3;
+                        continue;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Keeps a phone photo in the Vault, tagged "phone". The Vault tab refreshes
 /// if it's open; nothing pops up on the laptop.
 fn photo(png: &[u8]) -> Result<(), String> {
@@ -417,6 +485,36 @@ fn run(cmd: Cmd) -> Result<Value, String> {
         // Flashcards on the phone: the due cards, and a graded card back.
         "cards" => return cards_due(),
         "grade" => return grade_card(&s("deck"), &a["card"]),
+        // The Vault: the list (no OCR text), a thumbnail at a time.
+        "vault" => {
+            let app = APP.get().ok_or("not ready")?.clone();
+            let all = crate::vault::vault_list(app)?;
+            let list: Vec<Value> = all
+                .into_iter()
+                .take(300)
+                .map(|x| json!({ "id": x.id, "at": x.at, "tags": x.tags, "note": x.note, "kind": x.kind, "name": x.name }))
+                .collect();
+            return Ok(json!({ "items": list }));
+        }
+        "vaultThumb" => {
+            let app = APP.get().ok_or("not ready")?.clone();
+            let url = tauri::async_runtime::block_on(crate::vault::vault_thumb(app, s("id")))?;
+            return Ok(json!({ "url": url }));
+        }
+        // Tasks: tick off and add.
+        "taskDone" => crate::agenda::agenda_done(a["id"].as_u64().ok_or("which task?")?, a["done"].as_bool().unwrap_or(true)),
+        "taskAdd" => {
+            let t = s("text");
+            if t.trim().is_empty() {
+                return Err("empty".into());
+            }
+            crate::agenda::agenda_add_task(t.chars().take(300).collect());
+        }
+        // Exam countdowns (the Countdown tab's list).
+        "exams" => {
+            let app = APP.get().ok_or("not ready")?.clone();
+            return Ok(json!({ "exams": crate::store::store_get(app, "countdowns".into())? }));
+        }
         "ping" => {}
         _ => return Err("unknown".into()),
     }

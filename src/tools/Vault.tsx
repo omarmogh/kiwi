@@ -5,7 +5,7 @@ import { Px } from "../shared/Px";
 import type { Incoming } from "./Studio";
 
 type Seg = { x: number; y: number; w: number; h: number; t: string };
-type Snip = { id: string; at: number; tags: string[]; note: string; ocr?: Seg[] };
+type Snip = { id: string; at: number; tags: string[]; note: string; ocr?: Seg[]; kind?: string; name?: string };
 
 /** Small JPEG thumbnails only (a few KB each); full pictures are never kept around. */
 const thumbs = new Map<string, string>();
@@ -71,7 +71,7 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
 
   // Read the text in snips that haven't been read yet, one at a time and only
   // while the Vault is open, so search finds words inside the pictures.
-  const todo = all.filter((s) => !s.ocr).map((s) => s.id).join(",");
+  const todo = all.filter((s) => !s.ocr && s.kind !== "pdf").map((s) => s.id).join(",");
   useEffect(() => {
     if (!inTauri || !todo || ocrOff.current) return;
     let dead = false;
@@ -117,16 +117,21 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
           <button className="btn ghost" disabled={ix >= all.length - 1} onClick={() => setOpen(all[ix + 1].id)}>›</button>
           <button className="btn ghost danger" onClick={() => { call("vault_delete", { id: snip.id }).then(load); setOpen(null); }}>Delete</button>
         </div>
-        <div className="row">
+        {snip.kind === "pdf" ? (
+          <div className="row">
+            <button className="btn pri" onClick={() => call("vault_open", { id: snip.id })}><Px id="book" size={16} /> Open in reader</button>
+            <span className="small muted">{snip.name}</span>
+          </div>
+        ) : <div className="row">
           <button className="btn" title="Float it on top of everything" onClick={() => call("vault_pin", { id: snip.id })}><Px id="pin" size={16} /> Pin</button>
           <button className="btn" title="Frame it with a gradient, corners and shadow" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: false, name: snip.tags[0] }))}><Px id="sparkle" size={16} /> Beautify</button>
           <button className="btn" title="Make a plain background transparent" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: true, name: snip.tags[0] }))}><Px id="scissors" size={16} /> Cut out</button>
           {!!snip.ocr?.length && (
             <button className={`btn ${quiz ? "pri" : ""}`} title="Cover the labels and test yourself; click a box to reveal it" onClick={() => setQuiz(!quiz)}><Px id="cards" size={16} /> {quiz ? "Show all" : "Quiz me"}</button>
           )}
-        </div>
+        </div>}
         <div className="sp" />
-        <Big snip={snip} quiz={quiz} />
+        {snip.kind === "pdf" ? <div className="vault-big"><Thumb id={snip.id} onClick={() => call("vault_open", { id: snip.id })} /></div> : <Big snip={snip} quiz={quiz} />}
         {!!snip.ocr?.length && (
           <details className="ocrtext">
             <summary className="small muted">Text in this picture ({snip.ocr.length} lines)</summary>
@@ -160,7 +165,7 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
 
   const ql = q.toLowerCase();
   const words = (s: Snip) => s.ocr?.map((x) => x.t).join(" ").toLowerCase() ?? "";
-  const shown = all.filter((s) => (!tag || s.tags.includes(tag)) && (!ql || s.note.toLowerCase().includes(ql) || s.tags.some((t) => t.includes(ql)) || words(s).includes(ql)));
+  const shown = all.filter((s) => (!tag || s.tags.includes(tag)) && (!ql || s.note.toLowerCase().includes(ql) || (s.name ?? "").toLowerCase().includes(ql) || s.tags.some((t) => t.includes(ql)) || words(s).includes(ql)));
   return (
     <>
       <div className="row">
@@ -192,7 +197,7 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
           {shown.map((s) => (
             <figure key={s.id} onClick={() => setOpen(s.id)}>
               <Thumb id={s.id} />
-              <figcaption>{s.tags.length ? s.tags.map((t) => `#${t}`).join(" ") : day(s.at)}</figcaption>
+              <figcaption>{s.kind === "pdf" ? `PDF · ${s.name ?? ""} ` : ""}{s.tags.length ? s.tags.map((t) => `#${t}`).join(" ") : day(s.at)}</figcaption>
             </figure>
           ))}
         </div>

@@ -283,6 +283,7 @@ function KeysPage({ st, set }: P) {
     ["toolsHotkey", "Toolbox", "Pomodoro, flashcards, calculators…"],
     ["snipHotkey", "Snip the screen", "Copy text, Google Lens, vault, pin or edit"],
     ["nightHotkey", "Night light", "Warm tint over bright pages"],
+    ["cardHotkey", "Selection to Cards", "Copies the text you selected into your Inbox deck"],
   ];
   return (
     <>

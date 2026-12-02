@@ -14,6 +14,10 @@ export const TOOL_TABS = [
   ["studio", "studio", "Studio"],
   ["pdf", "pdf", "PDF"],
   ["calendar", "calendar", "Calendar"],
+  ["scope", "scope", "Scope"],
+  ["spaces", "spaces", "Spaces"],
+  ["clip", "clip", "Clip"],
+  ["shade", "shade", "Shade"],
 ] as const;
 
 /** What can be a favourite: any tool, or the whole toolbox. */
@@ -22,4 +26,4 @@ export const FAV_CHOICES = [...TOOL_TABS, ["toolbox", "toolbox", "Toolbox"]] as 
 export const MAX_FAVOURITES = 5;
 
 /** Tools that work but are still experimental: shown with a BETA tag. */
-export const BETA: ReadonlySet<string> = new Set(["notes", "vault", "studio", "pdf", "calendar"]);
+export const BETA: ReadonlySet<string> = new Set(["notes", "vault", "studio", "pdf", "calendar", "scope", "spaces", "clip", "shade"]);

@@ -16,6 +16,7 @@ import { Vault } from "./Vault";
 import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
 import { Calendar } from "./Calendar";
+import { Clip, Scope, Shade, Spaces } from "./Desk";
 
 /** Every tool, in the default order. New tools go at the end. */
 const TABS = TOOL_TABS;
@@ -175,6 +176,10 @@ export function ToolsApp() {
       {tab === "studio" && <Studio incoming={incoming} />}
       {tab === "pdf" && <Pdf />}
       {tab === "calendar" && <Calendar />}
+      {tab === "scope" && <Scope />}
+      {tab === "spaces" && <Spaces />}
+      {tab === "clip" && <Clip />}
+      {tab === "shade" && <Shade />}
     </div>
   );
 

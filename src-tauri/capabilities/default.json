@@ -15,7 +15,8 @@
     "curtain",
     "sticky",
     "reader",
-    "phoenix"
+    "phoenix",
+    "lens"
   ],
   "permissions": [
     "core:default",

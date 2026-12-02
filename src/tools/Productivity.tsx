@@ -125,7 +125,11 @@ const PHASE: Record<string, string> = { focus: "Focus", short: "Short break", lo
 
 // Sprint goals and how each one went, kept on this computer only.
 type Rating = "done" | "some" | "lost";
-type Sprint = { t: number; label: string; min: number; r: Rating };
+type Sprint = { t: number; label: string; min: number; r: Rating; out?: [number, number] };
+/** An output target for a sprint: answer N cards or read N pages. */
+type Target = { kind: "" | "cards" | "pages"; n: number };
+const TARGET = "kiwi.focus.target";
+const UNIT = { cards: "cards", pages: "pages" } as const;
 const LOG = "kiwi.focus.log";
 const RECENT = "kiwi.focus.goals";
 function loadJson<T>(k: string, d: T): T {
@@ -146,6 +150,10 @@ function Pomodoro({ f, set }: P) {
   const p = f?.pomo ?? null;
   useTick(250, !!p && p.paused == null);
   const [goal, setGoal] = useState("");
+  const [target, setTargetState] = useState<Target>(() => loadJson<Target>(TARGET, { kind: "", n: 20 }));
+  const setTarget = (t: Target) => (setTargetState(t), saveJson(TARGET, t));
+  const out = f?.out ?? [0, 0];
+  const got = target.kind === "cards" ? out[0] : target.kind === "pages" ? out[1] : 0;
   const recent = loadJson<string[]>(RECENT, []);
   const start = () => {
     const g = goal.trim();
@@ -156,13 +164,15 @@ function Pomodoro({ f, set }: P) {
 
   // A focus block just ended: ask how it went (once per block).
   const prev = useRef(p?.phase);
-  const [ask, setAsk] = useState<{ label: string; min: number } | null>(null);
+  const [ask, setAsk] = useState<{ label: string; min: number; out: [number, number] } | null>(null);
+  const lastOut = useRef(out);
+  if (p?.phase === "focus") lastOut.current = out;
   useEffect(() => {
-    if (prev.current === "focus" && (p?.phase === "short" || p?.phase === "long")) setAsk({ label: p.label, min: f?.prefs.focus_min ?? 25 });
+    if (prev.current === "focus" && (p?.phase === "short" || p?.phase === "long")) setAsk({ label: p.label, min: f?.prefs.focus_min ?? 25, out: lastOut.current });
     prev.current = p?.phase;
   }, [p?.phase]);
   const rate = (r: Rating) => {
-    if (ask) saveJson(LOG, [...loadJson<Sprint[]>(LOG, []), { t: Date.now(), label: ask.label, min: ask.min, r }].slice(-300));
+    if (ask) saveJson(LOG, [...loadJson<Sprint[]>(LOG, []), { t: Date.now(), label: ask.label, min: ask.min, r, out: ask.out }].slice(-300));
     setAsk(null);
   };
   const week = loadJson<Sprint[]>(LOG, []).filter((x) => x.t > Date.now() - 7 * 86_400_000);
@@ -191,6 +201,12 @@ function Pomodoro({ f, set }: P) {
           <span>{p ? (p.paused != null ? "Paused" : PHASE[p.phase]) : "Ready when you are"}</span>
         </Ring>
         {p?.label && <div className="intent" title="This sprint's goal"><Px id="target" size={16} /><span>{p.label}</span></div>}
+        {p && target.kind && (
+          <div className="output" title="Counted for you: cards answered in Cards, new pages read in Kiwi's reader">
+            <span className="prog"><i style={{ width: `${Math.min(100, (got / Math.max(1, target.n)) * 100)}%` }} /></span>
+            <b>{got} / {target.n} {UNIT[target.kind]}</b>
+          </div>
+        )}
         <div className="dots" title={`Round ${round + 1} of ${prefs.rounds}`}>
           {Array.from({ length: prefs.rounds }, (_, i) => (
             <i key={i} className={i < round ? "done" : i === round && p?.phase === "focus" ? "now" : ""} />
@@ -203,6 +219,15 @@ function Pomodoro({ f, set }: P) {
             {recent.length > 0 && !goal && (
               <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => setGoal(r)}>{r}</button>)}</div>
             )}
+            <div className="row target" title="Kiwi counts it for you while you focus">
+              <span className="small muted">Aim for</span>
+              <span className="seg mini">
+                <button className={!target.kind ? "on" : ""} onClick={() => setTarget({ ...target, kind: "" })}>No target</button>
+                <button className={target.kind === "cards" ? "on" : ""} onClick={() => setTarget({ ...target, kind: "cards" })}>Cards</button>
+                <button className={target.kind === "pages" ? "on" : ""} onClick={() => setTarget({ ...target, kind: "pages" })}>Pages</button>
+              </span>
+              {target.kind && <input type="number" min={1} max={999} value={target.n} style={{ width: 64 }} onChange={(e) => setTarget({ ...target, n: Math.max(1, Math.min(999, +e.target.value || 1)) })} />}
+            </div>
             <button className="btn pri big" onClick={start}>▶ Start focusing</button>
           </div>
         ) : (
@@ -221,6 +246,12 @@ function Pomodoro({ f, set }: P) {
       {ask && (
         <div className="reflect">
           <b>Sprint done{ask.label ? `: ${ask.label}` : ""}. How did it go?</b>
+          {(ask.out[0] > 0 || ask.out[1] > 0) && (
+            <span className="small">
+              You answered {ask.out[0]} card{ask.out[0] === 1 ? "" : "s"} and read {ask.out[1]} new page{ask.out[1] === 1 ? "" : "s"}
+              {target.kind && ` (target ${target.n} ${UNIT[target.kind]}${(target.kind === "cards" ? ask.out[0] : ask.out[1]) >= target.n ? ", hit!" : ""})`}.
+            </span>
+          )}
           <div className="row">
             <button className="btn" onClick={() => rate("done")}><Px id="sparkle" size={16} /> Got it done</button>
             <button className="btn" onClick={() => rate("some")}><Px id="leaf" size={16} /> Some progress</button>
@@ -231,7 +262,11 @@ function Pomodoro({ f, set }: P) {
       )}
       {week.length > 0 && (
         <p className="ref" style={{ textAlign: "center" }}>
-          This week: {week.length} rated sprint{week.length === 1 ? "" : "s"}, {good} got done ({Math.round((good / week.length) * 100)}%).
+          This week: {week.length} rated sprint{week.length === 1 ? "" : "s"}, {good} got done ({Math.round((good / week.length) * 100)}%)
+          {(() => {
+            const c = week.reduce((n, x) => n + (x.out?.[0] ?? 0), 0), pg = week.reduce((n, x) => n + (x.out?.[1] ?? 0), 0);
+            return c || pg ? `, with ${c} cards and ${pg} pages done in sprints.` : ".";
+          })()}
         </p>
       )}
 

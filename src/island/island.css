@@ -41,7 +41,7 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 #isl.open { cursor: default; border-radius: 28px; }
 #isl.music { box-shadow: 0 8px 26px rgba(var(--tint), 0.28), 0 0 0 1px rgba(255, 255, 255, 0.07) inset; }
 #isl .v { position: absolute; inset: 0; animation: fadein 0.32s ease 0.06s both; }
-@keyframes fadein { from { opacity: 0; filter: blur(4px); transform: scale(0.96); } }
+@keyframes fadein { from { opacity: 0; transform: scale(0.96); } }
 #measure { position: absolute; visibility: hidden; left: -9999px; top: 0; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- pill */
@@ -146,7 +146,7 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 
 /* ---------------------------------------------------------------- music */
 .mus { position: absolute; inset: 0; }
-.mus .blur { position: absolute; inset: -40px; background: center / cover; filter: blur(28px) saturate(1.5) brightness(0.55); transform: scale(1.15); transition: background-image 0.6s; }
+.mus .blur { position: absolute; inset: 0; background: #1b1824 center / cover; image-rendering: auto; }
 .mus .shade { position: absolute; inset: 0; background: linear-gradient(160deg, rgba(var(--tint), 0.28), rgba(0,0,0,0.55) 55%, rgba(0,0,0,0.78)); }
 .mus .in { position: relative; height: 100%; padding: 16px 18px 14px; display: flex; flex-direction: column; }
 .mus .head { display: flex; gap: 14px; align-items: center; }
@@ -243,3 +243,14 @@ body.right #isl { left: 10px; transform-origin: 0 100%; }
 .dance.on { background: rgb(var(--tint)); color: #10200c; border-color: #0f0d16; }
 .dance.on img { animation: bop 0.5s steps(2) infinite; }
 @keyframes bop { 50% { transform: translateY(-2px) rotate(-10deg); } }
+
+/* ---- light on slow laptops: everything that loops moves in a few chunky
+   steps instead of 60 frames a second (it suits the pixel look, too). EQ
+   bars scale instead of changing height, so nothing re-lays out. */
+.eq i { height: 100%; transform-origin: 50% 100%; transform: scaleY(.3); animation: eqs 0.9s steps(3, jump-none) infinite; }
+.eq.still i { animation: none; transform: scaleY(.22); height: 100%; }
+@keyframes eqs { 0%, 100% { transform: scaleY(.25); } 50% { transform: scaleY(1); } }
+.cover .vinyl.spin, .playing .cover .vinyl.spin { animation: spin 3.2s steps(16) infinite; }
+.marq.go > span { animation-timing-function: steps(90); }
+.cover .sq { box-shadow: 0 4px 0 rgba(0,0,0,.35); }
+.peek .art { box-shadow: 0 3px 0 rgba(0,0,0,.35); }

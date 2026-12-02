@@ -8,10 +8,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./snip.css";
+import "../shared/lights.css";
 
 document.documentElement.classList.add("pinpage");
 document.body.innerHTML = `
   <img class="pic" alt="" draggable="false">
+  <div class="lights"><button class="r" title="Close"></button><button class="y" title="Minimize"></button><button class="g" title="Fill the screen"></button></div>
   <div class="ctl">
     <input class="op" type="range" min="20" max="100" value="100" title="Opacity">
     <button class="ghost" title="Click-through: clicks go to what's under it. Hold Ctrl over it to get it back.">
@@ -60,10 +62,29 @@ ghostBtn.onclick = () => {
 };
 document.querySelector<HTMLButtonElement>(".close")!.onclick = close;
 
+// The three dots. Pins stay off the taskbar, except while minimized (so
+// there's something to click to get them back).
+const lights = document.querySelector<HTMLDivElement>(".lights")!;
+lights.querySelector<HTMLButtonElement>(".r")!.onclick = close;
+lights.querySelector<HTMLButtonElement>(".y")!.onclick = async () => {
+  await win.setSkipTaskbar(false);
+  await win.minimize();
+};
+lights.querySelector<HTMLButtonElement>(".g")!.onclick = () => void win.toggleMaximize();
+void win.onFocusChanged(({ payload }) => {
+  if (payload) void win.setSkipTaskbar(true);
+});
+let maxed = false;
+const syncMax = async () => {
+  maxed = await win.isMaximized();
+  document.body.classList.toggle("maxed", maxed);
+  lights.classList.toggle("maxed", maxed);
+};
+
 pic.addEventListener("mousedown", (e) => {
   if (e.button === 0 && e.detail === 1) void win.startDragging();
 });
-pic.addEventListener("dblclick", close);
+pic.addEventListener("dblclick", () => (maxed ? void win.toggleMaximize() : close()));
 document.querySelector<HTMLDivElement>(".grip")!.addEventListener("mousedown", (e) => {
   e.preventDefault();
   void win.startResizeDragging("SouthEast");
@@ -72,7 +93,7 @@ addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
-    if (!natural) return;
+    if (!natural || maxed) return;
     scale = Math.min(4, Math.max(0.15, scale * 1.1 ** (-Math.sign(e.deltaY) * Math.max(1, Math.abs(e.deltaY) / 100))));
     zooming = Date.now();
     void invoke("pin_zoom", { scale });
@@ -81,6 +102,7 @@ addEventListener(
 );
 // A drag-resize sets the new size; scroll-zooms carry on from it.
 addEventListener("resize", () => {
+  void syncMax();
   if (natural && Date.now() - zooming > 300) scale = (innerWidth * devicePixelRatio) / natural;
 });
 addEventListener("keydown", (e) => {

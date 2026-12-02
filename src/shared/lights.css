@@ -1,0 +1,21 @@
+/* Kiwi's take on the three window dots: chunky pixel squares with an ink
+   outline, glyphs on hover. Red closes, yellow minimizes, green fills the screen. */
+.lights { display: flex; gap: 6px; align-items: center; flex: none; }
+.lights button {
+  all: unset; box-sizing: border-box; width: 14px; height: 14px; border: 2px solid #2b2335; border-radius: 4px;
+  display: grid; place-items: center; cursor: pointer; box-shadow: inset -2px -2px 0 rgba(0,0,0,.18), inset 2px 2px 0 rgba(255,255,255,.35);
+}
+.lights .r { background: #ff5f57; }
+.lights .y { background: #febc2e; }
+.lights .g { background: #28c840; }
+.lights button::after {
+  content: ""; width: 6px; height: 6px; opacity: 0; image-rendering: pixelated;
+  background: no-repeat center/6px 6px;
+}
+.lights:hover button::after { opacity: 1; }
+/* 6x6 pixel glyphs: x, -, + */
+.lights .r::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges' fill='%234a0a07'%3E%3Cpath d='M0 0h2v1H0zM4 0h2v1H4zM1 1h2v1H1zM3 1h2v1H3zM2 2h2v2H2zM1 4h2v1H1zM3 4h2v1H3zM0 5h2v1H0zM4 5h2v1H4z'/%3E%3C/svg%3E"); }
+.lights .y::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges' fill='%235c3b00'%3E%3Cpath d='M0 2h6v2H0z'/%3E%3C/svg%3E"); }
+.lights .g::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges' fill='%23063d0c'%3E%3Cpath d='M2 0h2v6H2zM0 2h6v2H0z'/%3E%3C/svg%3E"); }
+.lights.maxed .g::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 6' shape-rendering='crispEdges' fill='%23063d0c'%3E%3Cpath d='M0 2h6v2H0z'/%3E%3C/svg%3E"); }
+.lights button:active { transform: translateY(1px); box-shadow: none; }

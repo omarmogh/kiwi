@@ -9,6 +9,8 @@ async function boot() {
     label = getCurrentWindow().label;
   } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#reader", "#traymenu"].includes(location.hash)) {
     label = location.hash.slice(1);
+  } else if (location.hash.startsWith("#phoenix")) {
+    label = "phoenix";
   } else if (location.hash.startsWith("#tool-")) {
     label = "tool";
   }
@@ -19,6 +21,8 @@ async function boot() {
     await import("./island/main");
   } else if (label === "tools" || label.startsWith("tool-") || label === "tool") {
     await import("./tools/main");
+  } else if (label === "phoenix") {
+    await import("./phoenix/main");
   } else if (label === "traymenu") {
     await import("./traymenu/main");
   } else if (label === "spotlight") {

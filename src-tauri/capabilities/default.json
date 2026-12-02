@@ -14,7 +14,8 @@
     "traymenu",
     "curtain",
     "sticky",
-    "reader"
+    "reader",
+    "phoenix"
   ],
   "permissions": [
     "core:default",

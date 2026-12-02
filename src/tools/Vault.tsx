@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { call, inTauri } from "./shared";
+import { Px } from "../shared/Px";
 import type { Incoming } from "./Studio";
 
 type Snip = { id: string; at: number; tags: string[]; note: string };
@@ -64,9 +65,9 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
           <button className="btn ghost danger" onClick={() => { call("vault_delete", { id: snip.id }).then(load); setOpen(null); }}>Delete</button>
         </div>
         <div className="row">
-          <button className="btn" title="Float it on top of everything" onClick={() => call("vault_pin", { id: snip.id })}>📌 Pin</button>
-          <button className="btn" title="Frame it with a gradient, corners and shadow" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: false, name: snip.tags[0] }))}>✨ Beautify</button>
-          <button className="btn" title="Make a plain background transparent" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: true, name: snip.tags[0] }))}>✂ Cut out</button>
+          <button className="btn" title="Float it on top of everything" onClick={() => call("vault_pin", { id: snip.id })}><Px id="pin" size={16} /> Pin</button>
+          <button className="btn" title="Frame it with a gradient, corners and shadow" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: false, name: snip.tags[0] }))}><Px id="sparkle" size={16} /> Beautify</button>
+          <button className="btn" title="Make a plain background transparent" onClick={() => image(snip.id).then((url) => onEdit({ url, cut: true, name: snip.tags[0] }))}><Px id="scissors" size={16} /> Cut out</button>
         </div>
         <div className="sp" />
         <div className="vault-big"><Thumb id={snip.id} /></div>
@@ -101,8 +102,8 @@ export function Vault({ onEdit }: { onEdit: (i: Incoming) => void }) {
     <>
       <div className="row">
         <input className="grow" placeholder="Search tags and notes…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="btn ghost" title="Open the folder" onClick={() => call("vault_folder")}>📂</button>
-        <button className="btn pri" onClick={() => call("vault_snip")}>✂ Snip</button>
+        <button className="btn ghost" title="Open the folder" onClick={() => call("vault_folder")}><Px id="folder" size={18} /></button>
+        <button className="btn pri" onClick={() => call("vault_snip")}><Px id="scissors" size={16} /> Snip</button>
       </div>
       {tags.length > 0 && (
         <>

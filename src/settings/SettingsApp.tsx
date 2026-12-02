@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { FAV_CHOICES, MAX_FAVOURITES } from "../shared/tools";
+import { Px } from "../shared/Px";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { HotkeyInput } from "./HotkeyInput";
 import { Updates } from "./Updates";
@@ -332,7 +333,7 @@ function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => 
               const t = pick(fav[i] ?? "");
               return (
                 <button key={i} className={`slot${t ? " full" : ""}`} title={t ? `${t[2]} (click to remove)` : "Empty"} onClick={() => t && flip(t[0])}>
-                  {t ? t[1] : ""}
+                  {t ? <Px id={t[1]} size={22} /> : ""}
                 </button>
               );
             })}
@@ -345,7 +346,7 @@ function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => 
         <div className="tiles">
           {FAV_CHOICES.map(([id, icon, name]) => (
             <button key={id} className={`tile${fav.includes(id) ? " on" : ""}`} onClick={() => flip(id)}>
-              <span className="em">{icon}</span>
+              <span className="em"><Px id={icon} size={22} /></span>
               <span>{name}</span>
               <i>{fav.includes(id) ? "★" : "☆"}</i>
             </button>

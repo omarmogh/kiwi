@@ -6,6 +6,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useState } from "react";
 import { call, inTauri } from "./shared";
+import { Px } from "../shared/Px";
 
 type Op = "extract" | "merge" | "images" | "toImages" | "organize" | "shrink" | "clean";
 const OPS: [Op, string, string][] = [
@@ -109,7 +110,7 @@ export function Pdf() {
 
   return (
     <div className={over ? "pdf drop" : "pdf"}>
-      <button className="btn pri" style={{ width: "100%", marginBottom: 8 }} onClick={() => call("open_reader")}>📖 Open Kiwi Reader</button>
+      <button className="btn pri" style={{ width: "100%", marginBottom: 8 }} onClick={() => call("open_reader")}><Px id="book" size={18} /> Open Kiwi Reader</button>
       <div className="chips">
         {OPS.map(([id, name]) => (
           <button key={id} className={`chip ${op === id ? "on" : ""}`} onClick={() => choose(id)}>{name}</button>

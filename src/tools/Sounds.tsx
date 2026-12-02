@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
+import { Px } from "../shared/Px";
 
 // Ambient sounds made on the spot with WebAudio: no files, no network.
 // The engine lives at module level so sound keeps going on other tabs
 // and while the toolbox is hidden.
 
 const SOUNDS = [
-  ["rain", "🌧️", "Rain"],
-  ["ocean", "🌊", "Ocean"],
-  ["fire", "🔥", "Fireplace"],
-  ["fan", "🌀", "Fan"],
-  ["white", "⚪", "White noise"],
-  ["pink", "🌸", "Pink noise"],
-  ["brown", "🟤", "Brown noise"],
-  ["night", "🦗", "Night"],
+  ["rain", "sounds", "Rain"],
+  ["ocean", "wave", "Ocean"],
+  ["fire", "flame", "Fireplace"],
+  ["fan", "fan", "Fan"],
+  ["white", "noiseW", "White noise"],
+  ["pink", "noiseP", "Pink noise"],
+  ["brown", "noiseB", "Brown noise"],
+  ["night", "moon", "Night"],
 ] as const;
 type Id = (typeof SOUNDS)[number][0];
 
@@ -240,11 +241,11 @@ function setSleep(min: number) {
   notify();
 }
 
-const MIXES: [string, Partial<Record<Id, number>>][] = [
-  ["☕ Cozy study", { rain: 0.55, fire: 0.5 }],
-  ["🏝️ Beach", { ocean: 0.75, brown: 0.15 }],
-  ["🧠 Deep focus", { brown: 0.7 }],
-  ["🌙 Sleep", { rain: 0.4, night: 0.35, fan: 0.3 }],
+const MIXES: [string, string, Partial<Record<Id, number>>][] = [
+  ["Cozy study", "flame", { rain: 0.55, fire: 0.5 }],
+  ["Beach", "wave", { ocean: 0.75, brown: 0.15 }],
+  ["Deep focus", "noiseB", { brown: 0.7 }],
+  ["Sleep", "moon", { rain: 0.4, night: 0.35, fan: 0.3 }],
 ];
 
 function mix(m: Partial<Record<Id, number>>) {
@@ -277,16 +278,16 @@ export function Sounds() {
       </div>
       <div className="sp" />
       <div className="chips">
-        {MIXES.map(([n, m]) => <button key={n} className="chip" onClick={() => mix(m)}>{n}</button>)}
+        {MIXES.map(([n, ic, m]) => <button key={n} className="chip px-chip" onClick={() => mix(m)}><Px id={ic} size={16} />{n}</button>)}
       </div>
       <div className="sp" />
       <div className="snd">
-        {SOUNDS.map(([id, emoji, name]) => {
+        {SOUNDS.map(([id, icon, name]) => {
           const on = playing.has(id);
           return (
             <div key={id} className={`sound ${on ? "on" : ""}`}>
               <div className="top" onClick={() => toggle(id)}>
-                <span>{emoji}</span>
+                <Px id={icon} size={26} />
                 <b>{name}</b>
                 <span className="wave"><i /><i /><i /></span>
               </div>

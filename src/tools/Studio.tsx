@@ -7,6 +7,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { call, inTauri, useStore } from "./shared";
+import { Px } from "../shared/Px";
 
 export const GRADIENTS: [string, string, string][] = [
   ["Kiwi", "#a8e063", "#56ab2f"],
@@ -231,7 +232,7 @@ export function Studio({ incoming }: { incoming: Incoming | null }) {
         <button className="btn" onClick={() => done(call("studio_pin", { png: out }), "Pinned")}>Pin</button>
         <button className="btn" onClick={() => done(call<boolean>("studio_save", { png: out, name }).then((ok) => ok || Promise.reject("")), "Saved")}>Save as…</button>
         <span className="grow small muted">{msg}</span>
-        <button className="btn ghost" title="Another picture" onClick={() => file.current?.click()}>📂</button>
+        <button className="btn ghost" title="Another picture" onClick={() => file.current?.click()}><Px id="folder" size={18} /></button>
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0])} />
       </div>
 

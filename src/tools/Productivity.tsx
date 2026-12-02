@@ -2,8 +2,9 @@
  * Productivity: Pomodoro, Count up (a stopwatch) and Stats in one tool.
  * Both clocks add to the same daily focus minutes.
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
+import { Px } from "../shared/Px";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
 export type Mode = "pomo" | "watch" | "stats";
@@ -44,7 +45,7 @@ function Stats({ f }: { f: FocusView | null }) {
       <div className="stats">
         <div className="stat"><b className="num">{minutes(f.today.minutes)}</b><span>focused</span></div>
         <div className="stat"><b className="num">{f.today.pomodoros}</b><span>pomodoros</span></div>
-        <div className="stat"><b className="num">{f.streak}🔥</b><span>day streak</span></div>
+        <div className="stat"><b className="num">{f.streak}<Px id="flame" size={18} /></b><span>day streak</span></div>
       </div>
       <h4>This week · {minutes(week)}</h4>
       <div className="bars">
@@ -122,16 +123,57 @@ const PRESETS: [string, number, number][] = [
 
 const PHASE: Record<string, string> = { focus: "Focus", short: "Short break", long: "Long break" };
 
+// Sprint goals and how each one went, kept on this computer only.
+type Rating = "done" | "some" | "lost";
+type Sprint = { t: number; label: string; min: number; r: Rating };
+const LOG = "kiwi.focus.log";
+const RECENT = "kiwi.focus.goals";
+function loadJson<T>(k: string, d: T): T {
+  try {
+    const v = localStorage.getItem(k);
+    return v == null ? d : (JSON.parse(v) as T);
+  } catch {
+    return d;
+  }
+}
+function saveJson(k: string, v: unknown) {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+  } catch {}
+}
+
 function Pomodoro({ f, set }: P) {
   const p = f?.pomo ?? null;
   useTick(250, !!p && p.paused == null);
+  const [goal, setGoal] = useState("");
+  const recent = loadJson<string[]>(RECENT, []);
+  const start = () => {
+    const g = goal.trim();
+    if (g) saveJson(RECENT, [g, ...recent.filter((r) => r !== g)].slice(0, 4));
+    pomo("start", g);
+    setGoal("");
+  };
+
+  // A focus block just ended: ask how it went (once per block).
+  const prev = useRef(p?.phase);
+  const [ask, setAsk] = useState<{ label: string; min: number } | null>(null);
+  useEffect(() => {
+    if (prev.current === "focus" && (p?.phase === "short" || p?.phase === "long")) setAsk({ label: p.label, min: f?.prefs.focus_min ?? 25 });
+    prev.current = p?.phase;
+  }, [p?.phase]);
+  const rate = (r: Rating) => {
+    if (ask) saveJson(LOG, [...loadJson<Sprint[]>(LOG, []), { t: Date.now(), label: ask.label, min: ask.min, r }].slice(-300));
+    setAsk(null);
+  };
+  const week = loadJson<Sprint[]>(LOG, []).filter((x) => x.t > Date.now() - 7 * 86_400_000);
+  const good = week.filter((x) => x.r === "done").length;
   if (!f) return null;
   const prefs = f.prefs;
   const left = p ? (p.paused ?? p.ends - Date.now()) : prefs.focus_min * 60_000;
   const frac = p ? 1 - left / p.length : 0;
   const isBreak = p && p.phase !== "focus";
 
-  const pomo = (action: string) => call<FocusView>("focus_pomo", { action }).then(set);
+  const pomo = (action: string, label?: string) => call<FocusView>("focus_pomo", { action, label }).then(set);
   const setPrefs = (next: Partial<Prefs>) => call<FocusView>("focus_prefs", { prefs: { ...prefs, ...next } }).then(set);
 
   const round = p?.round ?? 0;
@@ -148,6 +190,7 @@ function Pomodoro({ f, set }: P) {
           <b className="num">{fmt(left)}</b>
           <span>{p ? (p.paused != null ? "Paused" : PHASE[p.phase]) : "Ready when you are"}</span>
         </Ring>
+        {p?.label && <div className="intent" title="This sprint's goal"><Px id="target" size={16} /><span>{p.label}</span></div>}
         <div className="dots" title={`Round ${round + 1} of ${prefs.rounds}`}>
           {Array.from({ length: prefs.rounds }, (_, i) => (
             <i key={i} className={i < round ? "done" : i === round && p?.phase === "focus" ? "now" : ""} />
@@ -155,7 +198,13 @@ function Pomodoro({ f, set }: P) {
         </div>
         <div className="sp" />
         {!p ? (
-          <button className="btn pri big" onClick={() => pomo("start")}>▶ Start focusing</button>
+          <div className="goal">
+            <input placeholder="What's this sprint for? (optional)" value={goal} maxLength={80} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => e.key === "Enter" && start()} />
+            {recent.length > 0 && !goal && (
+              <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => setGoal(r)}>{r}</button>)}</div>
+            )}
+            <button className="btn pri big" onClick={start}>▶ Start focusing</button>
+          </div>
         ) : (
           <div className="row">
             <button className="btn round danger" title="Stop" onClick={() => pomo("stop")}>■</button>
@@ -168,6 +217,23 @@ function Pomodoro({ f, set }: P) {
           </div>
         )}
       </div>
+
+      {ask && (
+        <div className="reflect">
+          <b>Sprint done{ask.label ? `: ${ask.label}` : ""}. How did it go?</b>
+          <div className="row">
+            <button className="btn" onClick={() => rate("done")}><Px id="sparkle" size={16} /> Got it done</button>
+            <button className="btn" onClick={() => rate("some")}><Px id="leaf" size={16} /> Some progress</button>
+            <button className="btn" onClick={() => rate("lost")}><Px id="fan" size={16} /> Distracted</button>
+          </div>
+          <button className="btn ghost small" onClick={() => setAsk(null)}>Skip</button>
+        </div>
+      )}
+      {week.length > 0 && (
+        <p className="ref" style={{ textAlign: "center" }}>
+          This week: {week.length} rated sprint{week.length === 1 ? "" : "s"}, {good} got done ({Math.round((good / week.length) * 100)}%).
+        </p>
+      )}
 
       <h4>Rhythm</h4>
       <div className="chips">

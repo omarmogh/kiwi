@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { call, fmt, uid, useStore, useTick, type Item } from "./shared";
+import { Px } from "../shared/Px";
+import { plan } from "./planner";
 
 const X = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -43,7 +45,7 @@ export function Timers({ items }: { items: Item[] }) {
 
       <h4>Running</h4>
       {timers.length === 0 ? (
-        <div className="empty"><b>No timers</b>Pick one above, or tell Kiwi "set a timer for 10 minutes".</div>
+        <div className="empty"><Px id="timer" size={32} /><b>No timers</b>Pick one above or set your own.</div>
       ) : (
         <div className="list">
           {timers.map((t) => {
@@ -137,7 +139,7 @@ export function Tasks({ items }: { items: Item[] }) {
 
       <h4>To do {open.length > 0 && `· ${open.length}`}</h4>
       {open.length === 0 ? (
-        <div className="empty"><b>All clear ✨</b>Nothing on your list.</div>
+        <div className="empty"><Px id="sparkle" size={32} /><b>All clear</b>Nothing on your list.</div>
       ) : (
         <div className="list">{open.map((t) => <Row key={t.id} t={t} now={now} />)}</div>
       )}
@@ -148,7 +150,7 @@ export function Tasks({ items }: { items: Item[] }) {
           <div className="list">
             {reminders.map((r) => (
               <div className="li" key={r.id}>
-                <span>🔔</span>
+                <Px id="bell" size={18} />
                 <div className="grow"><div className="t">{r.text}</div><div className="due">{r.due ? when(r.due) : ""}</div></div>
                 <button className="x" title="Delete" onClick={() => call("agenda_remove", { id: r.id })}><X /></button>
               </div>
@@ -185,7 +187,8 @@ function Row({ t, now }: { t: Item; now: number }) {
 
 // ---------------------------------------------------------------- exam countdowns
 
-type Exam = { id: string; name: string; date: string };
+type Exam = { id: string; name: string; date: string; topics?: string };
+type CalEvent = { id: string; date: string; time?: string; text: string; plan?: string };
 
 function daysTo(date: string) {
   const [y, m, d] = date.split("-").map(Number);
@@ -216,7 +219,7 @@ export function Countdown() {
     const pomos = Math.round((d * 4 * 60) / 30);
     hero = (
       <div className="hero">
-        <div className="d num">{d === 0 ? "🎯" : d}</div>
+        <div className="d num">{d === 0 ? <Px id="target" size={56} className="mid" /> : d}</div>
         <div className="u">{d === 0 ? "it's today, you've got this" : d === 1 ? "day to go" : "days to go"}</div>
         <div className="n">{next.name}</div>
         {d > 0 && (
@@ -232,7 +235,8 @@ export function Countdown() {
 
   return (
     <>
-      {hero ?? <div className="empty"><b>No exams yet</b>Add one and Kiwi counts down with you.</div>}
+      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>No exams yet</b>Add one and Kiwi counts down with you.</div>}
+      {next && daysTo(next.date) > 0 && <StudyPlan exam={next} save={(topics) => setExams((x) => x.map((e) => (e.id === next.id ? { ...e, topics } : e)))} />}
       <h4>Add</h4>
       <div className="row">
         <input className="grow" placeholder="e.g. Cardio block exam" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
@@ -260,5 +264,56 @@ export function Countdown() {
         </>
       )}
     </>
+  );
+}
+
+/** Topics in, a spaced study schedule out, written to the Calendar. */
+function StudyPlan({ exam, save }: { exam: Exam; save: (topics: string) => void }) {
+  const [events, setEvents, ready] = useStore<CalEvent[]>("events", []);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(exam.topics ?? "");
+  const topics = text.split(/\r?\n|;/).map((t) => t.trim()).filter(Boolean);
+  const items = plan(topics, exam.date);
+  const mine = events.filter((e) => e.plan === exam.id);
+  const perDay = items.reduce<Record<string, number>>((m, i) => ((m[i.date] = (m[i.date] ?? 0) + 1), m), {});
+  const busiest = Math.max(0, ...Object.values(perDay));
+  const write = () => {
+    save(text);
+    setEvents((ev) => [
+      ...ev.filter((e) => e.plan !== exam.id),
+      ...items.map((i) => ({ id: uid(), date: i.date, text: `${i.kind === "learn" ? "Learn" : "Review"}: ${i.text}`, plan: exam.id })),
+    ]);
+    setOpen(false);
+  };
+  const clear = () => setEvents((ev) => ev.filter((e) => e.plan !== exam.id));
+  if (!ready) return null;
+  return (
+    <div className="box plan">
+      <div className="row">
+        <Px id="calendar" size={20} />
+        <b className="grow">Study plan<em className="beta">beta</em></b>
+        {!open && <button className="btn" onClick={() => setOpen(true)}>{mine.length ? "Edit" : "Make one"}</button>}
+      </div>
+      {!open && (
+        <div className="small muted" style={{ marginTop: 4 }}>
+          {mine.length ? `${mine.length} sessions on your Calendar, spaced out until ${exam.name}.` : "List the topics and Kiwi spreads first passes and spaced reviews over the days left."}
+          {mine.length > 0 && <button className="btn ghost small" onClick={clear}>Remove from Calendar</button>}
+        </div>
+      )}
+      {open && (
+        <>
+          <textarea rows={5} style={{ width: "100%", marginTop: 8 }} placeholder={"One topic per line\nHeart failure\nArrhythmias\nValve disease"} value={text} onChange={(e) => setText(e.target.value)} />
+          {items.length > 0 && (
+            <div className="small muted" style={{ margin: "6px 0" }}>
+              {topics.length} topics → {items.length} sessions over {Object.keys(perDay).length} days, at most {busiest} on one day. Each topic: learn once, review after 1, 3, 7, 14… days, and the day before.
+            </div>
+          )}
+          <div className="row">
+            <button className="btn pri" disabled={!items.length} onClick={write}>Put it on my Calendar</button>
+            <button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

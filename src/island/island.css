@@ -269,7 +269,7 @@ body.ghost #isl.on { opacity: 0.12; }
 .seg.big .st { display: flex; flex-direction: row; align-items: baseline; line-height: 1; gap: 6px; }
 /* Digits in a clean sans (pixel digits blur at this size); the label stays pixel. */
 .seg.big b { font: 600 14.5px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #fff; letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.seg.big small { font: 500 10px/1 "Pixelify Sans", sans-serif; text-transform: lowercase; letter-spacing: .4px; color: rgba(255,255,255,.55); max-width: 90px; }
+.seg.big small { display: none; }
 .seg.big.paused b { color: rgba(255,255,255,.55); }
 .seg.big .ico { width: 16px; height: 16px; }
 .seg.big .ring { width: 17px; height: 17px; }

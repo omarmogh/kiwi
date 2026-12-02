@@ -429,22 +429,27 @@ export const BOOK_COVERS = ["b", "a", "l", "V"];
 export const HELD_BOOK_AT = { x: 13, y: 12 };
 export const CLOSED_BOOK = [".oooooo.", "obbbbbbo", "obbbbbbo", "occcccco", ".oooooo."];
 
-/** A little rocket he rides (9x14); its top is where he sits. */
-export const ROCKET = [
-  "....o....",
-  "...oao...",
-  "..oaaao..",
-  "..occco..",
-  "..ocqco..",
-  "..oqqqo..",
-  "..ocqco..",
-  "..occco..",
-  "..occco..",
-  "..occco..",
-  ".oaocoao.",
-  "oaaocoaao",
-  "oaoooooao",
-  "oo.....oo",
+/** A striped hot-air balloon (22x18): red, cream and yellow panels. */
+export const BALLOON: string[] = (() => {
+  const W = 22, H = 18;
+  // Half-width of each row: round on top, tapering to a narrow neck.
+  const half = [4, 7, 9, 10, 10, 11, 11, 11, 11, 10, 10, 9, 8, 7, 5, 4, 3, 3];
+  const panel = "ccaaccyyccaaccyyccaacc";
+  const fill = half.map((h) => [...Array(W)].map((_, x) => (Math.abs(x + 0.5 - W / 2) < h ? panel[x] : ".")));
+  // A one-pixel outline round the outside.
+  const on = (x: number, y: number) => y >= 0 && y < H && x >= 0 && x < W && fill[y][x] !== ".";
+  return fill.map((row, y) =>
+    row.map((c, x) => (c !== "." && (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1)) ? "o" : c)).join(""),
+  );
+})();
+
+/** The wicker basket he stands in (14x5). */
+export const BASKET = [
+  "oooooooooooooo",
+  "owmwmwmwmwmwmo",
+  "omwmwmwmwmwmwo",
+  "owmwmwmwmwmwmo",
+  ".oooooooooooo.",
 ];
 
 /** A small cloud a rope hangs from (13x5). */

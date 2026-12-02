@@ -6,7 +6,7 @@ import { pxImg } from "../shared/pxicons";
 import {
   bench, bird, branch, glasses, paint, perch, recolor, restPose, rod,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HELD_BOOK_AT, HIT, NIGHTCAP_AT,
-  PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, ROCKET, SIZE, TAILFIRE, type Pose,
+  PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
@@ -16,7 +16,7 @@ import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits }
  * Kiwi's patch of desk: a small transparent window above the taskbar.
  *
  * He lives quietly here: sits, reads a tiny book, perches on a stick, plays
- * with a ball, preens, naps, now and then rides a rocket. Ctrl+click him for
+ * with a ball, preens, naps, now and then floats off in a balloon. Ctrl+click him for
  * Spotlight; hold for the toolbox. During a focus sprint he stares you
  * down if you wander onto a distracting app.
  *
@@ -116,7 +116,7 @@ const props = {
   glass: null as null | { x: number; level: number },
   mug: null as null | { x: number },
   pad: null as null | { x: number; page: number },
-  rocket: null as null | { x: number; y: number },
+  balloon: null as null | { x: number; y: number; sway: number },
   /** The cloud he climbs down from, and how far its rope reaches (art px). */
   rope: null as null | { y: number; len: number },
 };
@@ -202,6 +202,7 @@ function paintScene() {
   if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
   if (props.mug) paint(ctx, PROPS.mug, props.mug.x, SH - 5, flip);
   if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
+  if (props.balloon && !kiwi.hidden) paintBalloon(flip, false);
   if (!kiwi.hidden && phoenix) {
     const bx = Math.round(kiwi.x);
     const by = Math.round(kiwi.y);
@@ -210,7 +211,7 @@ function paintScene() {
     paint(ctx, bird(shownPose()), bx, by, flip, PHOENIX);
     paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
   } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
-  if (props.rocket) paint(ctx, ROCKET, Math.round(props.rocket.x), Math.round(props.rocket.y));
+  if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
   if (props.rope && !kiwi.hidden) {
     const rx = ropeX();
     paint(ctx, CLOUD, rx - 6, Math.round(props.rope.y));
@@ -676,7 +677,7 @@ async function edgeTrip() {
   await returnHome();
 }
 
-// ---- up and away: a rocket to the sky, or off the top corner, and back
+// ---- up and away: a balloon to the sky, or off the top corner, and back
 // down on a rope from a little cloud
 
 /** The work area of his screen and his window's size, in physical px. */
@@ -716,69 +717,77 @@ async function leaveHome() {
   await invoke("set_away", { on: true });
 }
 
-async function rocketRide() {
+/** The balloon over him, ropes behind him (drawn before the bird); the basket in front (after). */
+function paintBalloon(flip: boolean, front: boolean) {
+  const bx = Math.round(kiwi.x) + (flip ? 1 : -1);
+  const by = Math.round(kiwi.y);
+  if (front) return paint(ctx, BASKET, bx + 5, by + 17);
+  paint(ctx, BALLOON, bx + 1, by - 19);
+  ctx.fillStyle = "#7a4a24";
+  for (const [x0, x1] of [[bx + 9, bx + 5], [bx + 14, bx + 18]]) {
+    for (let y = by - 1; y < by + 17; y++) {
+      const t = (y - by + 1) / 18;
+      ctx.fillRect(Math.round(x0 + (x1 - x0) * t), y, 1, 1);
+    }
+  }
+}
+
+async function balloonRide() {
   await walkTo(clamp(kiwi.x, MIN_X + 4, MAX_X - 4));
-  const rx = Math.round(kiwi.x) + (kiwi.face > 0 ? 18 : -3);
-  const ry = SH - ROCKET.length;
+  setPose({ eyes: "up" });
   try {
-    props.rocket = { x: clamp(rx, 2, SW - 11), y: ry };
-    addFx("huff", props.rocket.x + 3, ry + 4, -0.3, 6);
-    setPose({ eyes: "up" });
+    // It puffs up around him, basket and all.
+    props.balloon = { x: kiwi.x, y: kiwi.y, sway: 0 };
+    for (let i = 0; i < 4; i++) {
+      addFx("huff", kiwi.x + 8 + rand(-4, 4), kiwi.y - 10 + rand(-3, 3), -0.2, 5);
+      await wait(220);
+    }
+    setPose({ eyes: "happy", wings: "up" });
+    sfx.chirp();
     await wait(900);
-    // Hops on, feet on the nose.
-    const r = props.rocket;
-    const feet = kiwi.face > 0 ? 9.5 : 13.5;
-    await flyTo(r.x + 4 - feet, ry - 20, "perch");
-    say(pick(["To the sky!", "3... 2... 1...", "Hold my seeds.", "One small hop for a bird."]), 2.5);
-    for (let i = 0; i < 14; i++) {
-      r.x += i % 2 ? 1 : -1;
-      kiwi.x += i % 2 ? 1 : -1;
-      if (i > 5) addFx(pick(["fire", "ember", "huff"]), r.x + 3 + rand(-1, 1), SH - 3, 0.1, 4, rand(-0.4, 0.4));
-      setPose({ eyes: i > 8 ? "closed" : "open", feet: "tuck" });
-      await wait(110);
-    }
-    sfx.flap(3);
-    // Lift-off: up through his patch of desk...
-    let v = 0.6;
-    while (kiwi.y > 2) {
-      v = Math.min(4, v * 1.18);
-      r.y -= v;
-      kiwi.y -= v;
-      addFx(pick(["fire", "ember", "ember2"]), r.x + 3 + rand(-1, 1), r.y + ROCKET.length, 0.4, 5, rand(-0.3, 0.3));
-      setPose({ wings: "up", feet: "tuck", eyes: "happy" });
-      await wait(40);
-    }
+    const b = props.balloon;
+    const drift = (t: number) => Math.round(Math.sin(t / 9) * 2);
+    let t = 0;
+    const step = (dy: number) => {
+      t++;
+      b.y -= dy;
+      kiwi.y = b.y;
+      kiwi.x = b.x + drift(t);
+      if (t % 14 === 0) addFx("fire", kiwi.x + 11, b.y - 4, 0.2, 3);
+      setPose({ eyes: t % 60 < 50 ? "happy" : "closed", wings: t % 20 < 10 ? "up" : "fold" });
+    };
+    // A slow lift through his patch of desk...
     kiwi.where = "air";
+    while (b.y > 19) {
+      step(0.35);
+      await wait(50);
+    }
     if (inTauri) {
-      // ...then the whole window rides up off the top of the screen.
+      // ...then the whole window drifts up off the top of the screen.
       await leaveHome();
       const a = await screenInfo();
       if (a) {
-        let vy = 8;
         while (win.y + a.wh > a.y - 10) {
-          vy = Math.min(70, vy * 1.12);
-          win = { x: win.x, y: Math.round(win.y - vy) };
+          step(0);
+          win = { x: win.x, y: Math.round(win.y - 6) };
           void moveWindow(win.x, win.y);
-          if (Math.random() < 0.6) addFx(pick(["fire", "ember"]), r.x + 3 + rand(-1, 1), r.y + ROCKET.length, 0.6, 4);
-          setPose({ wings: "up", feet: "tuck", eyes: "happy" });
           await wait(33);
         }
       }
     } else {
-      while (kiwi.y > -45) {
-        r.y -= 4;
-        kiwi.y -= 4;
+      while (b.y > -40) {
+        step(0.8);
         dirty();
         await wait(40);
       }
     }
-    props.rocket = null;
+    props.balloon = null;
     clearFx();
     kiwi.hidden = true;
     dirty();
     await wait(rand(2500, 5000));
   } finally {
-    props.rocket = null;
+    props.balloon = null;
     kiwi.hidden = false;
   }
   await ropeDown();
@@ -1227,7 +1236,7 @@ function chooseActivity(): () => Promise<void> {
     [study, afternoon ? 26 : 14],
     [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
     [play, 7],
-    [rocketRide, night ? 0 : 3],
+    [balloonRide, night ? 0 : 3],
     [ropeTrip, inTauri && !night ? 3 : 0],
     [preen, 10],
     [peekaboo, 3],
@@ -2934,7 +2943,7 @@ function browserDemo() {
   document.body.style.margin = "0";
   const q = new URLSearchParams(location.search);
   const acts: Record<string, () => Promise<void>> = {
-    study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(), rocket: rocketRide, rope: ropeTrip,
+    study, perch: perchTime, play, nap, preen, stroll, sit: () => sit(), balloon: balloonRide, rope: ropeTrip,
     coffee, yawn, stretch: stretchNudge, welcome: welcomeHop,
     scribble: () => ((scribbleOn = true), setTimeout(() => (scribbleOn = false), 6000), scribble()),
   };

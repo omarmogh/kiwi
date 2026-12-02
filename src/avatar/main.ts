@@ -1960,6 +1960,13 @@ async function becomeChubby() {
   dirty();
 }
 
+/** Skips the rest of the chubby time: straight to the gym, then the glow-up. */
+function backToNormal() {
+  if (!chubby) return;
+  chubby.until = Math.min(chubby.until, Date.now() + GYM_MS);
+  run(chubbyTime);
+}
+
 /** He's back to normal without the show (hidden, off to the phone). */
 function endChubby() {
   if (!chubby && !fat) return;
@@ -2794,10 +2801,23 @@ let menuOpen = false;
 let menuTimer = 0;
 type MenuItem = { label: string; icon?: string; enabled?: boolean; act: () => void } | null;
 
+/** The menu's second page: which snack to give. */
+let snackPage = false;
+
 function menuItems(): MenuItem[] {
+  if (snackPage)
+    return [
+      { label: "An apple", icon: "leaf", enabled: !props.apple, act: () => feed() },
+      { label: "A candy", icon: "sparkle", enabled: !props.candy && !phoenix, act: () => giveCandy() },
+      null,
+      { label: "Back", icon: "home", act: showMenu },
+    ];
+  const gymNow = !!chubby && chubby.until - Date.now() <= GYM_MS;
   return [
-    { label: "Give an apple", icon: "leaf", enabled: !props.apple && !chubby, act: () => feed() },
-    { label: "Give a candy", icon: "sparkle", enabled: !props.candy && !chubby && !phoenix, act: () => giveCandy() },
+    { label: "Give a snack...", icon: "leaf", enabled: !chubby && (!props.apple || !props.candy), act: () => ((snackPage = true), showMenu()) },
+    ...(chubby
+      ? [{ label: gymNow ? "Working it off..." : `Back to normal (${Math.max(1, Math.round((chubby.until - Date.now() - GYM_MS) / 60000))} min left)`, icon: "star", enabled: !gymNow, act: backToNormal }]
+      : []),
     { label: "Spotlight", icon: "search", act: () => invoke("open_spotlight") },
     { label: `Night light: ${nightOn ? "on" : "off"}`, icon: "moon", act: () => invoke("night_toggle") },
     { label: "Toolbox", icon: "toolbox", act: openToolbox },
@@ -2818,6 +2838,7 @@ function menuIdle(ms: number) {
 }
 
 function closeMenu() {
+  snackPage = false;
   if (!menuOpen) return;
   menuOpen = false;
   clearTimeout(menuTimer);

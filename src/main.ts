@@ -7,7 +7,7 @@ async function boot() {
   if (inTauri) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     label = getCurrentWindow().label;
-  } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#reader", "#traymenu"].includes(location.hash)) {
+  } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#reader", "#traymenu", "#edge"].includes(location.hash)) {
     label = location.hash.slice(1);
   } else if (location.hash.startsWith("#phoenix")) {
     label = "phoenix";
@@ -27,6 +27,8 @@ async function boot() {
     await import("./phoenix/main");
   } else if (label === "lens") {
     await import("./lens/main");
+  } else if (label === "edge") {
+    await import("./edge/main");
   } else if (label === "traymenu") {
     await import("./traymenu/main");
   } else if (label === "spotlight") {

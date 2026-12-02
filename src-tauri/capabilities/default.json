@@ -16,7 +16,8 @@
     "sticky",
     "reader",
     "phoenix",
-    "lens"
+    "lens",
+    "edge"
   ],
   "permissions": [
     "core:default",

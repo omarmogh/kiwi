@@ -22,6 +22,8 @@ export interface Settings {
   webEngine: "kiwi" | "google" | "bing";
   /** The live island next to him. */
   island: boolean;
+  /** A 2px glowing progress line along the top edge of the screen. */
+  progressThread: boolean;
   /** Serves the phone holder page on this Wi-Fi. */
   phone: boolean;
   /** A little dance when a new song starts. */
@@ -74,6 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   spotlightWeb: true,
   webEngine: "kiwi",
   island: true,
+  progressThread: false,
   phone: false,
   musicDance: true,
   clickModifier: "ctrl",

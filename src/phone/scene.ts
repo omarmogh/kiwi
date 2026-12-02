@@ -1,4 +1,14 @@
-import { bird, paint, perch, restPose, PROPS, type Pose } from "../avatar/sprite";
+import { bird, paint, perch, restPose, CREST, PHOENIX, PROPS, SIZE, TAILFIRE, type Pose } from "../avatar/sprite";
+
+/** Poke him a dozen times in 15 s and he becomes a phoenix for half an hour (like on the laptop). */
+const PHOENIX_MS = 30 * 60000;
+const loadPhoenix = () => {
+  try {
+    return Number(localStorage.getItem("kiwi.phone.phoenix")) || 0;
+  } catch {
+    return 0;
+  }
+};
 
 /**
  * Kiwi's side of the phone: a tiny canvas in art pixels, scaled up with
@@ -46,6 +56,11 @@ export class Scene {
   private y = 0;
   private face = 1;
   private lift = 0;
+  private rage: number[] = [];
+  private phoenixUntil = loadPhoenix();
+  private get phoenix() {
+    return Date.now() < this.phoenixUntil;
+  }
   private pose: Pose = restPose();
   private here = false;
   private hang: number | null = null; // upside down, sprite top at this row
@@ -600,7 +615,41 @@ export class Scene {
     if (this.here) this.wake(true);
     this.kick();
   }
+  /** Way too many pokes: he shakes, bursts into flame and comes back as a phoenix. */
+  private ignite() {
+    this.rage = [];
+    this.plan = [];
+    this.o.chirp(1);
+    this.add(
+      this.wait(1.4, (p, t) => {
+        p.eyes = "cross";
+        p.fluff = true;
+        this.lift = Math.round(Math.abs(Math.sin(t * 18)) * 2);
+        if (Math.random() < 0.25) this.bit(Math.random() < 0.5 ? "ember" : "ember2", rand(-10, 10));
+      }),
+      this.once(() => {
+        this.lift = 0;
+        for (let i = 0; i < 10; i++) this.bit(["spark", "fire", "ember", "ember2"][i % 4], rand(-16, 16));
+        this.phoenixUntil = Date.now() + PHOENIX_MS;
+        try {
+          localStorage.setItem("kiwi.phone.phoenix", String(this.phoenixUntil));
+        } catch {}
+        this.o.chirp(1);
+      }),
+      this.wait(1.6, (p) => ((p.wings = "up"), (p.eyes = "cross"))),
+    );
+  }
   private pet() {
+    const now = Date.now();
+    this.rage = this.rage.filter((t) => now - t < 15000);
+    this.rage.push(now);
+    if (this.phoenix) {
+      // A hiss of fire, not a heart.
+      this.bit("fire", 0);
+      this.pose.eyes = "cross";
+      return;
+    }
+    if (this.rage.length >= 12 && this.here && this.hang == null) return this.ignite();
     if (this.asleep) {
       if (this.bed) {
         // Stirs, then back to sleep.
@@ -721,10 +770,18 @@ export class Scene {
       if (this.hang != null) paint(c, g.slice().reverse(), Math.round(this.x), Math.round(this.hang), this.face < 0);
       else {
         const top = Math.round(this.y) - 21 - this.lift;
-        paint(c, g, Math.round(this.x), top, this.face < 0);
+        const flip = this.face < 0, bx = Math.round(this.x);
+        if (this.phoenix) {
+          // Golden phoenix: flickering crest and tail fire.
+          const f = Math.floor(performance.now() / 260);
+          paint(c, TAILFIRE[f % 2], flip ? bx + SIZE : bx - 7, top + 16, flip, PHOENIX);
+          paint(c, g, bx, top, flip, PHOENIX);
+          const p = this.pose;
+          paint(c, CREST[f % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, top + p.hy - 4, flip, PHOENIX);
+        } else paint(c, g, bx, top, flip);
         // A nightcap late at night, like on the laptop.
         const h = new Date().getHours();
-        if (h >= 23 || h < 5) {
+        if (!this.phoenix && (h >= 23 || h < 5)) {
           const hx = this.x + this.pose.hx * this.face + (this.face > 0 ? 11 : 12);
           paint(c, PROPS.cap, Math.round(hx - 3.5 - this.face * 1.5), top + this.pose.hy - 3, this.face < 0);
         }

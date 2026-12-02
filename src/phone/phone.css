@@ -241,3 +241,23 @@ body.dim .music .bg { opacity: 0.35; }
 .over small { color: var(--dim); max-width: 420px; font-size: 13px; }
 #alarm h1 { font-size: 36px; animation: ring 0.5s ease-in-out infinite alternate; }
 @keyframes ring { from { transform: rotate(-4deg) scale(1); } to { transform: rotate(4deg) scale(1.05); } }
+
+/* Flashcards page */
+.cards { display: flex; flex-direction: column; padding: 18px 18px 14px; gap: 10px; }
+.cards .k { display: flex; align-items: center; gap: 6px; }
+.cards .left { position: absolute; top: 20px; right: 22px; color: var(--dim); }
+.cards .mid-msg { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; color: var(--dim); }
+.cards .fc { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 14px; border-radius: 22px; background: rgba(255, 255, 255, 0.05); text-align: center; font-size: 19px; line-height: 1.35; }
+.cards .fc .a { padding-top: 12px; border-top: 1px dashed rgba(255, 255, 255, 0.15); color: var(--kiwi); }
+.cards .fc img { max-width: 100%; max-height: 34vh; object-fit: contain; border-radius: 10px; margin-top: 8px; background: #fff; }
+.cards .fc small { display: block; margin-top: 6px; font-size: 14px; color: var(--dim); }
+.cards .fc .hint { font-size: 13px; color: var(--dim); }
+.cards .fc mark { background: rgba(123, 214, 95, 0.25); color: inherit; border-radius: 4px; padding: 0 3px; }
+.cards .fc .cz { display: inline-block; min-width: 3ch; border-bottom: 2px dashed var(--kiwi); color: var(--dim); }
+.cards .grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; min-height: 52px; }
+.cards .g { border-radius: 14px; padding: 8px 2px; background: rgba(255, 255, 255, 0.08); font-weight: 600; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cards .g small { font-size: 11px; font-weight: 500; opacity: 0.7; }
+.cards .g0 { color: var(--tomato); }
+.cards .g2 { color: var(--kiwi); }
+.cards .g:active { transform: scale(0.94); }
+#toys button img { image-rendering: pixelated; }

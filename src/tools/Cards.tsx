@@ -4,13 +4,75 @@ import { Anki } from "./Anki";
 import { Px } from "../shared/Px";
 import { label, preview, recallNow, type Grade, type Memory } from "./fsrs";
 
-type Card = Memory & { id: string; f: string; b: string };
+/** `cl`: which cloze this card hides (0 = all of them); `fi`/`bi`: an image on the front / back (a small JPEG data URL). */
+type Card = Memory & { id: string; f: string; b: string; cl?: number; fi?: string; bi?: string };
 type Deck = { id: string; name: string; cards: Card[]; retention?: number };
 
 const NEW_PER_SESSION = 20;
 const RETENTIONS = [0.85, 0.9, 0.95];
 
-const newCard = (f: string, b: string): Card => ({ id: uid(), f, b, due: 0, ivl: 0, reps: 0, lapses: 0, state: "new" });
+const newCard = (f: string, b: string, extra: Partial<Card> = {}): Card => ({ id: uid(), f, b, due: 0, ivl: 0, reps: 0, lapses: 0, state: "new", ...extra });
+
+// ---- Cloze: "The {{c1::loop of Henle}} concentrates {{c2::urine::fluid}}".
+// Numbered clozes make one card each; plain {{...}} hide together.
+const CLOZE = /\{\{(?:c(\d+)::)?([^}]*?)(?:::([^}]*))?\}\}/g;
+const isCloze = (t: string) => /\{\{[^}]+\}\}/.test(t);
+function clozeNums(t: string) {
+  const ns = new Set<number>();
+  for (const m of t.matchAll(CLOZE)) ns.add(m[1] ? +m[1] : 0);
+  return ns.has(0) || ns.size === 0 ? [0] : [...ns].sort((a, b) => a - b);
+}
+/** Cards for one entry: a cloze gives one per number. */
+function makeCards(f: string, b: string, extra: Partial<Card> = {}): Card[] {
+  if (!isCloze(f)) return [newCard(f, b, extra)];
+  return clozeNums(f).map((n) => newCard(f, b, { ...extra, cl: n }));
+}
+function Cloze({ text, n, open }: { text: string; n: number; open: boolean }) {
+  const parts: React.ReactNode[] = [];
+  let last = 0, k = 0;
+  for (const m of text.matchAll(CLOZE)) {
+    parts.push(text.slice(last, m.index));
+    const hidden = n === 0 || (m[1] ? +m[1] : 0) === n;
+    parts.push(hidden ? (open ? <mark key={k++} className="cz on">{m[2]}</mark> : <span key={k++} className="cz">[{m[3] || "…"}]</span>) : m[2]);
+    last = (m.index ?? 0) + m[0].length;
+  }
+  parts.push(text.slice(last));
+  return <>{parts}</>;
+}
+/** One side of a card: its text (cloze-aware) and image. */
+function Face({ c, back }: { c: Card; back: boolean }) {
+  const img = back ? c.bi : c.fi;
+  if (isCloze(c.f))
+    return (
+      <>
+        <span><Cloze text={c.f} n={c.cl ?? 0} open={back} /></span>
+        {img && <img className="cardimg" src={img} alt="" />}
+        {back && c.b && <span className="small muted">{c.b}</span>}
+      </>
+    );
+  const t = back ? c.b : c.f;
+  return (
+    <>
+      {t ? <span>{t}</span> : back && <span className="small muted">No answer yet. Edit this card in the deck.</span>}
+      {img && <img className="cardimg" src={img} alt="" />}
+    </>
+  );
+}
+/** An image pasted or dropped onto a card, shrunk to a small JPEG. */
+async function shrink(file: Blob): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 720 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * k);
+  cv.height = Math.round(bmp.height * k);
+  const g = cv.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.drawImage(bmp, 0, 0, cv.width, cv.height);
+  bmp.close();
+  return cv.toDataURL("image/jpeg", 0.8);
+}
+const pastedImage = (e: React.ClipboardEvent) => [...e.clipboardData.items].find((i) => i.type.startsWith("image/"))?.getAsFile() ?? null;
 
 const isNew = (c: Card) => (c.state ? c.state === "new" : c.reps === 0 && c.lapses === 0);
 const isDue = (c: Card, now: number) => !isNew(c) && c.due <= now;
@@ -30,7 +92,7 @@ function parse(text: string): [string, string][] {
 export function Cards() {
   const [decks, setDecks, ready] = useStore<Deck[]>("flashcards", []);
   const [open, setOpen] = useState<string | null>(null);
-  const [study, setStudy] = useState(false);
+  const [study, setStudy] = useState<false | "due" | "cram">(false);
   const deck = decks.find((d) => d.id === open) ?? null;
   const update = (id: string, fn: (d: Deck) => Deck) => setDecks((ds) => ds.map((d) => (d.id === id ? fn(d) : d)));
 
@@ -45,8 +107,8 @@ export function Cards() {
   );
   if (src === "anki" && !deck) return <>{seg}<Anki /></>;
   if (!deck) return <>{seg}<DeckList decks={decks} open={setOpen} add={(name) => { const d = { id: uid(), name, cards: [] }; setDecks((ds) => [...ds, d]); setOpen(d.id); }} /></>;
-  if (deck && study) return <Study deck={deck} update={(fn) => update(deck.id, fn)} done={() => setStudy(false)} />;
-  if (deck) return <DeckView deck={deck} update={(fn) => update(deck.id, fn)} back={() => setOpen(null)} study={() => setStudy(true)} remove={() => { setDecks((ds) => ds.filter((d) => d.id !== deck.id)); setOpen(null); }} />;
+  if (deck && study) return <Study deck={deck} cram={study === "cram"} update={(fn) => update(deck.id, fn)} done={() => setStudy(false)} />;
+  if (deck) return <DeckView deck={deck} update={(fn) => update(deck.id, fn)} back={() => setOpen(null)} study={(c) => setStudy(c ? "cram" : "due")} remove={() => { setDecks((ds) => ds.filter((d) => d.id !== deck.id)); setOpen(null); }} />;
   return <DeckList decks={decks} open={setOpen} add={(name) => { const d = { id: uid(), name, cards: [] }; setDecks((ds) => [...ds, d]); setOpen(d.id); }} />;
 }
 
@@ -93,21 +155,35 @@ function DeckList({ decks, open, add }: { decks: Deck[]; open: (id: string) => v
   );
 }
 
-function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (fn: (d: Deck) => Deck) => void; back: () => void; study: () => void; remove: () => void }) {
+function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (fn: (d: Deck) => Deck) => void; back: () => void; study: (cram: boolean) => void; remove: () => void }) {
   const [f, setF] = useState("");
   const [b, setB] = useState("");
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
   const [q, setQ] = useState("");
   const [sure, setSure] = useState(false);
+  const [fi, setFi] = useState<string | undefined>();
+  const [bi, setBi] = useState<string | undefined>();
+  const [editing, setEditing] = useState<string | null>(null);
   const c = counts(deck);
   const parsed = useMemo(() => parse(bulk), [bulk]);
   const shown = deck.cards.filter((x) => !q || (x.f + " " + x.b).toLowerCase().includes(q.toLowerCase()));
+  const cloze = isCloze(f);
+  const ok = (!!f.trim() || !!fi) && (cloze || !!b.trim() || !!bi);
   const addOne = () => {
-    if (!f.trim() || !b.trim()) return;
-    update((d) => ({ ...d, cards: [...d.cards, newCard(f.trim(), b.trim())] }));
+    if (!ok) return;
+    update((d) => ({ ...d, cards: [...d.cards, ...makeCards(f.trim(), b.trim(), { fi, bi })] }));
     setF("");
     setB("");
+    setFi(undefined);
+    setBi(undefined);
+  };
+  const paste = (side: "f" | "b") => async (e: React.ClipboardEvent) => {
+    const file = pastedImage(e);
+    if (!file) return;
+    e.preventDefault();
+    const url = await shrink(file);
+    (side === "f" ? setFi : setBi)(url);
   };
   const n = Math.min(c.fresh, NEW_PER_SESSION) + c.due;
 
@@ -132,16 +208,24 @@ function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (
         </span>
       </div>
       <div className="sp" />
-      <button className="btn pri big" style={{ width: "100%" }} disabled={n === 0} onClick={study}>
+      <button className="btn pri big" style={{ width: "100%" }} disabled={n === 0} onClick={() => study(false)}>
         {n === 0 ? "Nothing due. Nice work" : `Study ${n} card${n === 1 ? "" : "s"}`}
       </button>
+      {deck.cards.length > 0 && (
+        <button className="btn ghost" style={{ width: "100%", marginTop: 6 }} onClick={() => study(true)} title="Go through every card, weakest first. Doesn't change their schedule.">
+          Cram mode: all {deck.cards.length}, weakest first
+        </button>
+      )}
 
       <h4>Add a card</h4>
-      <textarea placeholder="Front (question)" rows={2} style={{ width: "100%" }} value={f} onChange={(e) => setF(e.target.value)} />
-      <textarea placeholder="Back (answer)" rows={2} style={{ width: "100%", marginTop: 6 }} value={b} onChange={(e) => setB(e.target.value)}
+      <textarea placeholder="Front (question). Paste an image here too. For a cloze: The {{c1::loop of Henle}} concentrates urine" rows={2} style={{ width: "100%" }} value={f} onChange={(e) => setF(e.target.value)} onPaste={paste("f")} />
+      {fi && <div className="imgchip"><img src={fi} alt="" /><button className="x" title="Remove image" onClick={() => setFi(undefined)}>×</button></div>}
+      <textarea placeholder={cloze ? "Extra (optional): shown under the answer" : "Back (answer). Images paste too."} rows={2} style={{ width: "100%", marginTop: 6 }} value={b} onChange={(e) => setB(e.target.value)} onPaste={paste("b")}
         onKeyDown={(e) => e.key === "Enter" && e.ctrlKey && addOne()} />
+      {bi && <div className="imgchip"><img src={bi} alt="" /><button className="x" title="Remove image" onClick={() => setBi(undefined)}>×</button></div>}
+      {cloze && <p className="small muted" style={{ margin: "4px 0 0" }}>Cloze: makes {clozeNums(f).length} card{clozeNums(f).length === 1 ? "" : "s"} ({"{{c1::…}}"}, {"{{c2::…}}"} each get their own; add a hint with {"{{c1::answer::hint}}"}).</p>}
       <div className="row" style={{ marginTop: 6 }}>
-        <button className="btn pri" onClick={addOne} disabled={!f.trim() || !b.trim()}>Add card</button>
+        <button className="btn pri" onClick={addOne} disabled={!ok}>Add card</button>
         <span className="small muted grow"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
         <button className="btn ghost" onClick={() => setShowBulk(!showBulk)}>{showBulk ? "Hide import" : "Bulk import"}</button>
       </div>
@@ -161,11 +245,19 @@ function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (
           <h4>Cards</h4>
           <input placeholder="Search cards…" style={{ width: "100%", marginBottom: 6 }} value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="list">
-            {shown.slice(0, 200).map((x) => (
-              <div className="li" key={x.id}>
+            {shown.slice(0, 200).map((x) => editing === x.id ? (
+              <div className="li edit" key={x.id}>
                 <div className="grow">
-                  <div className="t">{x.f}</div>
-                  <div className="due">{x.b}</div>
+                  <textarea rows={2} style={{ width: "100%" }} value={x.f} onChange={(e) => update((d) => ({ ...d, cards: d.cards.map((y) => (y.id === x.id ? { ...y, f: e.target.value } : y)) }))} />
+                  <textarea rows={2} style={{ width: "100%", marginTop: 4 }} value={x.b} placeholder="Answer" onChange={(e) => update((d) => ({ ...d, cards: d.cards.map((y) => (y.id === x.id ? { ...y, b: e.target.value } : y)) }))} />
+                </div>
+                <button className="btn ghost" onClick={() => setEditing(null)}>Done</button>
+              </div>
+            ) : (
+              <div className="li" key={x.id} onDoubleClick={() => setEditing(x.id)} title="Double-click to edit">
+                <div className="grow">
+                  <div className="t">{isCloze(x.f) ? <Cloze text={x.f} n={x.cl ?? 0} open={false} /> : x.f}{x.fi && <Px id="studio" size={14} className="inl" />}{isCloze(x.f) && <span className="badge zero">cloze {x.cl || ""}</span>}</div>
+                  <div className="due">{x.b || (!isCloze(x.f) && <i className="muted">no answer yet</i>)}</div>
                 </div>
                 <span className="small muted" title={x.s ? `Stability ${x.s.toFixed(1)} days · difficulty ${(x.d ?? 5).toFixed(1)}/10` : undefined}>{isNew(x) ? "new" : x.due <= Date.now() ? "due" : label(x)}</span>
                 <button className="x" title="Delete" onClick={() => update((d) => ({ ...d, cards: d.cards.filter((y) => y.id !== x.id) }))}>✕</button>
@@ -185,10 +277,15 @@ function DeckView({ deck, update, back, study, remove }: { deck: Deck; update: (
   );
 }
 
-function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => Deck) => void; done: () => void }) {
+function Study({ deck, cram, update, done }: { deck: Deck; cram: boolean; update: (fn: (d: Deck) => Deck) => void; done: () => void }) {
   // The session queue is fixed when it starts; missed cards go to the back.
   const [queue, setQueue] = useState<string[]>(() => {
     const now = Date.now();
+    if (cram) {
+      // Weakest first: never-seen cards, then the lowest predicted recall.
+      const score = (c: Card) => (isNew(c) ? -1 : recallNow(c, now) ?? 0);
+      return [...deck.cards].sort((a, b) => score(a) - score(b)).map((c) => c.id);
+    }
     const due = deck.cards.filter((c) => isDue(c, now)).sort((a, b) => a.due - b.due).map((c) => c.id);
     const fresh = deck.cards.filter(isNew).slice(0, NEW_PER_SESSION).map((c) => c.id);
     return [...due, ...fresh];
@@ -202,6 +299,14 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
   const outcomes = card ? preview(card, retention) : null;
   const grade = (i: number) => {
     if (!card || !outcomes) return;
+    if (cram) {
+      // Cram leaves the schedule alone: a miss comes back at the end.
+      if (inTauri) call("focus_card").catch(() => {});
+      setQueue((q) => (i === 0 ? [...q.slice(1), q[0]] : q.slice(1)));
+      if (i > 0) setRight((r) => r + 1);
+      setFlipped(false);
+      return;
+    }
     const g = (i + 1) as Grade;
     const next = outcomes[g];
     if (inTauri) call("focus_card").catch(() => {}); // for the peak-hours heatmap
@@ -245,14 +350,14 @@ function Study({ deck, update, done }: { deck: Deck; update: (fn: (d: Deck) => D
       <div className="bar-top" style={{ marginTop: 8 }}><i style={{ width: `${(Math.min(right, total) / Math.max(1, total)) * 100}%` }} /></div>
       <div className={`flip ${flipped ? "back" : ""}`} onClick={() => setFlipped(!flipped)}>
         <div className="inner">
-          <div className="face"><small>{isNew(card) ? "New" : "Question"}</small>{card.f}</div>
-          <div className="face b"><small>Answer</small>{card.b}</div>
+          <div className="face"><small>{cram ? "Cram" : isNew(card) ? "New" : "Question"}</small><Face c={card} back={false} /></div>
+          <div className="face b"><small>Answer</small><Face c={card} back={true} /></div>
         </div>
       </div>
       {flipped ? (
         <div className="grades">
           {["Again", "Hard", "Good", "Easy"].map((l, i) => (
-            <button key={l} className={`g${i}`} onClick={() => grade(i)}>{l}<small>{outcomes ? label(outcomes[(i + 1) as Grade]) : ""}</small></button>
+            <button key={l} className={`g${i}`} onClick={() => grade(i)}>{l}<small>{cram ? (i === 0 ? "again soon" : "next") : outcomes ? label(outcomes[(i + 1) as Grade]) : ""}</small></button>
           ))}
         </div>
       ) : (

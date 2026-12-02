@@ -7,6 +7,7 @@ import { uid, useAgenda, useStore } from "./shared";
 
 type Event = { id: string; date: string; time?: string; text: string };
 type Exam = { id: string; name: string; date: string };
+type Deck = { id: string; name: string; cards: { due: number; state: string }[] };
 type Mark = { key: string; text: string; time?: string; kind: "event" | "exam" | "task" | "reminder"; done?: boolean; id?: string };
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -16,6 +17,7 @@ const DOW = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 export function Calendar() {
   const [events, setEvents, ready] = useStore<Event[]>("events", []);
   const [exams] = useStore<Exam[]>("countdowns", []);
+  const [decks] = useStore<Deck[]>("flashcards", []);
   const items = useAgenda();
   const today = ymd(new Date());
   const [month, setMonth] = useState(() => {
@@ -39,6 +41,24 @@ export function Calendar() {
     for (const list of m.values()) list.sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
     return m;
   }, [events, exams, items]);
+
+  // Cards due per day (FSRS), overdue ones counted on today.
+  const reviews = useMemo(() => {
+    const m = new Map<string, number>();
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    for (const d of decks)
+      for (const c of d.cards) {
+        if (c.state === "new" || !c.due) continue;
+        const k = c.due < t0.getTime() + 864e5 ? ymd(t0) : ymd(new Date(c.due));
+        m.set(k, (m.get(k) ?? 0) + 1);
+      }
+    return m;
+  }, [decks]);
+  const next14 = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + i);
+    return [d, reviews.get(ymd(d)) ?? 0] as const;
+  });
+  const peak = Math.max(1, ...next14.map(([, n]) => n));
 
   if (!ready) return null;
 
@@ -75,6 +95,7 @@ export function Calendar() {
             <button key={k} className={`d${k === today ? " today" : ""}${k === day ? " sel" : ""}`} onClick={() => setDay(k)}>
               {d.getDate()}
               <span className="dots">{ms.slice(0, 3).map((m) => <i key={m.key} className={m.kind} />)}</span>
+              {(reviews.get(k) ?? 0) > 0 && k >= today && <span className="revs" title={`${reviews.get(k)} cards to review`}>{reviews.get(k)}</span>}
             </button>
           );
         })}
@@ -82,7 +103,20 @@ export function Calendar() {
       {month.getMonth() !== new Date().getMonth() && (
         <button className="btn ghost sm cal-today" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)); setDay(today); }}>Today</button>
       )}
-      <h4>{nice}</h4>
+      {reviews.size > 0 && (
+        <div className="forecast" title="Flashcards coming due over the next two weeks">
+          <span className="small muted">Reviews, next 14 days</span>
+          <div className="fc-bars">
+            {next14.map(([d, n], i) => (
+              <button key={i} className={`fc${ymd(d) === day ? " sel" : ""}`} onClick={() => setDay(ymd(d))} title={`${d.toLocaleDateString([], { weekday: "short", day: "numeric" })}: ${n} card${n === 1 ? "" : "s"}`}>
+                <i style={{ height: `${(n / peak) * 100}%` }} />
+                <small>{i === 0 ? "T" : d.toLocaleDateString([], { weekday: "narrow" })}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <h4>{nice}{(reviews.get(day) ?? 0) > 0 && day >= today && <span className="small muted"> · {reviews.get(day)} cards to review</span>}</h4>
       {list.length === 0 ? (
         <div className="small muted">Nothing planned.</div>
       ) : (
@@ -102,7 +136,7 @@ export function Calendar() {
         <input type="time" value={time} onChange={(e) => setTime(e.target.value)} style={{ width: 96 }} />
         <button className="btn pri" disabled={!text.trim()} onClick={add}>Add</button>
       </div>
-      <p className="ref">Exams, dated tasks and reminders show up here too.</p>
+      <p className="ref">Exams, dated tasks, reminders and flashcard reviews show up here too.</p>
     </>
   );
 }

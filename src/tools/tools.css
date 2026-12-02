@@ -468,3 +468,22 @@
 .tb .target { justify-content: center; gap: 6px; margin: 6px 0; }
 .tb .chip.mine { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
 .tb .chip.mine button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; padding: 0; }
+
+/* Cards: cloze, images */
+.cz{display:inline-block;min-width:3ch;padding:0 6px;border-bottom:2px dashed var(--accent,#7ed957);color:var(--muted,#888)}
+mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;padding:0 3px}
+.cardimg{display:block;max-width:100%;max-height:220px;margin:8px auto 0;border-radius:6px;object-fit:contain}
+.imgchip{position:relative;display:inline-block;margin-top:4px}
+.imgchip img{max-height:80px;max-width:160px;border-radius:4px;display:block}
+.imgchip .x{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:none;background:#2b2140;color:#fff;cursor:pointer;line-height:18px;padding:0}
+.inl{vertical-align:-2px;margin-left:6px}
+.li.edit textarea{font:inherit}
+.li .badge{margin-left:6px;font:600 11px "Pixelify Sans",sans-serif;padding:1px 6px;border-radius:5px;background:var(--soft2);color:var(--muted)}
+.cal .d{position:relative}
+.cal .d .revs{position:absolute;top:2px;right:3px;font-size:9px;line-height:1;color:var(--accent);opacity:.85}
+.forecast{margin:10px 0 4px}
+.fc-bars{display:flex;gap:3px;align-items:flex-end;height:56px;margin-top:4px}
+.fc{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;padding:0;border:none;background:none;cursor:pointer}
+.fc i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:2px 2px 0 0;opacity:.75}
+.fc.sel i{opacity:1;outline:2px solid var(--accent-soft)}
+.fc small{font-size:9px;color:var(--muted)}

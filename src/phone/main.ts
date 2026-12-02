@@ -183,12 +183,14 @@ document.body.innerHTML = `
       <div id="status"><i></i><span>Looking for your laptop…</span></div>
       <div id="toys">
         <button data-toy="photo" title="Photo to Vault">${pxHtml("studio", 22)}</button>
+        <button data-toy="gallery" title="Gallery to Vault">${pxHtml("folder", 22)}</button>
         <button data-toy="feed" title="Feed him">${pxHtml("leaf", 22)}</button>
         <button data-toy="ball" title="Ball">${pxHtml("star", 22)}</button>
         <button data-toy="sleep" title="Bedtime">${pxHtml("moon", 22)}</button>
         <button data-toy="send" title="Send to laptop">${pxHtml("home", 22)}</button>
       </div>
       <input id="cam" type="file" accept="image/*" capture="environment" hidden />
+      <input id="gal" type="file" accept="image/*" multiple hidden />
       <div id="away"><p class="px">Kiwi's on your laptop</p><button class="btn wide go" data-call>Call Kiwi</button></div>
     </section>
   </div>`;
@@ -214,7 +216,7 @@ pager.addEventListener("scroll", () => {
     syncDots();
     tick();
     scheduleFast();
-    if (curId() === "vault" && !vault.loaded) loadVault();
+    if (curId() === "vault") loadVault(); // fresh every time you swipe to it
     if (curId() === "exams") loadExams();
   }
 }, { passive: true });
@@ -587,6 +589,7 @@ document.addEventListener("click", (e) => {
   else if (d.toy === "ball") el.classList.toggle("on", scene.ball());
   else if (d.toy === "sleep") el.classList.toggle("on", scene.bedtime());
   else if (d.toy === "photo") $<HTMLInputElement>("#cam").click();
+  else if (d.toy === "gallery") $<HTMLInputElement>("#gal").click();
   else if (d.toy === "send") scene.leave(() => cmd("hop", { to: "laptop" }));
   else if (d.call !== undefined) cmd("hop", { to: "phone" });
 });
@@ -596,24 +599,33 @@ document.addEventListener("click", (e) => {
 /** Longest side sent to the laptop: sharp enough to read notes, a few MB as PNG. */
 const PHOTO_SIDE = 2048;
 
-$<HTMLInputElement>("#cam").addEventListener("change", async (e) => {
+async function sendPhotos(e: Event) {
   const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = [...(input.files ?? [])].slice(0, 20);
   input.value = "";
-  if (!file) return;
+  if (!files.length) return;
   touch();
-  toast("📷", "Sending to your laptop…", "Snip Vault · #phone", curId());
-  try {
-    const png = await toPng(file);
-    const r = await fetch(`/api/photo?k=${encodeURIComponent(key)}`, { method: "POST", body: png });
-    if (r.status === 401) return showPair();
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
-    toast("✅", "Saved to Vault", "Tagged #phone", curId());
-    scene.cheer();
-  } catch (err) {
-    toast("⚠️", "Couldn't send the photo", String((err as Error)?.message || err), curId());
+  let ok = 0;
+  for (const [i, file] of files.entries()) {
+    toast("📷", files.length > 1 ? `Sending ${i + 1} of ${files.length}…` : "Sending to your laptop…", "Snip Vault · #phone", curId());
+    try {
+      const png = await toPng(file);
+      const r = await fetch(`/api/photo?k=${encodeURIComponent(key)}`, { method: "POST", body: png });
+      if (r.status === 401) return showPair();
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+      ok++;
+    } catch (err) {
+      toast("⚠️", "Couldn't send the photo", String((err as Error)?.message || err), curId());
+    }
   }
-});
+  if (ok) {
+    toast("✅", ok > 1 ? `${ok} photos saved to Vault` : "Saved to Vault", "Tagged #phone", curId());
+    scene.cheer();
+    if (vault.loaded) loadVault();
+  }
+}
+$<HTMLInputElement>("#cam").addEventListener("change", sendPhotos);
+$<HTMLInputElement>("#gal").addEventListener("change", sendPhotos);
 
 /** The photo as a PNG, upright and at most PHOTO_SIDE on its longest side. */
 async function toPng(file: File): Promise<Blob> {
@@ -809,11 +821,6 @@ const scene = new Scene($<HTMLCanvasElement>("#scene"), {
   nest: () => $("#nest").getBoundingClientRect(),
   chirp,
   arrived: () => {},
-  tap: () => cmd("talk"),
-  hold: () => {
-    cmd("chat");
-    toast("🧰", "Toolbox opened", "on your laptop", curId());
-  },
   bed: (on) => $('[data-toy="sleep"]').classList.toggle("on", on),
 });
 if (import.meta.env.DEV) (window as any).__scene = scene;
@@ -880,7 +887,7 @@ async function loadVault() {
 const fileUrl = (id: string) => `/api/vault/file?k=${encodeURIComponent(key)}&id=${id}`;
 function renderVault() {
   const el = P.vault;
-  const head = `<div class="vhead"><div class="k">Vault</div><button class="btn sm" data-v="pdf">${pxHtml("pdf", 16)} PDF</button><button class="btn sm" data-v="photo">${pxHtml("studio", 16)} Photo</button></div>`;
+  const head = `<div class="vhead"><div class="k">Vault</div><button class="btn sm" data-v="pdf">${pxHtml("pdf", 16)} PDF</button><button class="btn sm" data-v="photo" title="Take a photo">${pxHtml("studio", 16)} Camera</button><button class="btn sm" data-v="gallery" title="Pick from your gallery">${pxHtml("folder", 16)} Gallery</button><button class="btn sm ic" data-v="load" title="Refresh">↻</button></div>`;
   let html: string;
   if (vault.open) {
     const v = vault.open;
@@ -921,6 +928,7 @@ function vaultTap(v: string, _el: HTMLElement) {
   if (v === "load") loadVault();
   else if (v === "back") { vault.open = null; renderVault(); }
   else if (v === "photo") $<HTMLInputElement>("#cam").click();
+  else if (v === "gallery") $<HTMLInputElement>("#gal").click();
   else if (v === "pdf") $<HTMLInputElement>("#pdfin").click();
   else if (v.startsWith("o")) { vault.open = vault.items.find((x) => x.id === v.slice(1)) ?? null; renderVault(); }
 }

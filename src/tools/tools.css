@@ -507,3 +507,31 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .occ:hover{background:#ffc766}
 .occ.open{background:transparent;border-color:rgba(126,217,87,.9);cursor:default}
 .ocrtext{margin-top:6px}
+
+/* shelves: chips that filter the tool picker */
+.tb .cats { display: flex; gap: 4px; padding: 6px 10px 2px; overflow-x: auto; scrollbar-width: none; }
+.tb .cats .chip { flex: none; font: 500 11px "Pixelify Sans", sans-serif; padding: 2px 8px; }
+.tb nav { max-height: 196px; overflow-y: auto; scrollbar-width: thin; padding-top: 8px; }
+
+/* the beta kit tools */
+.tb .kit-drop { border: 2px dashed var(--edge); border-radius: var(--r); padding: 18px; text-align: center; color: var(--muted); background: var(--soft); cursor: pointer; }
+.tb .kit-drop:hover { border-color: var(--accent); color: var(--text); }
+.tb .kit-canvas { display: block; max-width: 100%; border: 2px solid var(--line); border-radius: var(--r); background: repeating-conic-gradient(#0000 0 25%, #8882 0 50%) 0 0 / 16px 16px; }
+.tb .kit-out { width: 100%; min-height: 110px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; user-select: text; }
+.tb .kit-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tb .kit-table td, .tb .kit-table th { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: left; vertical-align: top; }
+.tb .kit-table th { color: var(--muted); font-weight: 600; }
+.tb .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.tb .kit-grid img { width: 100%; border: 2px solid var(--line); border-radius: var(--r); }
+.tb .kit-big { font: 700 34px "Pixelify Sans", sans-serif; text-align: center; margin: 6px 0; }
+.tb .kit-diff ins { background: #7ed95744; text-decoration: none; }
+.tb .kit-diff del { background: #ff6b6b44; }
+.tb .kit-mark { background: #ffd54a66; border-radius: 2px; }
+.tb .kit-habits { display: grid; grid-template-columns: repeat(15, 1fr); gap: 3px; }
+.tb .kit-habits button { aspect-ratio: 1; border: 1px solid var(--line); border-radius: 3px; background: var(--card); padding: 0; }
+.tb .kit-habits button.on { background: var(--green, #7ed957); border-color: var(--ink); }
+.tb .kit-habits button.today { outline: 2px solid var(--accent); }
+.tb .kit-meter { height: 14px; border: 2px solid var(--ink); border-radius: 3px; background: var(--soft); overflow: hidden; }
+.tb .kit-meter i { display: block; height: 100%; background: linear-gradient(90deg, #7ed957, #ffd54a 70%, #ff6b6b); }
+.tb .kit-prompter { font-size: 30px; line-height: 1.5; height: 60vh; overflow: hidden; padding: 30vh 6px; white-space: pre-wrap; }
+.tb .kit-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

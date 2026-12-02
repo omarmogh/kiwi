@@ -311,3 +311,15 @@ body.dim .music .bg { opacity: 0.35; }
 .vtags { font-size: 13px; }
 .vault .mid-msg { flex: 1; display: flex; align-items: center; justify-content: center; }
 .vault a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Room to breathe: nothing touches the rounded corners, buttons keep their text inside. */
+.page { padding: 26px 28px; }
+.music .in { padding: 26px 30px 24px; }
+.ctl { flex-wrap: wrap; row-gap: 10px; max-width: 100%; }
+.btn.wide, .btn.sm { white-space: nowrap; min-width: 0; }
+.btn.sm { width: auto; border-radius: 17px; padding: 0 14px; flex: none; }
+.btn.sm.ic { width: 34px; padding: 0; justify-content: center; font-size: 17px; }
+.vhead { flex-wrap: wrap; row-gap: 6px; margin-bottom: 8px; }
+.vhead .k { min-width: 60px; }
+.vgrid button span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 11px; background: rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 380px) { .ctl { gap: 10px; } .btn { width: 46px; height: 46px; } .btn.big { width: 58px; height: 58px; } }

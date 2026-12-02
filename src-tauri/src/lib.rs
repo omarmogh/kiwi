@@ -35,6 +35,7 @@ mod phoenix;
 mod webpanel;
 mod desk;
 mod lens;
+mod kit;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1084,6 +1085,22 @@ pub fn run() {
             vault::vault_list,
             vault::vault_image,
             vault::vault_open,
+            kit::kit_pick,
+            kit::kit_read,
+            kit::kit_write,
+            kit::kit_save,
+            kit::kit_reveal,
+            kit::kit_list,
+            kit::kit_rename,
+            kit::kit_recycle,
+            kit::kit_hash,
+            kit::kit_decode,
+            kit::kit_grab,
+            kit::kit_mixer,
+            kit::kit_volume,
+            kit::kit_output,
+            pdf::pdf_stamp,
+            pdf::pdf_words,
             vault::vault_thumb,
             vault::vault_ocr,
             vault::vault_update,

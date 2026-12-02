@@ -148,6 +148,12 @@ export class Scene {
       this.resize(); // measure now, the layout may have changed since load
       this.here = true;
       this.asleep = false;
+      // He arrives as whatever he is on the laptop: an old phoenix spell on this phone is over.
+      this.phoenixUntil = 0;
+      this.rage = [];
+      try {
+        localStorage.removeItem("kiwi.phone.phoenix");
+      } catch {}
       this.hang = null;
       this.x = this.W + 2;
       this.y = -2;
@@ -556,16 +562,8 @@ export class Scene {
       return;
     }
     if (this.onBird(p)) {
-      // Tap = talk, hold = chat (both on the laptop). Hearts either way.
-      clearTimeout(this.holdT);
-      this.held = false;
+      // No petting on the phone: every poke only annoys him (a dozen and he ignites).
       this.pressing = true;
-      this.holdT = window.setTimeout(() => {
-        this.held = true;
-        this.pressing = false;
-        this.o.hold?.();
-        this.happy(1.2);
-      }, 550);
       return this.pet();
     }
     // A tap on the floor: he looks, and wanders over.
@@ -591,7 +589,6 @@ export class Scene {
     this.kick();
   }
   private holdT = 0;
-  private held = false;
   private pressing = false;
   /** Something nice happened (a photo reached the laptop): a happy chirp. */
   cheer() {
@@ -604,7 +601,6 @@ export class Scene {
     if (this.pressing) {
       clearTimeout(this.holdT);
       this.pressing = false;
-      if (!this.held) this.o.tap?.();
     }
     const b = this.ballO;
     if (!b?.held) return;
@@ -644,25 +640,22 @@ export class Scene {
     this.rage = this.rage.filter((t) => now - t < 15000);
     this.rage.push(now);
     if (this.phoenix) {
-      // A hiss of fire, not a heart.
+      // A hiss of fire.
       this.bit("fire", 0);
       this.pose.eyes = "cross";
       return;
     }
     if (this.rage.length >= 12 && this.here && this.hang == null) return this.ignite();
-    if (this.asleep) {
-      if (this.bed) {
-        // Stirs, then back to sleep.
-        this.bit("heart", 0);
-        return;
-      }
-      this.wake();
-    }
-    this.happy(1.8);
-    this.bit("heart", 0);
-    this.o.chirp();
-    if (!this.plan.length) this.add(this.wait(0.35, (p) => (p.wings = "up")));
+    if (this.asleep) this.wake();
+    // Grumpier with every poke: a huff, then fluffed up, then cross.
+    const n = this.rage.length;
+    this.pose.eyes = n > 6 ? "cross" : "down";
+    this.pose.fluff = n > 3;
+    this.bit(n > 8 ? "ember" : "huff", 0);
+    this.o.chirp(0.03 + n * 0.006);
+    this.face = -this.face;
     this.lastBusy = performance.now();
+    this.kick();
   }
 
   // ---------------------------------------------------------------- frame

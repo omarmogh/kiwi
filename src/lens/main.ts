@@ -8,7 +8,7 @@ import "@fontsource/pixelify-sans/latin-500.css";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 
-type Lens = { shade: boolean; dim: number; strip: boolean; stripH: number; guides: [boolean, number][]; measure: "" | "ruler" | "guide" | "color" };
+type Lens = { shade: boolean; dim: number; strip: boolean; stripH: number; guides: [boolean, number][]; measure: "" | "ruler" | "guide" | "color" | "angle" };
 type Track = { win: [number, number, number, number] | null; y: number | null };
 
 const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -49,10 +49,12 @@ document.body.innerHTML = `
   <div class="band top"></div><div class="band bot"></div><div class="edge e1"></div><div class="edge e2"></div>
   <div class="guides"></div>
   <div class="box"></div><div class="tag"></div>
+  <svg class="ang" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none"><polyline fill="none" stroke="#ff5a4e" stroke-width="2"/></svg>
   <div class="bar">
     <button data-m="ruler" title="Drag to measure (1)">Ruler</button>
     <button data-m="guide" title="Click to drop a guide; Shift+click for a flat one; click a guide to remove it (2)">Guide</button>
     <button data-m="color" title="Click to copy the colour under the mouse (3)">Colour</button>
+    <button data-m="angle" title="Click two points for a line, a third for the angle between them (4)">Angle</button>
     <button data-act="clear" title="Remove every guide">Clear guides</button>
     <button data-act="done" title="Let go of the mouse (Esc)">Done</button>
     <span class="hint"></span>
@@ -69,6 +71,7 @@ const HINTS: Record<string, string> = {
   ruler: "Drag a box to measure it",
   guide: "Click: vertical guide · Shift+click: flat guide",
   color: "Click to copy a colour",
+  angle: "Click a point, the corner, then the other point",
 };
 
 function drawShade() {
@@ -113,6 +116,10 @@ function drawMeasure() {
     box.style.display = tag.style.display = "none";
     drawGuides();
   }
+  if (lens.measure !== "angle") {
+    pts = [];
+    angSvg.style.display = "none";
+  }
 }
 
 function draw() {
@@ -127,6 +134,32 @@ const set = (patch: Partial<Lens>) => invoke<Lens>("lens_mode", { lens: { ...len
 // ---------------------------------------------------------------- measure mode
 
 let drag: { x: number; y: number } | null = null;
+let pts: [number, number][] = [];
+const angSvg = document.querySelector("svg.ang") as unknown as SVGSVGElement;
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** "16:9" style ratio, rounded to a common one when close. */
+function ratio(w: number, h: number) {
+  if (!w || !h) return "";
+  const common: [number, number][] = [[1, 1], [4, 3], [3, 2], [16, 10], [16, 9], [21, 9], [5, 4], [2, 1]];
+  const r = w / h;
+  for (const [a, b] of common) for (const [x, y] of [[a, b], [b, a]]) if (Math.abs(r - x / y) < 0.01) return `${x}:${y}`;
+  const g = gcd(w, h);
+  return w / g < 50 ? `${w / g}:${h / g}` : `${r.toFixed(3)}:1`;
+}
+function drawAngle(mx?: number, my?: number) {
+  const all = mx == null ? pts : [...pts, [mx, my!] as [number, number]].slice(0, 3);
+  angSvg.style.display = all.length ? "block" : "none";
+  angSvg.querySelector("polyline")!.setAttribute("points", all.map((p) => p.join(",")).join(" "));
+  if (all.length < 2) return "";
+  const len = Math.round(Math.hypot(all[1][0] - all[0][0], all[1][1] - all[0][1]) * dpr());
+  const tilt = (-Math.atan2(all[1][1] - all[0][1], all[1][0] - all[0][0]) * 180) / Math.PI;
+  if (all.length < 3) return `${len} px · ${tilt.toFixed(1)}° from flat`;
+  const a1 = Math.atan2(all[0][1] - all[1][1], all[0][0] - all[1][0]);
+  const a2 = Math.atan2(all[2][1] - all[1][1], all[2][0] - all[1][0]);
+  let d = Math.abs(((a1 - a2) * 180) / Math.PI) % 360;
+  if (d > 180) d = 360 - d;
+  return `<b style="background:none;width:auto">${d.toFixed(1)}°</b> (other side ${(360 - d).toFixed(1)}°)`;
+}
 let shiftDown = false;
 
 function showTag(x: number, y: number, html: string) {
@@ -164,6 +197,15 @@ window.addEventListener("pointerdown", (e) => {
     const i = guideNear(x, y);
     const guides = i >= 0 ? lens.guides.filter((_, j) => j !== i) : [...lens.guides, [!e.shiftKey, e.shiftKey ? sy(y) : sx(x)] as [boolean, number]];
     set({ guides });
+  } else if (lens.measure === "angle") {
+    if (pts.length >= 3) pts = [];
+    pts.push([x, y]);
+    const t = drawAngle();
+    if (t) showTag(x, y, t);
+    if (pts.length === 3) {
+      const plain = t.replace(/<[^>]+>/g, "");
+      invoke("clip_copy", { text: plain.split(" ")[0] });
+    }
   } else if (lens.measure === "color") {
     lastPick = 0;
     picking = false;
@@ -185,12 +227,14 @@ window.addEventListener("pointermove", (e) => {
       const l = Math.min(drag.x, x), t = Math.min(drag.y, y), w = Math.abs(x - drag.x), h = Math.abs(y - drag.y);
       Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${w}px`, height: `${h}px` });
       const pw = Math.round(w * dpr()), ph = Math.round(h * dpr());
-      showTag(x, y, `${pw} × ${ph} px · ${Math.round(Math.hypot(pw, ph))} diag`);
+      showTag(x, y, `${pw} × ${ph} px · ${ratio(pw, ph)} · ${Math.round(Math.hypot(pw, ph))} diag`);
     } else {
       showTag(x, y, `${sx(x) - ox}, ${sy(y) - oy}`);
     }
   } else if (lens.measure === "guide") {
     drawGuides(guideNear(x, y) >= 0 ? undefined : [!shiftDown, shiftDown ? sy(y) : sx(x)]);
+  } else if (lens.measure === "angle") {
+    if (pts.length && pts.length < 3) showTag(x, y, drawAngle(x, y));
   } else if (lens.measure === "color") {
     sample(x, y).then((hex) => hex && showTag(x, y, `<b style="background:${hex}"></b>${hex}`));
   }
@@ -204,6 +248,7 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "1") set({ measure: "ruler" });
   else if (e.key === "2") set({ measure: "guide" });
   else if (e.key === "3") set({ measure: "color" });
+  else if (e.key === "4") set({ measure: "angle" });
 });
 
 document.querySelector(".bar")!.addEventListener("click", (e) => {

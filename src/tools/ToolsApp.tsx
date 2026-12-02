@@ -1,8 +1,8 @@
 import { listen } from "@tauri-apps/api/event";
-import { BETA, TOOL_TABS } from "../shared/tools";
+import { BETA, CATEGORIES, inCat, TOOL_TABS, type CatId } from "../shared/tools";
 import { Px } from "../shared/Px";
 import "../shared/lights.css";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
 import { Productivity, type Mode } from "./Productivity";
@@ -17,6 +17,28 @@ import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
 import { Calendar } from "./Calendar";
 import { Clip, Scope, Shade, Spaces } from "./Desk";
+
+/** The beta kit tools load only when opened, so the toolbox stays light. */
+const kit = <M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M) =>
+  lazy(() => load().then((m) => ({ default: m[name] as ComponentType })));
+const files = () => import("./kit/files");
+const visual = () => import("./kit/visual");
+const writing = () => import("./kit/writing");
+const life = () => import("./kit/life");
+const system = () => import("./kit/system");
+const KIT: Record<string, ComponentType> = {
+  rename: kit(files, "Renamer"), scrub: kit(files, "Scrubber"), tree: kit(files, "FolderTree"), data: kit(files, "DataTool"),
+  zip: kit(files, "ZipPeek"), hash: kit(files, "Hasher"), hunt: kit(files, "Cleanup"), mark: kit(files, "Watermark"),
+  resize: kit(visual, "Resizer"), palette: kit(visual, "Palette"), contrast: kit(visual, "Contrast"), slice: kit(visual, "Slicer"),
+  icons: kit(visual, "Icons"), angle: kit(visual, "Protractor"), svg: kit(visual, "SvgTool"), board: kit(visual, "Whiteboard"),
+  annot: kit(visual, "Annotate"), heic: kit(visual, "Heic"), chart: kit(visual, "ChartData"), latex: kit(visual, "Latex"),
+  plot: kit(visual, "Plotter"), stitch: kit(visual, "Stitch"), loupe: kit(visual, "Loupe"),
+  diff: kit(writing, "Diff"), speech: kit(writing, "Speech"), regex: kit(writing, "RegexLab"), cite: kit(writing, "Cite"),
+  dict: kit(writing, "Dictionary"), prompter: kit(writing, "Prompter"), table: kit(writing, "PdfTable"),
+  split: kit(life, "BillSplit"), money: kit(life, "Money"), habits: kit(life, "Habits"), pass: kit(life, "Passphrase"),
+  dates: kit(life, "Dates"), wheel: kit(life, "Wheel"),
+  mixer: kit(system, "Mixer"), mic: kit(system, "MicCheck"), keys: kit(system, "Shortcuts"), audio: kit(system, "Clarifier"),
+};
 
 /** Every tool, in the default order. New tools go at the end. */
 const TABS = TOOL_TABS;
@@ -100,6 +122,11 @@ export function ToolsApp() {
   const [mode, setModeState] = useState<Mode>(() => remembered("kiwi.tools.mode", isMode, "pomo"));
   const [layout, setLayout] = useStore<Layout>("toolbox", LAYOUT);
   const [editing, setEditing] = useState(false);
+  const [cat, setCatState] = useState<CatId | "all">(() => remembered("kiwi.tools.cat", (c): c is CatId | "all" => c === "all" || CATEGORIES.some((x) => x[0] === c), "all"));
+  const setCat = (c: CatId | "all") => {
+    setCatState(c);
+    remember("kiwi.tools.cat", c);
+  };
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [focus, setFocus] = useFocus();
   const items = useAgenda();
@@ -146,7 +173,8 @@ export function ToolsApp() {
   const order = arrange(layout);
   const shown = order.filter((t) => !layout.hidden.includes(t));
   // A hidden tool can still be opened from Spotlight or the snip bar.
-  const nav = shown.includes(tab) ? shown : [...shown, tab];
+  const all = shown.includes(tab) ? shown : [...shown, tab];
+  const nav = cat === "all" ? all : all.filter((id) => inCat(cat, id));
   const info = (id: Tab) => TABS.find((t) => t[0] === id)!;
 
   // Little dots on tabs with something live.
@@ -180,6 +208,10 @@ export function ToolsApp() {
       {tab === "spaces" && <Spaces />}
       {tab === "clip" && <Clip />}
       {tab === "shade" && <Shade />}
+      {KIT[tab] && (() => {
+        const K = KIT[tab];
+        return <Suspense fallback={<div className="empty"><b>Opening…</b></div>}><K /></Suspense>;
+      })()}
     </div>
   );
 
@@ -228,6 +260,14 @@ export function ToolsApp() {
           )}
           <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>{I.close}</button>
         </header>
+        {!editing && (
+          <div className="cats">
+            <button className={`chip ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>All</button>
+            {CATEGORIES.map(([id, name]) => (
+              <button key={id} className={`chip ${cat === id ? "on" : ""}`} onClick={() => setCat(id)}>{name}</button>
+            ))}
+          </div>
+        )}
         {!editing && (
           <nav>
             {nav.map((id) => {

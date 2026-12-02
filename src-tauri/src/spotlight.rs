@@ -44,12 +44,11 @@ static PERCHED: AtomicBool = AtomicBool::new(false);
 
 pub fn setup(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("spotlight") {
-        let w2 = w.clone();
         let a = app.clone();
         w.on_window_event(move |e| {
             if let WindowEvent::Focused(false) = e {
-                let _ = w2.hide();
-                unperch(&a);
+                // Clicking into the docked web page isn't leaving Spotlight.
+                crate::webpanel::on_blur(&a);
             }
         });
     }
@@ -83,6 +82,7 @@ pub fn toggle(app: &AppHandle) {
     let Some(w) = app.get_webview_window("spotlight") else { return };
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
+        crate::webpanel::close(app);
         unperch(app);
         return;
     }
@@ -111,6 +111,7 @@ pub fn spotlight_hide(app: AppHandle) {
     if let Some(w) = app.get_webview_window("spotlight") {
         let _ = w.hide();
     }
+    crate::webpanel::close(&app);
     unperch(&app);
 }
 

@@ -367,6 +367,13 @@ function SpotPage({ st, set }: P) {
         <Row title="Google suggestions" desc="Suggestions as you type. What you type is sent to Google.">
           <Switch on={st.spotlightWeb} set={(v) => set("spotlightWeb", v)} />
         </Row>
+        <Row title="Web results" desc="What the panel beside Spotlight shows when you search the web. Google and Bing show their real page (AI overview, Images, Videos tabs) and use a bit more memory while open.">
+          <select value={st.webEngine} onChange={(e) => set("webEngine", e.target.value as typeof st.webEngine)}>
+            <option value="kiwi">Kiwi (light, Wikipedia + web)</option>
+            <option value="google">Google</option>
+            <option value="bing">Bing</option>
+          </select>
+        </Row>
         <Row title="Weather city" desc="Type “weather”. From Open-Meteo, only the city name is sent.">
           <input type="text" value={st.weatherCity} spellCheck={false} placeholder="e.g. Amman" onChange={(e) => set("weatherCity", e.target.value, false)} />
         </Row>

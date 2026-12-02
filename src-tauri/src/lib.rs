@@ -31,6 +31,7 @@ mod sys;
 mod updates;
 mod traymenu;
 mod phoenix;
+mod webpanel;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -95,6 +96,9 @@ pub struct Settings {
     pub spotlight_hotkey: String,
     /// Google suggestions in Spotlight (sends what you type to Google).
     pub spotlight_web: bool,
+    /// The web panel beside Spotlight: "kiwi" (light: Wikipedia + DuckDuckGo
+    /// results), or the real "google" / "bing" page docked beside it.
+    pub web_engine: String,
     /// The live island next to him (timers, Pomodoro, the song playing).
     pub island: bool,
     /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
@@ -150,6 +154,7 @@ impl Default for Settings {
             tools_hotkey: "Ctrl+Alt+T".into(),
             spotlight_hotkey: "Alt+Space".into(),
             spotlight_web: true,
+            web_engine: "kiwi".into(),
             island: true,
             phone: false,
             break_minutes: 90,
@@ -1101,6 +1106,8 @@ pub fn run() {
             kiwi_menu_open,
             phoenix::phoenix_rise,
             phoenix::phoenix_done,
+            webpanel::web_panel,
+            webpanel::web_panel_hide,
             pdf::pin_pdf_page,
             overlay::night_toggle,
             overlay::night_on,

@@ -31,7 +31,10 @@ if (label === "curtain") {
     draw();
   });
 } else {
-  type Note = { id: string; match: string; text: string };
+  type Note = { id: string; match: string; text: string; desk?: boolean };
+  // A desktop note: its own window behind everything, draggable, and it
+  // remembers where you left it. A window note is click-through.
+  const deskId = label.startsWith("desknote-") ? label.slice("desknote-".length) : null;
   document.head.insertAdjacentHTML(
     "beforeend",
     `<style>
@@ -51,13 +54,50 @@ if (label === "curtain") {
   const el = document.querySelector(".note") as HTMLDivElement;
   const show = (n: Note | null) => {
     if (!n) return;
-    el.querySelector("b")!.textContent = n.match;
+    el.querySelector("b")!.textContent = n.desk ? "" : n.match;
     el.querySelector(".md")!.innerHTML = md(n.text);
     el.classList.remove("on");
     requestAnimationFrame(() => el.classList.add("on"));
   };
-  listen<Note>("sticky://show", (e) => show(e.payload));
-  invoke<string | null>("sticky_current").then((id) => {
-    if (id) invoke<Note | null>("sticky_note", { id }).then(show);
-  });
+  if (deskId) {
+    document.body.style.cssText += ";justify-content:flex-start";
+    el.style.cursor = "move";
+    el.style.margin = "0 12px 12px 0";
+    el.title = "Drag to move. Double-click to edit it in Notes.";
+    const win = getCurrentWindow();
+    const key = `kiwi.desknote.${deskId}`;
+    const place = async () => {
+      try {
+        const at = JSON.parse(localStorage.getItem(key) ?? "null") as [number, number] | null;
+        if (at) {
+          const { PhysicalPosition } = await import("@tauri-apps/api/dpi");
+          await win.setPosition(new PhysicalPosition(at[0], at[1]));
+        }
+      } catch {}
+      await win.show();
+    };
+    el.addEventListener("mousedown", (e) => {
+      if (e.button === 0 && e.detail === 1) void win.startDragging();
+    });
+    el.addEventListener("dblclick", () => void invoke("open_toolbox", { tab: "notes" }));
+    let t = 0;
+    void win.onMoved(({ payload }) => {
+      clearTimeout(t);
+      t = window.setTimeout(() => {
+        try {
+          localStorage.setItem(key, JSON.stringify([payload.x, payload.y]));
+        } catch {}
+      }, 300);
+    });
+    listen<Note>("desknote://show", (e) => show(e.payload));
+    invoke<Note | null>("sticky_note", { id: deskId }).then((n) => {
+      show(n);
+      void place();
+    });
+  } else {
+    listen<Note>("sticky://show", (e) => show(e.payload));
+    invoke<string | null>("sticky_current").then((id) => {
+      if (id) invoke<Note | null>("sticky_note", { id }).then(show);
+    });
+  }
 }

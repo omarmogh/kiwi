@@ -60,6 +60,7 @@ export interface Settings {
   nightFollow: boolean;
   nightHotkey: string;
   cardHotkey: string;
+  theme: "system" | "light" | "dark";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -100,4 +101,5 @@ export const DEFAULT_SETTINGS: Settings = {
   nightFollow: false,
   nightHotkey: "Ctrl+Alt+N",
   cardHotkey: "Ctrl+Shift+C",
+  theme: "system",
 };

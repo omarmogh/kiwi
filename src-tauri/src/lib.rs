@@ -140,6 +140,8 @@ pub struct Settings {
     pub night_hotkey: String,
     /// Copies the selected text into the Cards "Inbox" deck ("" = none).
     pub card_hotkey: String,
+    /// "system", "light" or "dark": every Kiwi window follows it.
+    pub theme: String,
 }
 
 impl Default for Settings {
@@ -184,6 +186,7 @@ impl Default for Settings {
             night_follow: false,
             night_hotkey: "Ctrl+Alt+N".into(),
             card_hotkey: "Ctrl+Shift+C".into(),
+            theme: "system".into(),
         }
     }
 }
@@ -709,6 +712,9 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.night_kelvin = new.night_kelvin.clamp(1200, 6500);
     new.night_dim = new.night_dim.min(70);
     new.night_fade = new.night_fade.min(60);
+    if !["system", "light", "dark"].contains(&new.theme.as_str()) {
+        new.theme = "system".into();
+    }
     if !["off", "sun", "custom"].contains(&new.night_schedule.as_str()) {
         new.night_schedule = "off".into();
     }
@@ -752,12 +758,33 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
 
     *state.settings.lock().unwrap() = new.clone();
     write_settings(&state.path, &new)?;
+    if new.theme != old.theme {
+        apply_theme(&app, &new.theme);
+    }
     let _ = app.emit("kiwi://settings", &new);
     island::place(&app);
     edge::sync(&app);
     phone::set_enabled(new.phone);
     overlay::settings_changed(&app);
     Ok(new)
+}
+
+fn theme_of(t: &str) -> Option<tauri::Theme> {
+    match t {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    }
+}
+
+/// Light, dark or the system's: WebView2 then answers the pages'
+/// prefers-color-scheme with it, so every window's own dark CSS follows.
+fn apply_theme(app: &AppHandle, t: &str) {
+    let theme = theme_of(t);
+    app.set_theme(theme);
+    for w in app.webview_windows().values() {
+        let _ = w.set_theme(theme);
+    }
 }
 
 /// Called by the parrot page once its fly-away animation has finished.
@@ -977,6 +1004,15 @@ pub fn run() {
                 })
                 .build(),
         )
+        // Windows opened later (pins, popped-out tools, notes) take the theme too.
+        .on_page_load(|wv, _| {
+            if let Some(st) = wv.app_handle().try_state::<AppState>() {
+                let t = st.settings.lock().unwrap().theme.clone();
+                if t != "system" {
+                    let _ = wv.window().set_theme(theme_of(&t));
+                }
+            }
+        })
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("settings.json");
             let settings = read_settings(&path);
@@ -1039,6 +1075,9 @@ pub fn run() {
             spotlight::setup(&handle);
             nudge::watch(handle.clone());
             overlay::init(&handle);
+            let theme = handle.state::<AppState>().settings.lock().unwrap().theme.clone();
+            apply_theme(&handle, &theme);
+            pin::restore(&handle);
             snip::setup(&handle);
             updates::watch(&handle);
             phone::init(&handle, settings.phone);
@@ -1082,6 +1121,7 @@ pub fn run() {
             pin::pin_zoom,
             pin::pin_close,
             pin::pin_ghost,
+            pin::pin_desktop,
             vault::vault_list,
             vault::vault_image,
             vault::vault_open,

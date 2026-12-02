@@ -223,6 +223,13 @@ function KiwiPage({ st, set }: P) {
   return (
     <>
       <Card title="On your desk">
+        <Row title="Theme" desc="Light or dark for every Kiwi window: Settings, the toolbox, Spotlight, the reader and pins. System follows Windows.">
+          <select value={st.theme} onChange={(e) => set("theme", e.target.value as Settings["theme"])}>
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </Row>
         <Row title="Size">
           <Slider value={st.avatarScale} min={0.6} max={2} step={0.1} set={(v) => set("avatarScale", v)} fmt={(v) => `${Math.round(v * 100)}%`} />
         </Row>

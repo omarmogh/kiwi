@@ -47,8 +47,74 @@ const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
 /** Old tab ids that now live inside another tool. */
 const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], pomo: ["focus", "pomo"] };
 
-type Layout = { order: string[]; hidden: string[] };
-const LAYOUT: Layout = { order: [], hidden: [] };
+type Layout = { order: string[]; hidden: string[]; cats?: string[] };
+const LAYOUT: Layout = { order: [], hidden: [], cats: [] };
+const CAT_IDS = CATEGORIES.map((c) => c[0]);
+const isCat = (c: string): c is CatId => (CAT_IDS as string[]).includes(c);
+
+/** The saved shelf order, plus any shelf added since. */
+function arrangeCats(l: Layout): CatId[] {
+  const known = (l.cats ?? []).filter(isCat);
+  return [...known, ...CAT_IDS.filter((c) => !known.includes(c))];
+}
+
+/** Move `id` to where `over` sits. */
+function moveTo<T>(list: T[], id: T, over: T): T[] {
+  const to = list.indexOf(over);
+  const n = list.filter((x) => x !== id);
+  n.splice(to, 0, id);
+  return n;
+}
+
+/**
+ * Press and drag a tile (or chip) to move it. A plain click still clicks.
+ * Pointer events rather than HTML5 drag-and-drop, which WebView2 swallows
+ * while the window accepts dropped files.
+ */
+function useDragOrder<T extends string>(attr: string, save: (list: T[]) => void) {
+  const [live, setLive] = useState<T[] | null>(null);
+  const st = useRef<{ id: T; x: number; y: number; on: boolean; list: T[]; box: HTMLElement | null } | null>(null);
+  const swallow = useRef(false);
+  const down = (e: React.PointerEvent, id: T, list: T[]) => {
+    if (e.button !== 0) return;
+    st.current = { id, x: e.clientX, y: e.clientY, on: false, list, box: (e.currentTarget as HTMLElement).parentElement };
+  };
+  const move = (e: React.PointerEvent) => {
+    const s = st.current;
+    if (!s) return;
+    if (!s.on) {
+      if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < 6) return;
+      s.on = true;
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      setLive(s.list);
+    }
+    // Scroll the shelf when dragging near its edge.
+    const b = s.box?.getBoundingClientRect();
+    if (s.box && b) {
+      if (e.clientY > b.bottom - 14) s.box.scrollTop += 6;
+      else if (e.clientY < b.top + 14) s.box.scrollTop -= 6;
+      if (e.clientX > b.right - 18) s.box.scrollLeft += 6;
+      else if (e.clientX < b.left + 18) s.box.scrollLeft -= 6;
+    }
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(`[${attr}]`)?.getAttribute(attr) as T | undefined;
+    if (!over || over === s.id || !s.list.includes(over)) return;
+    s.list = moveTo(s.list, s.id, over);
+    setLive(s.list);
+  };
+  const up = () => {
+    const s = st.current;
+    st.current = null;
+    if (!s?.on) return;
+    swallow.current = true;
+    setTimeout(() => (swallow.current = false), 0);
+    save(s.list);
+    setLive(null);
+  };
+  /** True right after a drag, so the drop doesn't also count as a click. */
+  const dragged = () => swallow.current;
+  const dragging = live ? st.current?.id ?? null : null;
+  return { live, down, move, up, dragged, dragging };
+}
 
 /** The saved order, plus any tool added since it was saved. */
 function arrange(l: Layout): Tab[] {
@@ -170,7 +236,10 @@ export function ToolsApp() {
     };
   }, []);
 
-  const order = arrange(layout);
+  const tools = useDragOrder<Tab>("data-tool", (o) => setLayout({ ...layout, order: o }));
+  const shelves = useDragOrder<CatId>("data-cat", (c) => setLayout({ ...layout, cats: c }));
+  const order = tools.live ?? arrange(layout);
+  const cats = shelves.live ?? arrangeCats(layout);
   const shown = order.filter((t) => !layout.hidden.includes(t));
   // A hidden tool can still be opened from Spotlight or the snip bar.
   const all = shown.includes(tab) ? shown : [...shown, tab];
@@ -261,10 +330,22 @@ export function ToolsApp() {
           <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>{I.close}</button>
         </header>
         {!editing && (
-          <div className="cats">
+          <div className="cats" onWheel={(e) => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY; }}>
             <button className={`chip ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>All</button>
-            {CATEGORIES.map(([id, name]) => (
-              <button key={id} className={`chip ${cat === id ? "on" : ""}`} onClick={() => setCat(id)}>{name}</button>
+            {cats.map((id) => (
+              <button
+                key={id}
+                data-cat={id}
+                className={`chip ${cat === id ? "on" : ""} ${shelves.dragging === id ? "drag" : ""}`}
+                title="Drag to move"
+                onPointerDown={(e) => shelves.down(e, id, cats)}
+                onPointerMove={shelves.move}
+                onPointerUp={shelves.up}
+                onPointerCancel={shelves.up}
+                onClick={() => !shelves.dragged() && setCat(id)}
+              >
+                {CATEGORIES.find((c) => c[0] === id)![1]}
+              </button>
             ))}
           </div>
         )}
@@ -273,10 +354,20 @@ export function ToolsApp() {
             {nav.map((id) => {
               const [, icon, name] = info(id);
               return (
-                <button key={id} className={tab === id ? "on" : ""} onClick={() => go(id)} title={name}>
+                <button
+                  key={id}
+                  data-tool={id}
+                  className={`${tab === id ? "on" : ""} ${tools.dragging === id ? "drag" : ""}`}
+                  onPointerDown={(e) => tools.down(e, id, order)}
+                  onPointerMove={tools.move}
+                  onPointerUp={tools.up}
+                  onPointerCancel={tools.up}
+                  onClick={() => !tools.dragged() && go(id)}
+                  title={BETA.has(id) ? `${name} (beta). Drag to move.` : `${name}. Drag to move.`}
+                >
                   <Px id={icon} size={24} />
                   <span className="nm">{name}</span>
-                  {BETA.has(id) && <em className="beta">beta</em>}
+                  {BETA.has(id) && <em className="bdot" />}
                   {live[id] && <i />}
                 </button>
               );
@@ -285,7 +376,7 @@ export function ToolsApp() {
         )}
         <main>
           {editing ? (
-            <Customize order={order} hidden={layout.hidden} save={setLayout} done={() => setEditing(false)} />
+            <Customize order={order} hidden={layout.hidden} save={(l) => setLayout({ ...layout, ...l })} done={() => setEditing(false)} />
           ) : (
             pane
           )}
@@ -334,7 +425,7 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
         <button className="btn ghost" onClick={() => save(LAYOUT)}>Reset</button>
         <button className="btn pri" onClick={done}>Done</button>
       </div>
-      <p className="ref">Tick the tools you want and drag ⠿ to reorder. Hidden tools still open from Spotlight.</p>
+      <p className="ref">Tick the tools you want and drag ⠿ to reorder. You can also drag tiles and shelf chips straight in the toolbox. Hidden tools still open from Spotlight.</p>
       <div className="custom" ref={list}>
         {shown.map((id) => {
           const [, icon, name] = TABS.find((t) => t[0] === id)!;

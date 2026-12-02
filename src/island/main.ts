@@ -32,7 +32,7 @@ type View = { kind: "pill" } | { kind: "peek"; what: What; id?: number } | { kin
 // ---------------------------------------------------------------- state
 
 const W = 340, H = 344, M = 10; // window (logical px), margin around the island
-const PILL_H = 58;
+const PILL_H = 34;
 let side: "left" | "right" = "left";
 let timers: Item[] = [];
 let focus: FocusView | null = null;

@@ -1,5 +1,5 @@
 // One HTML entry, one page per window. Each window loads only the code it needs:
-// the parrot window never loads React, the settings window never loads the parrot.
+// the parrot window never loads React, the tools window never loads the parrot.
 const inTauri = "__TAURI_INTERNALS__" in window;
 
 async function boot() {
@@ -7,7 +7,7 @@ async function boot() {
   if (inTauri) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     label = getCurrentWindow().label;
-  } else if (["#settings", "#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#desknote", "#reader", "#traymenu", "#edge"].includes(location.hash)) {
+  } else if (["#island", "#tools", "#spotlight", "#snipbar", "#pin", "#curtain", "#sticky", "#desknote", "#reader", "#traymenu", "#edge"].includes(location.hash)) {
     label = location.hash.slice(1);
   } else if (location.hash.startsWith("#phoenix")) {
     label = "phoenix";
@@ -17,9 +17,7 @@ async function boot() {
     label = "tool";
   }
 
-  if (label === "settings") {
-    await import("./settings/main");
-  } else if (label === "island") {
+  if (label === "island") {
     await import("./island/main");
   } else if (label === "tools" || label.startsWith("tool-") || label === "tool") {
     await import("./tools/main");

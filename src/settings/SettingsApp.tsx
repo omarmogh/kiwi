@@ -1,106 +1,33 @@
 /**
- * Kiwi's settings: a sidebar of small pages instead of one long scroll.
- * Every change saves on its own (no Save button); if the app refuses one
- * (say, a shortcut another app holds) a toast says why and it snaps back.
+ * Kiwi's settings, shown in the Kiwi window's Settings tab: a row of page
+ * chips over one page at a time. Every change saves on its own (see useSettings).
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
+import { useEffect, useState } from "react";
+import type { Settings } from "../shared/settings";
 import { FAV_CHOICES, MAX_FAVOURITES } from "../shared/tools";
 import { Px } from "../shared/Px";
-import { bird, paint, restPose, type Pose } from "../avatar/sprite";
-import { HotkeyInput } from "./HotkeyInput";
+import type { Pose } from "../avatar/sprite";
+import { COUNTRIES, country, countryMethod, findPlace } from "../shared/places";
+import { hhmm, isMethod, METHODS, prayerTimes, type MethodId } from "../shared/prayer";
+import { HotkeyInput, keyLabel } from "./HotkeyInput";
 import { Updates } from "./Updates";
 import { PhonePairing } from "./Phone";
-import { kelvinRgb, nightLayers } from "../shared/kelvin";
-
-const inTauri = "__TAURI_INTERNALS__" in window;
-
-async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(cmd, args);
-}
+import { Avatar, call, Card, inTauri, Minutes, Row, Slider, Switch, ToastView, useSettings, type Say, type SetSetting } from "./parts";
 
 type Book = { id: number; title: string; path: string; pages: number; passages: number; status: string };
-type Set = <K extends keyof Settings>(k: K, v: Settings[K], now?: boolean) => void;
 
-const PAGES = [
+export const PAGES = [
   ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
-  ["care", "drop", "Wellbeing", "Gentle reminders in his speech bubble. They're on by default; set any to Off."],
-  ["keys", "keys", "Shortcuts", "Click a shortcut, then press the keys you want."],
+  ["care", "drop", "Wellbeing", "Where you are, prayer times, and gentle reminders in his speech bubble."],
+  ["keys", "keys", "Shortcuts", "What's on right now, and how to change it."],
   ["focus", "target", "Focus", "Help staying on task during a sprint."],
-  ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and hover over Kiwi.`],
+  ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
-  ["read", "moon", "Reading", "Comfort for long nights with scanned textbooks."],
   ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
-  ["about", "info", "About", "Version and privacy."],
+  ["about", "info", "About", "Version, updates and privacy."],
 ] as const;
-type Page = (typeof PAGES)[number][0];
-
-const remembered = (): Page => {
-  try {
-    const p = localStorage.getItem("kiwi.settings.page");
-    if (PAGES.some((x) => x[0] === p)) return p as Page;
-  } catch {}
-  return "kiwi";
-};
-
-// ---------------------------------------------------------------- small parts
-
-function Row({ title, desc, children, wide }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; wide?: boolean }) {
-  return (
-    <div className={`srow${wide ? " wide" : ""}`}>
-      <div className="lbl">
-        <div className="t">{title}</div>
-        {desc && <div className="d">{desc}</div>}
-      </div>
-      {children && <div className="ctl">{children}</div>}
-    </div>
-  );
-}
-
-function Switch({ on, set, disabled }: { on: boolean; set: (v: boolean) => void; disabled?: boolean }) {
-  return <button role="switch" aria-checked={on} disabled={disabled} className={`switch${on ? " on" : ""}`} onClick={() => set(!on)}><i /></button>;
-}
-
-function Slider({ value, min, max, step, set, fmt }: { value: number; min: number; max: number; step: number; set: (v: number) => void; fmt: (v: number) => string }) {
-  return (
-    <span className="slider">
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => set(Number(e.target.value))} style={{ ["--p" as string]: `${((value - min) / (max - min)) * 100}%` }} />
-      <output>{fmt(value)}</output>
-    </span>
-  );
-}
-
-function Minutes({ value, options, set, every = true }: { value: number; options: number[]; set: (v: number) => void; every?: boolean }) {
-  return (
-    <select value={value} onChange={(e) => set(Number(e.target.value))}>
-      {options.map((m) => (
-        <option key={m} value={m}>{m ? (every ? `Every ${m} min` : `${m} min`) : "Off"}</option>
-      ))}
-    </select>
-  );
-}
-
-function Card({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <section className="card">
-      {title && <h3>{title}</h3>}
-      {children}
-    </section>
-  );
-}
-
-function Avatar({ pose, className = "me" }: { pose?: Partial<Pose>; className?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const key = JSON.stringify(pose ?? {});
-  useEffect(() => {
-    const g = ref.current?.getContext("2d");
-    if (!g) return;
-    g.clearRect(0, 0, 24, 24);
-    paint(g, bird({ ...restPose(), ...pose }), 0, 0);
-  }, [key]);
-  return <canvas ref={ref} width={24} height={24} className={className} />;
-}
+export type Page = (typeof PAGES)[number][0];
+export const isPage = (p: string): p is Page => PAGES.some((x) => x[0] === p);
 
 /** How Kiwi looks while he explains each page (Duolingo-style guide). */
 const MOODS: Record<string, Partial<Pose>> = {
@@ -110,119 +37,48 @@ const MOODS: Record<string, Partial<Pose>> = {
   focus: { eyes: "cross" },
   fav: { eyes: "happy", wings: "up", beak: "open" },
   spot: { eyes: "up" },
-  read: { eyes: "closed", fluff: true },
   phone: { eyes: "open", beak: "open" },
   about: { eyes: "happy" },
 };
 
-// ---------------------------------------------------------------- app
+// ---------------------------------------------------------------- panel
 
-export function SettingsApp() {
-  const [st, setSt] = useState<Settings>(DEFAULT_SETTINGS);
-  const saved = useRef<Settings>(DEFAULT_SETTINGS);
-  const [page, setPage] = useState<Page>(remembered);
-  const [toast, setToast] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const timer = useRef(0);
-  const toastTimer = useRef(0);
-
-  useEffect(() => {
-    if (!inTauri) return;
-    call<Settings>("get_settings").then((s) => {
-      saved.current = s;
-      setSt(s);
-    });
-  }, []);
-
-  const say = (kind: "ok" | "error", text: string) => {
-    setToast({ kind, text });
-    clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), kind === "error" ? 6000 : 1600);
-  };
-
-  const save = async (next: Settings) => {
-    if (!inTauri) return;
-    try {
-      const s = await call<Settings>("save_settings", { settings: next });
-      saved.current = s;
-      say("ok", "Saved");
-    } catch (e) {
-      setSt(saved.current);
-      say("error", String(e));
-    }
-  };
-
-  /** Change one setting; text fields wait for a pause in typing. */
-  const set: Set = (k, v, now = true) => {
-    setSt((cur) => {
-      const next = { ...cur, [k]: v };
-      clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => save(next), now ? 0 : 600);
-      return next;
-    });
-  };
-
-  const go = (p: Page) => {
-    setPage(p);
-    try {
-      localStorage.setItem("kiwi.settings.page", p);
-    } catch {}
-  };
-  // An urgent update opens Settings on About, where Updates lives.
-  useEffect(() => {
-    if (!inTauri) return;
-    let off: (() => void) | undefined;
-    import("@tauri-apps/api/event").then(({ listen }) => listen<Page>("settings://page", (e) => go(e.payload)).then((u) => (off = u)));
-    return () => off?.();
-  }, []);
+export function SettingsPanel({ page, go }: { page: Page; go: (p: Page) => void }) {
+  const { st, set, setMany, toast, say } = useSettings();
   const info = PAGES.find((p) => p[0] === page)!;
-
   return (
-    <div className="shell">
-      <nav>
-        <div className="brand">
-          <Avatar />
-          <div>
-            <b>Kiwi</b>
-            <small>Settings</small>
-          </div>
-        </div>
+    <div className="cfg">
+      <div className="snav" onWheel={(e) => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY; }}>
         {PAGES.map(([id, icon, name]) => (
           <button key={id} className={page === id ? "on" : ""} onClick={() => go(id)}>
-            <span className="ic"><Px id={icon} size={20} /></span>
+            <Px id={icon} size={18} />
             {name}
           </button>
         ))}
-        <div className="grow" />
-        <small className="local"><Px id="lock" size={14} /> Everything stays on this computer</small>
-      </nav>
-
-      <main key={page}>
-        <header>
-          <h1>
-            <Px id={info[1]} size={28} /> {info[2]}
-          </h1>
+      </div>
+      <div className="smain" key={page}>
+        <div className="shead">
           <div className="guide">
             <Avatar pose={MOODS[page]} className="guide-kiwi" />
             <p className="bubble">{info[3]}</p>
           </div>
-        </header>
+        </div>
         {page === "kiwi" && <KiwiPage st={st} set={set} />}
-        {page === "care" && <CarePage st={st} set={set} />}
+        {page === "care" && <CarePage st={st} set={set} setMany={setMany} />}
         {page === "keys" && <KeysPage st={st} set={set} />}
         {page === "focus" && <FocusPage st={st} set={set} />}
         {page === "fav" && <FavPage st={st} set={set} say={say} />}
         {page === "spot" && <SpotPage st={st} set={set} />}
-        {page === "read" && <ReadPage st={st} set={set} />}
         {page === "phone" && <PhonePage st={st} set={set} />}
         {page === "about" && <AboutPage />}
-      </main>
-
-      {toast && <div className={`toast ${toast.kind}`}><Px id={toast.kind === "ok" ? "check" : "bell"} size={16} /> {toast.text}</div>}
+        <small className="local"><Px id="lock" size={14} /> Everything stays on this computer</small>
+      </div>
+      <ToastView toast={toast} />
     </div>
   );
 }
 
-type P = { st: Settings; set: Set };
+type P = { st: Settings; set: SetSetting };
 
 // ---------------------------------------------------------------- pages
 
@@ -277,19 +133,75 @@ function KiwiPage({ st, set }: P) {
   );
 }
 
-function CarePage({ st, set }: P) {
+function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) => void }) {
+  const [land, setLand] = useState(st.place?.country ?? "");
+  useEffect(() => setLand(st.place?.country ?? ""), [st.place?.country]);
+  const cities = country(land)?.[2] ?? [];
+  const pick = (city: string) => {
+    const place = findPlace(land, city);
+    setMany({ place, weatherCity: place?.city ?? "" });
+  };
+  const method: MethodId = isMethod(st.prayerMethod) ? st.prayerMethod : countryMethod(st.place?.country ?? "");
+  const today = st.place && prayerTimes(new Date(), st.place.lat, st.place.lon, method, st.prayerHanafi);
   return (
-    <Card>
-      <Row title={<><Px id="drop" size={18} /> Drink water</>}>
-        <Minutes value={st.waterMinutes} options={[0, 20, 30, 45, 60, 90, 120]} set={(v) => set("waterMinutes", v)} />
-      </Row>
-      <Row title={<><Px id="chair" size={18} /> Sit up straight</>}>
-        <Minutes value={st.postureMinutes} options={[0, 15, 20, 30, 45, 60, 90]} set={(v) => set("postureMinutes", v)} />
-      </Row>
-      <Row title={<><Px id="walk" size={18} /> Stand up and stretch</>} desc="After this long working without a break.">
-        <Minutes value={st.breakMinutes} options={[0, 45, 60, 90, 120]} set={(v) => set("breakMinutes", v)} every={false} />
-      </Row>
-    </Card>
+    <>
+      <Card title="Where you are">
+        <Row title={<><Px id="home" size={18} /> City</>} desc="For the weather, sunset and prayer times. Pick the nearest one from the list.">
+          <span className="place">
+            <select value={land} onChange={(e) => setLand(e.target.value)}>
+              <option value="">Country…</option>
+              {COUNTRIES.map(([c]) => <option key={c}>{c}</option>)}
+            </select>
+            <select value={st.place?.country === land ? st.place.city : ""} onChange={(e) => pick(e.target.value)} disabled={!land}>
+              <option value="">City…</option>
+              {cities.map(([c]) => <option key={c}>{c}</option>)}
+            </select>
+          </span>
+        </Row>
+        {st.place && (
+          <Row title="" desc={<button className="linkish" onClick={() => setMany({ place: null, weatherCity: "", prayer: false })}>Forget my city</button>} />
+        )}
+      </Card>
+      <Card title="Prayer times">
+        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "“It's Asr time”, and 15 minutes before a prayer's time runs out, a heads-up." : "Pick your city above first."}>
+          <Switch on={st.prayer && !!st.place} set={(v) => set("prayer", v)} disabled={!st.place} />
+        </Row>
+        {st.place && (
+          <>
+            <Row title="Calculation" desc="Who sets the times. Auto follows your country's own authority.">
+              <select value={st.prayerMethod} onChange={(e) => set("prayerMethod", e.target.value)}>
+                <option value="auto">Auto: {METHODS[countryMethod(st.place.country)].name}</option>
+                {(Object.keys(METHODS) as MethodId[]).map((m) => <option key={m} value={m}>{METHODS[m].name}</option>)}
+              </select>
+            </Row>
+            <Row title="Asr" desc="When a shadow is once (most schools) or twice (Hanafi) its length.">
+              <select value={st.prayerHanafi ? "h" : "s"} onChange={(e) => set("prayerHanafi", e.target.value === "h")}>
+                <option value="s">Standard</option>
+                <option value="h">Hanafi</option>
+              </select>
+            </Row>
+            {today && (
+              <dl className="prayers">
+                {(Object.keys(today) as (keyof typeof today)[]).map((p) => (
+                  <div key={p}><dt>{p}</dt><dd>{hhmm(today[p])}</dd></div>
+                ))}
+              </dl>
+            )}
+          </>
+        )}
+      </Card>
+      <Card title="Reminders">
+        <Row title={<><Px id="drop" size={18} /> Drink water</>}>
+          <Minutes value={st.waterMinutes} options={[0, 20, 30, 45, 60, 90, 120]} set={(v) => set("waterMinutes", v)} />
+        </Row>
+        <Row title={<><Px id="chair" size={18} /> Sit up straight</>}>
+          <Minutes value={st.postureMinutes} options={[0, 15, 20, 30, 45, 60, 90]} set={(v) => set("postureMinutes", v)} />
+        </Row>
+        <Row title={<><Px id="walk" size={18} /> Stand up and stretch</>} desc="After this long working without a break.">
+          <Minutes value={st.breakMinutes} options={[0, 45, 60, 90, 120]} set={(v) => set("breakMinutes", v)} every={false} />
+        </Row>
+      </Card>
+    </>
   );
 }
 
@@ -297,19 +209,42 @@ function KeysPage({ st, set }: P) {
   const keys: [keyof Settings, string, string][] = [
     ["showHotkey", "Show / hide Kiwi", ""],
     ["spotlightHotkey", "Spotlight", "Apps, files, books, definitions, the web"],
-    ["toolsHotkey", "Toolbox", "Pomodoro, flashcards, calculators…"],
+    ["toolsHotkey", "Kiwi window", "Your tools and these settings"],
     ["snipHotkey", "Snip the screen", "Copy text, Google Lens, vault, pin or edit"],
     ["nightHotkey", "Night light", "Warm tint over bright pages"],
     ["cardHotkey", "Selection to Cards", "Copies the text you selected into your Inbox deck"],
   ];
+  const mod = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", off: "" }[st.clickModifier];
+  const now: [string[], string][] = [
+    ...keys.filter(([k]) => st[k]).map(([k, t]): [string[], string] => [String(st[k]).split("+"), t]),
+    [["Right-click Kiwi"], "His menu"],
+    ...(mod
+      ? ([
+          [[mod, "click Kiwi"], "Spotlight"],
+          [[mod, "hold Kiwi"], "Kiwi window"],
+          [[mod, "point at Kiwi"], "Favourite tools"],
+        ] as [string[], string][])
+      : []),
+  ];
   return (
     <>
-      <Card>
+      <Card title="On right now">
+        <dl className="cheat now">
+          {now.map(([combo, what]) => (
+            <div key={what}>
+              <dt>{combo.map((c, i) => <kbd key={i}>{keyLabel(c)}</kbd>)}</dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+      <Card title="Change them">
         {keys.map(([k, t, d]) => (
           <Row key={k} title={t} desc={d || undefined}>
             <HotkeyInput value={st[k] as string} onChange={(v) => set(k, v as never)} optional={k !== "showHotkey"} />
           </Row>
         ))}
+        {st.snipHotkey === "PrintScreen" && <PrtScNote />}
       </Card>
       <Card title="Clicking Kiwi">
         <Row title="Held key" desc="With this key held: hovering shows your favourite tools, a click opens Spotlight, a long press opens the toolbox.">
@@ -322,6 +257,29 @@ function KeysPage({ st, set }: P) {
         </Row>
       </Card>
     </>
+  );
+}
+
+/** Windows 11 opens its own Snipping Tool on Print Screen unless told not to. */
+function PrtScNote() {
+  const [taken, setTaken] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (inTauri) call<boolean>("prtsc_taken").then(setTaken);
+  }, []);
+  if (!taken) return null;
+  const free = () =>
+    call("free_prtsc").then(
+      () => call<boolean>("prtsc_taken").then(setTaken),
+      (e) => setErr(String(e)),
+    );
+  return (
+    <Row
+      title="Windows has Print Screen"
+      desc={err || "Its Snipping Tool opens on top of Kiwi's snip. This turns off Windows' “Use the Print screen key to open screen capture” (Settings, Accessibility, Keyboard), so the key is Kiwi's."}
+    >
+      <button className="btn" onClick={free}>Give it to Kiwi</button>
+    </Row>
   );
 }
 
@@ -351,7 +309,7 @@ function FocusPage({ st, set }: P) {
   );
 }
 
-function FavPage({ st, set, say }: P & { say: (k: "ok" | "error", t: string) => void }) {
+function FavPage({ st, set, say }: P & { say: Say }) {
   const fav = st.favourites;
   const flip = (id: string) => {
     if (fav.includes(id)) return set("favourites", fav.filter((f) => f !== id));
@@ -411,9 +369,6 @@ function SpotPage({ st, set }: P) {
             <option value="bing">Bing</option>
           </select>
         </Row>
-        <Row title="Weather city" desc="Type “weather”. From Open-Meteo, only the city name is sent.">
-          <input type="text" value={st.weatherCity} spellCheck={false} placeholder="e.g. Amman" onChange={(e) => set("weatherCity", e.target.value, false)} />
-        </Row>
         <Row title="Dictionary" desc="Type a word, or “define word”. Online it uses Wiktionary (free) and keeps every word you look up; offline it uses WordNet, about 10 MB, downloaded once.">
           <button className="btn" disabled={!inTauri || dict === "busy" || dict === "ok"} onClick={warm}>
             {dict === "busy" ? "Getting it…" : dict === "ok" ? "Ready" : "Get it now"}
@@ -431,105 +386,6 @@ function SpotPage({ st, set }: P) {
           <dt>2.5 mg/kg * 70</dt><dd>quick maths and units</dd>
           <dt>&gt; night</dt><dd>Kiwi commands start with &gt;</dd>
         </dl>
-      </Card>
-    </>
-  );
-}
-
-const KELVINS: [number, string][] = [
-  [1900, "Candle"],
-  [2700, "Sunset"],
-  [3400, "Reading"],
-  [4500, "Soft"],
-];
-const kTrack = `linear-gradient(90deg,${[1200, 2000, 2800, 3600, 4400, 5200, 6500].map((k) => `rgb(${kelvinRgb(k).join(",")})`).join(",")})`;
-
-function ReadPage({ st, set }: P) {
-  const [status, setStatus] = useState<{ on: boolean; manual: boolean | null; from: string | null; to: string | null } | null>(null);
-  const refresh = () => inTauri && call<typeof status>("night_status").then(setStatus);
-  useEffect(() => {
-    if (!inTauri) return;
-    refresh();
-    let off: (() => void) | undefined;
-    import("@tauri-apps/api/event").then(({ listen }) => listen<boolean>("night://state", () => refresh()).then((u) => (off = u)));
-    return () => off?.();
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(refresh, 400); // after the settings are saved
-    return () => clearTimeout(t);
-  }, [st.nightSchedule, st.nightFrom, st.nightTo, st.weatherCity]);
-  const on = !!status?.on;
-  const { warm, shade } = nightLayers(st.nightKelvin, st.nightStrength, st.nightDim);
-  const when =
-    st.nightSchedule === "off"
-      ? "Only when you turn it on."
-      : status?.from
-        ? `Tonight ${status.from} → ${status.to}${status.manual != null ? ` · ${status.manual ? "on" : "off"} by hand until the schedule's next turn` : ""}`
-        : "";
-  return (
-    <>
-      <Card title="Night light">
-        <Row title="Night light" desc="A click-through tint over the screen. Windows' own Night light and display settings aren't touched.">
-          <Switch on={on} set={() => call("night_toggle")} disabled={!inTauri} />
-        </Row>
-        <Row title="Preview" desc="White page, as it will look.">
-          <div className="nl-prev">
-            <div className="nl-page">
-              <b>Chapter 4</b>
-              <i /><i /><i /><i style={{ width: "60%" }} />
-            </div>
-            <div className="nl-tint" style={{ background: `linear-gradient(${shade},${shade}),${warm}` }} />
-          </div>
-        </Row>
-        <Row title="Colour temperature" desc="Lower is warmer. Daylight is about 6500 K.">
-          <span className="slider kelvin">
-            <input type="range" min={1200} max={6500} step={100} value={st.nightKelvin} onChange={(e) => set("nightKelvin", Number(e.target.value))} style={{ background: kTrack }} />
-            <output>{st.nightKelvin} K</output>
-          </span>
-        </Row>
-        <Row title="">
-          <div className="swatches">
-            {KELVINS.map(([k, name]) => (
-              <button key={k} className={st.nightKelvin === k ? "on" : ""} onClick={() => set("nightKelvin", k)}>
-                <i style={{ background: `rgb(${kelvinRgb(k).join(",")})`, opacity: 1 }} />
-                {name}
-              </button>
-            ))}
-          </div>
-        </Row>
-        <Row title="Warmth" desc="How much of the colour goes over the screen.">
-          <Slider value={st.nightStrength} min={5} max={80} step={5} set={(v) => set("nightStrength", v)} fmt={(v) => `${v}%`} />
-        </Row>
-        <Row title="Dim" desc="Darker than your screen's lowest brightness.">
-          <Slider value={st.nightDim} min={0} max={70} step={5} set={(v) => set("nightDim", v)} fmt={(v) => (v ? `${v}%` : "Off")} />
-        </Row>
-        <Row title="Only the window in front" desc="Follow your PDF instead of covering every screen.">
-          <Switch on={st.nightFollow} set={(v) => set("nightFollow", v)} />
-        </Row>
-      </Card>
-      <Card title="Schedule">
-        <Row title="Turn on by itself" desc={when}>
-          <select value={st.nightSchedule} onChange={(e) => set("nightSchedule", e.target.value as Settings["nightSchedule"])}>
-            <option value="off">Off</option>
-            <option value="sun">Sunset to sunrise</option>
-            <option value="custom">Set hours</option>
-          </select>
-        </Row>
-        {st.nightSchedule === "sun" && !st.weatherCity && <Row title="" desc="Set a weather city (Spotlight page) for exact sunset times; until then it's a guess from your time zone." />}
-        {st.nightSchedule === "custom" && (
-          <Row title="Hours">
-            <span className="nl-hours">
-              <input type="time" value={st.nightFrom} onChange={(e) => e.target.value && set("nightFrom", e.target.value)} />
-              <span>to</span>
-              <input type="time" value={st.nightTo} onChange={(e) => e.target.value && set("nightTo", e.target.value)} />
-            </span>
-          </Row>
-        )}
-        {st.nightSchedule !== "off" && (
-          <Row title="Fade" desc="Eases in and out at the ends, so you barely notice.">
-            <Slider value={st.nightFade} min={0} max={60} step={5} set={(v) => set("nightFade", v)} fmt={(v) => (v ? `${v} min` : "Instant")} />
-          </Row>
-        )}
       </Card>
     </>
   );

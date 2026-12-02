@@ -39,9 +39,6 @@ pub struct Item {
 
 // ---------------------------------------------------------------- window
 
-/// Kiwi opened it (Ctrl+click on him), so he's standing on it.
-static PERCHED: AtomicBool = AtomicBool::new(false);
-
 pub fn setup(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("spotlight") {
         let a = app.clone();
@@ -60,21 +57,11 @@ pub fn setup(app: &AppHandle) {
     });
 }
 
-fn unperch(app: &AppHandle) {
-    if PERCHED.swap(false, Ordering::SeqCst) {
-        let _ = app.emit_to("main", "kiwi://perch-off", "spotlight");
-    }
-}
-
-/// Opens Spotlight with Kiwi flying over to stand on it.
-pub fn open_perched(app: &AppHandle) {
+/// Opens Spotlight (Ctrl+click on Kiwi). It's usually a quick search, so he stays put.
+pub fn open(app: &AppHandle) {
     let Some(w) = app.get_webview_window("spotlight") else { return };
     if !w.is_visible().unwrap_or(false) {
         toggle(app);
-    }
-    if let (Ok(p), Ok(sz)) = (w.outer_position(), w.outer_size()) {
-        PERCHED.store(true, Ordering::SeqCst);
-        let _ = app.emit_to("main", "kiwi://perch", crate::Perch { x: p.x, y: p.y, w: sz.width as i32, h: sz.height as i32, why: "spotlight" });
     }
 }
 
@@ -83,7 +70,6 @@ pub fn toggle(app: &AppHandle) {
     if w.is_visible().unwrap_or(false) {
         let _ = w.hide();
         crate::webpanel::close(app);
-        unperch(app);
         return;
     }
     // Upper third of the screen the mouse is on.
@@ -112,7 +98,6 @@ pub fn spotlight_hide(app: AppHandle) {
         let _ = w.hide();
     }
     crate::webpanel::close(&app);
-    unperch(&app);
 }
 
 /// The page fits the window to its content, so the empty area never blocks clicks.

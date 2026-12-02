@@ -89,24 +89,27 @@
 
 /* tool picker: a shelf of little pixel tiles */
 .tb nav {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 4px 10px 10px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 4px 10px 10px;
   border-bottom: 2px dashed var(--line);
 }
 .tb nav button {
-  position: relative; border: 2px solid transparent; background: none; border-radius: var(--r); padding: 5px 1px 3px;
-  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0;
-  font: 500 10.5px "Pixelify Sans", sans-serif; color: var(--muted); letter-spacing: 0.2px;
-  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.12s;
+  position: relative; border: 2px solid var(--line); background: var(--card); border-radius: var(--r); padding: 5px 6px;
+  display: flex; align-items: center; gap: 6px; min-width: 0; height: 38px;
+  font: 500 12.5px "Pixelify Sans", sans-serif; color: var(--text); letter-spacing: 0.2px; text-align: left;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
 }
-.tb nav button .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb nav button .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb nav button img.px { transition: transform 0.25s cubic-bezier(.3,1.6,.5,1); }
-.tb nav button:hover { background: var(--soft); color: var(--text); }
+.tb nav button:hover { background: var(--soft); border-color: var(--edge); }
 .tb nav button:hover img.px { transform: translateY(-2px) rotate(-4deg); }
-.tb nav button.on { background: var(--card); border-color: var(--ink); color: var(--text); box-shadow: 0 2px 0 var(--ink); transform: translateY(-1px); }
+.tb nav button.on { background: var(--accent-soft); border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); transform: translateY(-1px); }
+.tb nav button.more { border-style: dashed; border-color: var(--edge); background: none; color: var(--muted); }
+.tb nav button.more:hover { color: var(--text); border-color: var(--accent); }
+.tb nav button .plus { width: 24px; text-align: center; font: 600 20px/1 "Pixelify Sans", sans-serif; color: var(--accent); }
 .tb nav button.on img.px { transform: scale(1.08); }
-.tb nav button i { position: absolute; top: 3px; right: 6px; width: 7px; height: 7px; background: var(--tomato); box-shadow: 0 0 0 2px var(--card); animation: tbBlink 1.6s steps(2) infinite; }
+.tb nav button i { position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; background: var(--tomato); box-shadow: 0 0 0 2px var(--card); animation: tbBlink 1.6s steps(2) infinite; }
 /* beta: a small lilac corner mark instead of a tag on every tile */
-.tb nav button .bdot { position: absolute; top: 3px; left: 5px; width: 6px; height: 6px; background: var(--lilac); box-shadow: 0 0 0 1px var(--ink); pointer-events: none; }
+.tb nav button .bdot { position: absolute; bottom: 4px; right: 5px; width: 6px; height: 6px; background: var(--lilac); box-shadow: 0 0 0 1px var(--ink); pointer-events: none; }
 .tb nav button.drag, .tb .cats .chip.drag { opacity: 0.55; border-style: dashed; border-color: var(--accent); }
 .tb nav button, .tb .cats .chip { touch-action: none; user-select: none; }
 
@@ -514,8 +517,21 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 /* shelves: chips that filter the tool picker */
 .tb .cats { display: flex; gap: 4px; padding: 6px 10px 2px; overflow-x: auto; scrollbar-width: none; }
 .tb .cats .chip { flex: none; font: 500 11px "Pixelify Sans", sans-serif; padding: 2px 8px; }
-/* two and a half rows: the cut-off half row says "scroll for more" */
-.tb nav { max-height: 146px; overflow-y: auto; scrollbar-width: thin; padding-top: 6px; align-content: start; }
+/* three and a half rows at most: the cut-off half row says "scroll for more" */
+.tb nav { max-height: 170px; overflow-y: auto; scrollbar-width: thin; padding-top: 6px; align-content: start; }
+
+/* header: Tools | Settings */
+.tb .views { display: flex; padding: 2px; gap: 2px; background: var(--soft); border: 2px solid var(--ink); border-radius: var(--r); }
+.tb .views button { border: 0; background: none; padding: 2px 10px; border-radius: 5px; font: 500 14px "Pixelify Sans", sans-serif; color: var(--muted); }
+.tb .views button:hover { color: var(--text); }
+.tb .views button.on { background: var(--card); color: var(--text); box-shadow: 0 2px 0 var(--edge); }
+
+/* each tool opens with a worked example: before → after */
+.tb .example { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 12px; }
+.tb .example span { flex: 1; min-width: 0; padding: 6px 9px; border-radius: var(--r); border: 2px dashed var(--edge); background: var(--soft); color: var(--muted); }
+.tb .example span.after { border: 2px solid var(--ink); background: var(--accent-soft); color: var(--text); box-shadow: 0 2px 0 var(--accent-edge); }
+.tb .example b { font: 600 16px "Pixelify Sans", sans-serif; color: var(--accent); }
+.tb .example .beta { margin: 0; align-self: flex-start; }
 
 /* the beta kit tools */
 .tb .kit-drop { border: 2px dashed var(--edge); border-radius: var(--r); padding: 18px; text-align: center; color: var(--muted); background: var(--soft); cursor: pointer; }

@@ -1,10 +1,12 @@
 //! Weather for the city set in Settings, from Open-Meteo (free, no key, no
-//! account). Only the city name leaves the computer; no IP lookup. Results
+//! account). Only the city (its name, or for a city picked from Kiwi's list
+//! its map position) leaves the computer; no IP lookup. Results
 //! are kept for 20 minutes; offline it simply returns nothing.
 
 use serde::Serialize;
 use serde_json::Value;
 use std::{sync::Mutex, time::Duration};
+use tauri::Manager;
 
 const FRESH_MS: i64 = 20 * 60_000;
 
@@ -72,17 +74,24 @@ pub fn coords(city: &str) -> Option<(f64, f64)> {
     found
 }
 
-fn fetch(city: &str) -> Result<Weather, String> {
-    let geo = get(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&name={}", enc(city)))?;
-    let place = geo["results"].get(0).ok_or_else(|| format!("can't find \"{city}\""))?;
-    let (lat, lon) = (place["latitude"].as_f64().unwrap_or(0.0), place["longitude"].as_f64().unwrap_or(0.0));
+/// The weather at a picked place (`at`), or at a typed city looked up first.
+fn fetch(city: &str, at: Option<(f64, f64)>) -> Result<Weather, String> {
+    let (name, lat, lon) = match at {
+        Some((lat, lon)) => (city.to_string(), lat, lon),
+        None => {
+            let geo = get(&format!("https://geocoding-api.open-meteo.com/v1/search?count=1&name={}", enc(city)))?;
+            let place = geo["results"].get(0).ok_or_else(|| format!("can't find \"{city}\""))?;
+            let name = place["name"].as_str().unwrap_or(city).to_string();
+            (name, place["latitude"].as_f64().unwrap_or(0.0), place["longitude"].as_f64().unwrap_or(0.0))
+        }
+    };
     let w = get(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto"
     ))?;
     let cur = &w["current"];
     let (icon, text) = describe(cur["weather_code"].as_i64().unwrap_or(-1), cur["is_day"].as_i64() != Some(0));
     Ok(Weather {
-        city: place["name"].as_str().unwrap_or(city).to_string(),
+        city: name,
         temp: cur["temperature_2m"].as_f64().unwrap_or(0.0),
         high: w["daily"]["temperature_2m_max"][0].as_f64().unwrap_or(0.0),
         low: w["daily"]["temperature_2m_min"][0].as_f64().unwrap_or(0.0),
@@ -93,8 +102,10 @@ fn fetch(city: &str) -> Result<Weather, String> {
 
 /// None when no city is set; an error when offline or the city is unknown.
 #[tauri::command]
-pub async fn weather_now(city: String) -> Result<Option<Weather>, String> {
-    let city = city.trim().to_string();
+pub async fn weather_now(app: tauri::AppHandle, city: String) -> Result<Option<Weather>, String> {
+    let place = app.state::<crate::AppState>().settings.lock().unwrap().place.clone();
+    let at = place.as_ref().map(|p| (p.lat, p.lon));
+    let city = place.map_or_else(|| city.trim().to_string(), |p| p.city);
     if city.is_empty() {
         return Ok(None);
     }
@@ -106,7 +117,7 @@ pub async fn weather_now(city: String) -> Result<Option<Weather>, String> {
     }
     let w = tauri::async_runtime::spawn_blocking({
         let city = city.clone();
-        move || fetch(&city)
+        move || fetch(&city, at)
     })
     .await
     .map_err(|e| e.to_string())??;

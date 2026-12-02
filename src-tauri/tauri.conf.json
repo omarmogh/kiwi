@@ -30,19 +30,6 @@
         "focusable": false
       },
       {
-        "label": "settings",
-        "title": "Kiwi Settings",
-        "url": "index.html#settings",
-        "width": 780,
-        "height": 600,
-        "minWidth": 640,
-        "minHeight": 460,
-        "resizable": true,
-        "visible": false,
-        "create": false,
-        "center": true
-      },
-      {
         "label": "spotlight",
         "title": "Kiwi Spotlight",
         "url": "index.html#spotlight",
@@ -76,10 +63,10 @@
       },
       {
         "label": "tools",
-        "title": "Kiwi Toolbox",
+        "title": "Kiwi",
         "url": "index.html#tools",
-        "width": 440,
-        "height": 660,
+        "width": 480,
+        "height": 700,
         "transparent": true,
         "decorations": false,
         "shadow": false,

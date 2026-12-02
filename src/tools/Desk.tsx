@@ -1,10 +1,12 @@
-// Scope, Shade, Spaces and Clip: small desk tools that work on the rest of
+// Scope, Shade (night light and tunnel vision), Spaces and Clip: small desk tools that work on the rest of
 // the screen. The heavy lifting is in src-tauri/src/lens.rs and desk.rs;
 // nothing here polls or runs while the tab is closed.
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
 import { Px } from "../shared/Px";
+import { NightLight } from "../settings/Night";
+import { ToastView, useSettings } from "../settings/parts";
 
 type Lens = { shade: boolean; dim: number; strip: boolean; stripH: number; guides: [boolean, number][]; measure: string };
 const LENS0: Lens = { shade: false, dim: 55, strip: false, stripH: 90, guides: [], measure: "" };
@@ -101,16 +103,13 @@ export function Scope() {
 
 export function Shade() {
   const [lens, set] = useLens();
-  const [night, setNight] = useState(false);
-  useEffect(() => {
-    if (!inTauri) return;
-    let off: (() => void) | undefined;
-    call<boolean>("night_on").then(setNight);
-    listen<boolean>("night://state", (e) => setNight(e.payload)).then((u) => (off = u));
-    return () => off?.();
-  }, []);
+  const { st, set: setSetting, setMany, toast } = useSettings();
   return (
     <>
+      <div className="cfg inline">
+        <NightLight st={st} set={setSetting} setMany={setMany} />
+        <ToastView toast={toast?.kind === "error" ? toast : null} />
+      </div>
       <h3>Tunnel vision</h3>
       <Toggle on={lens.shade} set={(v) => set({ shade: v })}>Dim everything except the window you're working in. Switch windows and the light follows.</Toggle>
       {lens.shade && (
@@ -120,9 +119,6 @@ export function Shade() {
           <span className="small">{lens.dim}%</span>
         </label>
       )}
-      <div className="sp" />
-      <h3>Night tint</h3>
-      <Toggle on={night} set={() => call("night_toggle")}>A warm amber layer over bright pages. Colour, strength and a sunset schedule are in Settings, under Night.</Toggle>
       <div className="sp" />
       <p className="small muted">Both are see-through to clicks and cost almost nothing: Kiwi checks the active window five times a second, only while tunnel vision is on.</p>
     </>

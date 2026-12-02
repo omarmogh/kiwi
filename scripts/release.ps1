@@ -3,13 +3,19 @@
   through latest.json and offer "Update and restart" in Settings.
 
     .\scripts\release.ps1 -Version 0.2.0 -Notes "Say 'Kiwi' to interrupt him."
+    .\scripts\release.ps1 -Notes "Fixes the toolbox crash." -Urgent
+
+  Without -Version it bumps the last number (0.3.1 -> 0.3.2).
+  -Urgent: installed copies check every hour and open Settings on the update
+  as soon as they see it, instead of just mentioning it.
 
   Builds locally and signs with the updater key in ~\.kiwi-release (never
   committed, never uploaded). Needs: gh signed in, Rust, Node.
 #>
 param(
-  [Parameter(Mandatory)][string]$Version,
-  [string]$Notes = "Bug fixes and improvements."
+  [string]$Version,
+  [string]$Notes = "Bug fixes and improvements.",
+  [switch]$Urgent
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -27,6 +33,13 @@ function Set-Version($path, $pattern, $with) {
   [IO.File]::WriteAllText($path, ([IO.File]::ReadAllText($path) -replace $pattern, $with), $utf8)
 }
 $conf = Join-Path $root "src-tauri\tauri.conf.json"
+if (-not $Version) {
+  $cur = [regex]::Match([IO.File]::ReadAllText($conf), '"version":\s*"(\d+)\.(\d+)\.(\d+)"')
+  if (-not $cur.Success) { throw "Couldn't read the current version; pass -Version." }
+  $Version = "$($cur.Groups[1].Value).$($cur.Groups[2].Value).$([int]$cur.Groups[3].Value + 1)"
+  Write-Host "Releasing $Version"
+}
+if ($Urgent -and $Notes -notmatch '^\s*URGENT') { $Notes = "URGENT: $Notes" }
 Set-Version $conf '(?m)^(\s*"version":\s*)"[^"]+"' "`$1`"$Version`""
 $pkg = Join-Path $root "package.json"
 Set-Version $pkg '(?m)^(\s*"version":\s*)"[^"]+"' "`$1`"$Version`""

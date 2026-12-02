@@ -26,6 +26,10 @@ export function PublicUpdates() {
     if (!inTauri) return;
     import("@tauri-apps/api/app").then((a) => a.getVersion()).then(setVersion).catch(() => {});
     void check(true);
+    // Settings may already be on this page when an urgent update lands.
+    let off: (() => void) | undefined;
+    import("@tauri-apps/api/event").then(({ listen }) => listen("kiwi://update-urgent", () => void check(true)).then((u) => (off = u)));
+    return () => off?.();
   }, []);
 
   async function check(quiet = false) {

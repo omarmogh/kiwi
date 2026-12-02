@@ -2479,6 +2479,9 @@ async function connectTauri() {
   await listen<string>("kiwi://update", (e) => {
     if (visible && !staring) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
   });
+  await listen<string>("kiwi://update-urgent", (e) => {
+    if (visible && !staring) say(`An important fix is out (Kiwi ${e.payload}). Press Update in Settings.`, 8);
+  });
   await listen<Perch>("kiwi://perch", (e) => {
     if (!visible || onPhone) return;
     if (e.payload.why === "stare") staring = true;

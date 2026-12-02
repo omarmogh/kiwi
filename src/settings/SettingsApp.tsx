@@ -174,7 +174,7 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
         )}
       </Card>
       <Card title="Prayer times">
-        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "“It's Asr time”, and 15 minutes before a prayer's time runs out, a heads-up." : "Pick your city first."}>
+        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "When each prayer's time starts, and 15 minutes before it runs out." : "Pick your city first."}>
           <Switch on={st.prayer && !!st.place} set={(v) => set("prayer", v)} disabled={!st.place} />
         </Row>
         {st.place && (
@@ -183,12 +183,6 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
               <select value={st.prayerMethod} onChange={(e) => set("prayerMethod", e.target.value)}>
                 <option value="auto">Auto: {METHODS[countryMethod(st.place.country)].name}</option>
                 {(Object.keys(METHODS) as MethodId[]).map((m) => <option key={m} value={m}>{METHODS[m].name}</option>)}
-              </select>
-            </Row>
-            <Row title="Asr" desc="When a shadow is once (most schools) or twice (Hanafi) its length.">
-              <select value={st.prayerHanafi ? "h" : "s"} onChange={(e) => set("prayerHanafi", e.target.value === "h")}>
-                <option value="s">Standard</option>
-                <option value="h">Hanafi</option>
               </select>
             </Row>
             {today && (

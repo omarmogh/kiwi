@@ -29,6 +29,9 @@ pub fn show(app: &AppHandle, at: PhysicalPosition<f64>) {
                 Err(_) => return,
             },
         };
+        // "Close pinned snips" only shows while something is pinned; the menu shrinks to fit.
+        let pins = app.webview_windows().keys().any(|l| l.starts_with("pin-"));
+        let _ = w.set_size(tauri::LogicalSize::new(W, if pins { H } else { H - 28.0 }));
         let Ok(sz) = w.outer_size() else { return };
         let (sw, sh) = (sz.width as i32, sz.height as i32);
         // Bottom-right corner at the cursor (the tray is usually bottom-right),
@@ -42,7 +45,7 @@ pub fn show(app: &AppHandle, at: PhysicalPosition<f64>) {
             y = y.clamp(ay, (ay + ah - sh).max(ay));
         }
         let _ = w.set_position(PhysicalPosition::new(x, y));
-        let _ = app.emit_to("traymenu", "traymenu://open", ());
+        let _ = app.emit_to("traymenu", "traymenu://open", pins);
         let _ = w.show();
         let _ = w.set_focus();
     });

@@ -8,11 +8,12 @@ import { call, Card, inTauri, Row, Slider, Switch, type SetSetting } from "./par
 
 type Look = Pick<Settings, "nightKelvin" | "nightStrength" | "nightDim">;
 
+// The strongest preset stops at 45%: past that is too much for most nights. Fine-tune goes further.
 const PRESETS: [name: string, when: string, look: Look][] = [
-  ["Evening", "Lamps on, still working", { nightKelvin: 3400, nightStrength: 25, nightDim: 0 }],
-  ["Reading", "Long PDFs after dark", { nightKelvin: 2700, nightStrength: 40, nightDim: 0 }],
-  ["Late night", "Past midnight", { nightKelvin: 2100, nightStrength: 55, nightDim: 15 }],
-  ["Lights off", "Dark room, sleepy eyes", { nightKelvin: 1700, nightStrength: 65, nightDim: 35 }],
+  ["Evening", "Lamps on, still working", { nightKelvin: 3400, nightStrength: 15, nightDim: 0 }],
+  ["Reading", "Long PDFs after dark", { nightKelvin: 2700, nightStrength: 25, nightDim: 0 }],
+  ["Late night", "Past midnight", { nightKelvin: 2100, nightStrength: 35, nightDim: 10 }],
+  ["Lights off", "Dark room, sleepy eyes", { nightKelvin: 1700, nightStrength: 45, nightDim: 25 }],
 ];
 const same = (a: Look, b: Settings) => a.nightKelvin === b.nightKelvin && a.nightStrength === b.nightStrength && a.nightDim === b.nightDim;
 const kTrack = `linear-gradient(90deg,${[1200, 2000, 2800, 3600, 4400, 5200, 6500].map((k) => `rgb(${kelvinRgb(k).join(",")})`).join(",")})`;
@@ -94,7 +95,7 @@ export function NightLight({ st, set, setMany }: { st: Settings; set: SetSetting
             <option value="custom">Set hours</option>
           </select>
         </Row>
-        {st.nightSchedule === "sun" && !st.weatherCity && <Row title="" desc="Pick your city in Settings, Wellbeing, for exact sunset times; until then it's a guess from your time zone." />}
+        {st.nightSchedule === "sun" && !st.place && !st.weatherCity && <Row title="" desc="Pick your city in Settings, Wellbeing, for exact sunset times; until then it's a guess from your time zone." />}
         {st.nightSchedule === "custom" && (
           <Row title="Hours">
             <span className="nl-hours">

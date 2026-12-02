@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiwi, a study parrot for your desktop</title>
-<meta name="description" content="Kiwi is a tiny pixel parrot that lives on your Windows desktop: talk to him, ask about your own textbooks, and let him run timers, music and apps. Free, and private by default.">
+<meta name="description" content="Kiwi is a tiny pixel parrot that lives on your Windows desktop with a full study toolbox, Spotlight search, a PDF reader and a phone companion. Free, offline and private.">
 <meta property="og:title" content="Introducing Kiwi">
 <meta property="og:description" content="A tiny parrot that studies with you. Free for Windows.">
 <link rel="icon" href="img/rest.png">
@@ -85,6 +85,8 @@ p.lede b { color: var(--fg); font-weight: 600; }
 .split { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
 .split.flip > :first-child { order: 2; }
 .shot { width: 100%; border-radius: 22px; border: 1px solid #ffffff1a; box-shadow: 0 40px 120px -30px #5fd06833, 0 20px 60px #000; display: block; }
+.phones { display: flex; gap: 18px; justify-content: center; }
+.phones img { width: 46%; max-width: 230px; border-radius: 28px; border: 1px solid #ffffff1a; box-shadow: 0 40px 120px -30px #5fd06833, 0 20px 60px #000; }
 .shot.narrow { max-width: 420px; margin: 0 auto; }
 
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; }
@@ -155,9 +157,9 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
 <nav id="nav">
   <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwi</a>
   <div class="links">
-    <a href="#talk">Voice</a>
-    <a href="#books">Books</a>
-    <a href="#helps">Helps</a>
+    <a href="#toolbox">Toolbox</a>
+    <a href="#phone">Phone</a>
+    <a href="#find">Find</a>
     <a href="#free">Free</a>
     <a class="btn small" href="#download">Download</a>
   </div>
@@ -174,66 +176,67 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
     <div class="tag" id="tag">A tiny parrot that studies with you.</div>
     <div class="cta" id="cta">
       <a class="btn" href="#download">Download for Windows</a>
-      <a class="link-arrow" href="#talk">See what he does</a>
+      <a class="link-arrow" href="#toolbox">See what he does</a>
     </div>
   </div>
   <div class="scroll-hint">Scroll</div>
 </header>
 
-<!-- ============ Voice ============ -->
-<section id="talk">
+<!-- ============ Toolbox ============ -->
+<section id="toolbox">
   <div class="wrap split">
     <div>
-      <div class="eyebrow reveal">Talk to him</div>
-      <h2 class="reveal d1">Just say it.</h2>
-      <p class="lede reveal d2">Hold <kbd>Ctrl</kbd> and click Kiwi, then talk. He hears you, thinks, and answers out loud.
-        <b>Speech recognition and his voice run on your computer</b>, so he still talks with the Wi-Fi off.
-        Keep holding to open the chat instead. If he rambles, just say <b>"Kiwi"</b> and he stops to listen.</p>
-      <ul class="quote-list reveal d3">
-        <li>"Set a timer for 25 minutes."</li>
-        <li>"What's the mechanism of metformin?"</li>
-        <li>"Kiwi, stop. Explain it simpler."</li>
-      </ul>
-    </div>
-    <img class="shot narrow reveal d2" src="img/shot-chat.png" alt="Kiwi's chat window" loading="lazy">
-  </div>
-</section>
-
-<!-- ============ Books ============ -->
-<section id="books">
-  <div class="wrap">
-    <div class="eyebrow reveal">Your books, cited</div>
-    <h2 class="reveal d1">Answers from the pages<br>you actually study.</h2>
-    <p class="lede reveal d2">Add your own textbooks and notes (PDF, EPUB, TXT, Markdown). Kiwi indexes them on your computer,
-      looks up the matching passages before he answers, and <b>tells you the page</b>. Ask him to
-      <b>"open cystic fibrosis in First Aid"</b> and the book opens right on that page.</p>
-    <div class="grid">
-      <div class="card reveal"><img class="ic px" src="img/prop-book.png" alt=""><h3>Indexed locally</h3><p>Your books never leave your computer. Search runs on your own CPU.</p></div>
-      <div class="card reveal d1"><img class="ic px" src="img/prop-note.png" alt=""><h3>Real page numbers</h3><p>Citations use the printed page numbers, not the PDF's, so they match your copy.</p></div>
-      <div class="card reveal d2"><img class="ic px" src="img/prop-heart.png" alt=""><h3>Open at the topic</h3><p>Works with Acrobat, SumatraPDF, Edge and Chrome, straight to the page.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- ============ Helps ============ -->
-<section id="helps">
-  <div class="wrap split flip">
-    <div>
-      <div class="eyebrow reveal">Does things for you</div>
-      <h2 class="reveal d1">Less clicking.<br>More studying.</h2>
-      <p class="lede reveal d2">Timers, reminders, alarms. "Play some lo-fi" and it plays on Spotify (or YouTube).
-        Opens and closes apps, checks the weather, searches the web. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd>,
-        draw a box around a question on screen, and ask about it. Anything risky, like closing an app with unsaved work, he asks first.</p>
-      <p class="lede reveal d2">A little live island pops up next to him while something is running: your Pomodoro, a timer, the stopwatch,
-        or the song that's playing, with album art and controls. Click it to open the full widget.
-        <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> opens his toolbox: Pomodoro, stopwatch, timers, tasks, flashcards with spaced repetition,
-        notes, 20 medical calculators, lab and unit converters, exam countdowns and ambient sounds.</p>
+      <div class="eyebrow reveal">His toolbox</div>
+      <h2 class="reveal d1">Every study tool.<br>One shortcut.</h2>
+      <p class="lede reveal d2">Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd>. Pomodoro with stats and streaks, stopwatch, timers and reminders,
+        tasks, <b>spaced-repetition flashcards</b> (with a read-only Anki bridge), notes, <b>medical calculators</b>, a lab and unit converter,
+        exam countdowns, a calendar, ambient sounds made on your PC, the snip Vault, an image Studio and PDF tools.</p>
       <p class="lede reveal d2">Now sorted into categories, with 40 new tools in <b>beta</b>: file renaming, metadata scrubbing, hashes and cleanup;
         image resize, palettes, contrast checks, an on-screen protractor, whiteboard photo cleanup, LaTeX to PNG and a plotter;
         text diff, regex lab, citations, an offline dictionary and a teleprompter; bill split, habits and passphrases;
         per-app volume, a mic check and a lecture audio clarifier.</p>
     </div>
-    <img class="shot narrow reveal d2" src="img/shot-shortcuts.png" alt="Kiwi's shortcut settings" loading="lazy">
+    <img class="shot reveal d2" src="img/tool-focus.png" alt="Pomodoro in Kiwi's toolbox" loading="lazy">
+  </div>
+  <div class="wrap">
+    <div class="grid">
+      <div class="card reveal"><img class="ic px" src="img/prop-note.png" alt=""><h3>Live island</h3><p>A little pill beside Kiwi shows your Pomodoro, timers or the song playing. Click it for full controls.</p></div>
+      <div class="card reveal d1"><img class="ic px" src="img/prop-book.png" alt=""><h3>PDF tools</h3><p>Extract, merge, photos to PDF, to images, organize, shrink and unlock. All on your computer.</p></div>
+      <div class="card reveal d2"><img class="ic px" src="img/prop-heart.png" alt=""><h3>Sounds that loop</h3><p>Rain, ocean, fireplace, fan and noise, mixed into presets like Cozy study and Deep focus.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Phone ============ -->
+<section id="phone">
+  <div class="wrap split flip">
+    <div>
+      <div class="eyebrow reveal">Phone companion</div>
+      <h2 class="reveal d1">Kiwi, on your<br>phone stand.</h2>
+      <p class="lede reveal d2">Scan a code in Settings and your phone becomes a desk clock with Kiwi on his perch. It shows your Pomodoro,
+        the song playing with controls, and lets you start timers from across the room. Tap <b>📷</b> to snap your notes or a whiteboard and the photo
+        lands in your <b>Vault, tagged #phone</b>. It all stays on your Wi-Fi: no app, no account, no cloud.</p>
+    </div>
+    <div class="phones reveal d2">
+      <img src="img/phone-0.png" alt="Phone clock with Kiwi" loading="lazy">
+      <img src="img/phone-2.png" alt="Pomodoro on the phone" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<!-- ============ Find & read ============ -->
+<section id="find">
+  <div class="wrap">
+    <div class="eyebrow reveal">Find, read, keep</div>
+    <h2 class="reveal d1">Less clicking.<br>More studying.</h2>
+    <p class="lede reveal d2"><kbd>Alt</kbd> <kbd>Space</kbd> opens <b>Spotlight</b>: apps, files, your textbooks, browser history and a dictionary in one box, instantly.
+      <b>Kiwi Reader</b> opens your PDFs with real printed page numbers. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> snips any part of the screen:
+      copy the text, pin it on top of everything, polish it in Studio, or file it in the Vault.</p>
+    <div class="grid">
+      <div class="card reveal"><img class="ic px" src="img/prop-book.png" alt=""><h3>Spotlight</h3><p>No AI, just fast lookups. Files are indexed in the background on your own CPU.</p></div>
+      <div class="card reveal d1"><img class="ic px" src="img/prop-note.png" alt=""><h3>Pins and ghost notes</h3><p>Keep a diagram floating over your lecture, or stick a note to a PDF that appears only while it's open.</p></div>
+      <div class="card reveal d2"><img class="ic px" src="img/prop-z.png" alt=""><h3>Night curtain</h3><p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> tints glaring white pages warm at 2 AM, without touching Windows settings.</p></div>
+    </div>
   </div>
 </section>
 
@@ -243,10 +246,10 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
     <div class="eyebrow reveal">Lives on your desk</div>
     <h2 class="reveal d1">Good company.<br>Never in the way.</h2>
     <p class="lede reveal d2">He sits in a corner of your screen, reads, naps, and dances when a new song starts.
-      He reminds you to drink water and sit up straight. Pet him, feed him an apple, drag him anywhere.
+      He has coffee in the morning, puts on a nightcap late at night, and reminds you to drink water and sit up straight. Pet him, feed him an apple, drag him anywhere.
       Clicks pass straight through everything around him.</p>
     <div class="moments">
-      <div class="moment reveal"><div class="scene"><img class="p px zz" src="img/prop-z.png" style="top:20px;right:30%" alt=""><img class="b px" src="img/sleep.png" alt=""></div><span>Naps between chats</span></div>
+      <div class="moment reveal"><div class="scene"><img class="p px zz" src="img/prop-z.png" style="top:20px;right:30%" alt=""><img class="b px" src="img/sleep.png" alt=""></div><span>Naps when you are away</span></div>
       <div class="moment reveal d1"><div class="scene"><img class="p px float" src="img/prop-apple.png" style="top:16px" alt=""><img class="b px" src="img/look.png" alt=""></div><span>Loves apples</span></div>
       <div class="moment reveal d2"><div class="scene"><img class="p px float" src="img/prop-note.png" style="top:16px;right:28%" alt=""><img class="b px hop" src="img/happy.png" alt=""></div><span>Dances to your music</span></div>
       <div class="moment reveal d3"><div class="scene"><img class="p px float" src="img/prop-heart.png" style="top:16px" alt=""><img class="b px" src="img/talk.png" alt=""></div><span>Says hi when you're back</span></div>
@@ -260,14 +263,13 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
     <div>
       <div class="eyebrow reveal">Free, private, yours</div>
       <div class="big-zero reveal d1">$0</div>
-      <p class="lede reveal d2">No subscription, no account. Online he uses the <b>free tiers</b> of Gemini, Groq and OpenRouter with your own keys,
-        and when a free limit runs out he switches by himself, all the way down to a <b>fully offline model</b> through Ollama.
-        Keys are kept in Windows Credential Manager, settings stay on your computer.</p>
+      <p class="lede reveal d2">No subscription, no account, no keys. Everything runs <b>on your computer</b>, and your notes, snips and settings never leave it.
+        Light enough for a thin laptop, and it works with the Wi-Fi off.</p>
       <div class="pill-row reveal d3">
-        <span class="pill">Offline voice</span><span class="pill">Local book search</span><span class="pill">Works without internet</span><span class="pill">Source on GitHub</span>
+        <span class="pill">Works offline</span><span class="pill">No account</span><span class="pill">No tracking</span><span class="pill">Source on GitHub</span>
       </div>
     </div>
-    <img class="shot narrow reveal d2" src="img/shot-voice.png" alt="Kiwi's voice settings" loading="lazy">
+    <img class="shot reveal d2" src="img/tool-sounds.png" alt="Ambient sounds in Kiwi's toolbox" loading="lazy">
   </div>
 </section>
 
@@ -277,10 +279,13 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
     <h2 class="reveal" style="text-align:center">Take a look.</h2>
   </div>
   <div class="gallery reveal d1">
-    <figure><img src="img/shot-chat.png" alt="" loading="lazy"><figcaption>The chat window</figcaption></figure>
-    <figure><img src="img/shot-shortcuts.png" alt="" loading="lazy"><figcaption>Shortcuts you can change</figcaption></figure>
-    <figure><img src="img/shot-voice.png" alt="" loading="lazy"><figcaption>Voice, on your device</figcaption></figure>
-    <figure><img src="img/shot-parrot.png" alt="" loading="lazy"><figcaption>His habits, your call</figcaption></figure>
+    <figure><img src="img/tool-focus.png" alt="" loading="lazy"><figcaption>Pomodoro with streaks</figcaption></figure>
+    <figure><img src="img/phone-0.png" alt="" loading="lazy"><figcaption>Your phone as a desk clock</figcaption></figure>
+    <figure><img src="img/tool-timer.png" alt="" loading="lazy"><figcaption>Timers in one tap</figcaption></figure>
+    <figure><img src="img/phone-1.png" alt="" loading="lazy"><figcaption>Music controls on the phone</figcaption></figure>
+    <figure><img src="img/tool-pdf.png" alt="" loading="lazy"><figcaption>PDF tools, offline</figcaption></figure>
+    <figure><img src="img/tool-calendar.png" alt="" loading="lazy"><figcaption>Calendar</figcaption></figure>
+    <figure><img src="img/tool-sounds.png" alt="" loading="lazy"><figcaption>Ambient sounds</figcaption></figure>
   </div>
 </section>
 
@@ -296,16 +301,16 @@ footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--
     </div>
     <div class="steps">
       <div class="card reveal"><div class="n">1</div><h3>Install</h3><p>Run the installer. Windows may say <b>"Windows protected your PC"</b> because Kiwi is new and unsigned: click <b>More info</b>, then <b>Run anyway</b>.</p></div>
-      <div class="card reveal d1"><div class="n">2</div><h3>Give him a voice</h3><p>In Settings, press <b>Download voice models</b> (730 MB, once). It waits for unmetered Wi-Fi so it won't eat your data.</p></div>
-      <div class="card reveal d2"><div class="n">3</div><h3>Add a free key</h3><p>Paste a free Gemini or Groq key in Settings for the smartest answers, or install Ollama to stay fully offline.</p></div>
+      <div class="card reveal d1"><div class="n">2</div><h3>Say hi</h3><p>Kiwi lands in a corner of your screen. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> for the toolbox or <kbd>Alt</kbd> <kbd>Space</kbd> to search. Right-click him for Settings.</p></div>
+      <div class="card reveal d2"><div class="n">3</div><h3>Pair your phone</h3><p>Optional: in Settings → Phone, scan the code with your phone's camera while both are on the same Wi-Fi.</p></div>
     </div>
-    <p class="reqs reveal">Windows 10 or 11, 64-bit · 8 GB RAM (16 GB recommended) · about 2 GB of disk with voice models<br>
+    <p class="reqs reveal">Windows 10 or 11, 64-bit · runs comfortably on a thin laptop<br>
       Kiwi checks for updates by himself and tells you when a new version is out. <a href="#" id="all-releases">All releases and notes</a></p>
   </div>
 </section>
 
 <footer>
-  Kiwi is a free study companion. Not affiliated with any textbook publisher or AI provider.<br>
+  Kiwi is a free study companion. Not affiliated with any textbook publisher.<br>
   <a href="#" id="src-link">Source on GitHub</a>
 </footer>
 

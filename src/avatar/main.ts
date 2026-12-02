@@ -122,7 +122,7 @@ const props = {
   candy: null as null | { x: number; y: number },
 };
 /** Chubby Kiwi (three candies in half an hour): until when, and the gym reps so far. */
-let chubby: null | { until: number; reps: number } = null;
+let chubby: null | { until: number; reps: number; target: number } = null;
 /** How he looks while chubby or buff; null = his usual self. */
 let fat: null | { face: FatFace; arms: FatArms; rot: number; dx: number; dy: number; buff: number | null } = null;
 /** Where the ball was last drawn (art px), for clicks and the bubble. */
@@ -1893,7 +1893,7 @@ async function scorch() {
 // cookie, spends the last minute curling dumbbells, then a glow-up.
 
 let chubbyMs = 5 * 60000;
-const GYM_MS = 60000;
+const GYM_MS = 45000;
 const candies: number[] = [];
 const FAT_JOBS = new Set<() => Promise<void>>([chubbyTime, fatJiggle]);
 
@@ -1952,7 +1952,7 @@ async function becomeChubby() {
   for (let i = 0; i < 6; i++) addFx("huff", kiwi.x + 12 + rand(-12, 12), kiwi.y + rand(0, 16), -0.4, 7);
   sfx.huff();
   fat = { face: "closed", arms: "rest", rot: 0, dx: 0, dy: 0, buff: null };
-  chubby = { until: Date.now() + chubbyMs, reps: 0 };
+  chubby = { until: Date.now() + chubbyMs, reps: 0, target: Math.round(rand(16, 20)) };
   sfx.thud();
   dirty();
   await wait(900);
@@ -2046,15 +2046,15 @@ async function gym() {
     say("Gym time.", 2.5);
     await wait(2000);
   }
-  while (chubby && Date.now() < chubby.until) {
+  while (chubby && chubby.reps < chubby.target) {
     setFat({ arms: "up", face: "strain" });
     sfx.huff();
     if (Math.random() < 0.5) addFx("drop", fatBox.x + rand(4, fatBox.w - 6), fatBox.y + 2, 0.5, 6);
-    await wait(700);
+    await wait(900);
     setFat({ arms: "down", face: "open" });
     chubby!.reps++;
-    say(chubby!.reps % 10 ? String(chubby!.reps) : `${chubby!.reps}!!`, 0.9);
-    await wait(800);
+    say(chubby!.reps === chubby!.target ? `${chubby!.reps}!!` : String(chubby!.reps), 0.9);
+    await wait(1000);
   }
   await glowUp();
 }

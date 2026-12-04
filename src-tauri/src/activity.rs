@@ -5,7 +5,8 @@
 //!   Anki...) starts or stops, so Kiwi scribbles along on his notepad.
 //! - `kiwi://stretch`: you've worked `break_minutes` without a 5-minute
 //!   break. Once per stretch of work, never twice in a row.
-//! - `kiwi://welcome`: you came back from that break.
+//! - `kiwi://welcome` (minutes away): you came back from that break, or
+//!   from 30+ minutes away (lunch, a lecture, the night).
 //!
 //! Plain utility: nothing here touches the AI modules.
 
@@ -22,6 +23,8 @@ const NOTE_APPS: [&str; 7] = ["winword", "notion", "anki", "obsidian", "onenote"
 const TICK: Duration = Duration::from_millis(500);
 /// A break: this long without any input.
 const BREAK_MS: u64 = 5 * 60 * 1000;
+/// Away long enough for a proper hello.
+const AWAY_MS: u64 = 30 * 60 * 1000;
 /// Samples (500 ms) looked at for typing: 4 s.
 const WINDOW: usize = 8;
 
@@ -47,9 +50,13 @@ fn watch(app: AppHandle) {
     let mut since: Option<Instant> = None;
     let mut nudged = false;
     let mut on_break = false;
+    // The longest idle seen in this absence.
+    let mut away_ms = 0u64;
 
     loop {
-        thread::sleep(TICK);
+        // Unplugged or out of sight for a fullscreen app: look less often.
+        let slow = crate::context::on_battery() || crate::context::quiet();
+        thread::sleep(if slow { TICK * 3 } else { TICK });
         let idle = sys::idle_ms();
         let pos = sys::cursor();
         // New input since the last look, and the mouse stayed put: keys.
@@ -77,16 +84,20 @@ fn watch(app: AppHandle) {
 
         // Breaks.
         if idle >= BREAK_MS {
+            away_ms = away_ms.max(idle);
             since = None;
             if nudged {
                 on_break = true;
             }
             continue;
         }
-        if on_break && idle < 2000 {
+        if (on_break || away_ms >= AWAY_MS) && idle < 2000 {
             on_break = false;
             nudged = false;
-            let _ = app.emit("kiwi://welcome", ());
+            let _ = app.emit("kiwi://welcome", away_ms / 60_000);
+        }
+        if idle < 2000 {
+            away_ms = 0;
         }
         let start = *since.get_or_insert_with(|| Instant::now() - Duration::from_millis(idle));
         let mins = break_minutes(&app);

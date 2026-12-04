@@ -5,7 +5,7 @@ import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
 import {
   bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
-  BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HELD_BOOK_AT, HIT, NIGHTCAP_AT,
+  BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
   PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
@@ -115,7 +115,6 @@ const props = {
   ball: null as null | { x: number },
   phone: null as null | number, // frame while he texts
   glass: null as null | { x: number; level: number },
-  mug: null as null | { x: number },
   pad: null as null | { x: number; page: number },
   balloon: null as null | { x: number; y: number; sway: number },
   /** The cloud he climbs down from, and how far its rope reaches (art px). */
@@ -133,6 +132,8 @@ let fatBox = { x: 0, y: 0, w: 0, h: 0 };
 const wear = {
   glasses: false,
   book: null as null | { cover: string; open: boolean; page: number },
+  /** A mug in his wing: coffee or tea, at his chest or up at his beak. */
+  cup: null as null | { tea: boolean; sip: boolean },
 };
 let fx: Fx[] = [];
 /** The stick at a screen edge while he's away on it (art pixels; `off` 1 = tucked away). */
@@ -180,6 +181,12 @@ function watchDpr() {
 watchDpr();
 
 let frame = 0;
+/** On battery: effects and the music nod tick slower. */
+let saver = false;
+function setSaver(on: boolean) {
+  saver = on;
+  if (listening) onPlaying(true);
+}
 // Before the first frame: his colours, and a repaint if another window changes them.
 wearSkin(() => dirty());
 
@@ -189,6 +196,7 @@ function dirty() {
 
 function shownPose(): Pose {
   const p = { ...kiwi.pose };
+  p.hy += bob;
   if (kiwi.blink && p.eyes === "open") p.eyes = "closed";
   return p;
 }
@@ -207,11 +215,12 @@ function paintScene() {
     const e = edge;
     paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip);
   }
+  const lamp = atHome && deskLife ? lampState() : null;
+  if (lamp) paintLamp(lamp === "on");
   if (atHome && props.book) paint(ctx, props.book.page ? PROPS.book2 : PROPS.book, props.book.x, SH - 5);
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
   if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
-  if (props.mug) paint(ctx, PROPS.mug, props.mug.x, SH - 5, flip);
   if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, false);
   if (!kiwi.hidden && phoenix) {
@@ -312,10 +321,17 @@ function paintWear() {
   const p = shownPose();
   const b = wear.book;
   if (b) paintOn(recolor(b.open ? (b.page ? PROPS.book2 : PROPS.book) : CLOSED_BOOK, b.cover), HELD_BOOK_AT.x, HELD_BOOK_AT.y);
+  const c = wear.cup;
+  if (c) {
+    const at = c.sip ? HELD_CUP_AT.sip : HELD_CUP_AT.rest;
+    paintOn(c.tea ? PROPS.tea : PROPS.mug, at.x + p.hx * (c.sip ? 1 : 0), at.y + (c.sip ? p.hy : 0));
+    paintOn(WING_GRIP, at.x - 1, at.y + 2 + (c.sip ? p.hy : 0));
+  }
   const teaching = tourActive();
   if (wear.glasses || teaching) paintOn(glasses(p.eyes), GLASSES_AT.x + p.hx, GLASSES_AT.y + p.hy);
+  if (listening && !teaching) paintOn(HEADPHONES, HEADPHONES_AT.x + p.hx, HEADPHONES_AT.y + p.hy);
   if (teaching) paintOn(GRADCAP, GRADCAP_AT.x + p.hx, GRADCAP_AT.y + p.hy);
-  else if (isNight()) paintOn(PROPS.cap, NIGHTCAP_AT.x + p.hx, NIGHTCAP_AT.y + p.hy);
+  else if (isNight() && !listening) paintOn(PROPS.cap, NIGHTCAP_AT.x + p.hx, NIGHTCAP_AT.y + p.hy);
   // The stick points up at the card, or out at you while he waits for you to try something.
   if (teaching) {
     const at = tourWaits() ? "out" : "up";
@@ -443,7 +459,7 @@ let fxTimer = 0;
 function addFx(kind: string, x: number, y: number, vy = -0.6, life = 10, vx = 0) {
   fx.push({ kind, x, y, vx, vy, life });
   dirty();
-  if (!fxTimer) fxTimer = window.setInterval(stepFx, 120);
+  if (!fxTimer) fxTimer = window.setInterval(stepFx, saver ? 200 : 120);
 }
 function stepFx() {
   for (const f of fx) {
@@ -1103,31 +1119,87 @@ function isNight() {
 }
 
 let lastCoffee = 0;
+/** Waking up: a big two-wing stretch on tiptoe, a shake, a happy chirp. */
+async function morningStretch() {
+  if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  for (let i = 0; i < 2; i++) {
+    kiwi.y = GROUND_Y - 2;
+    setPose({ eyes: "closed", beak: "open", hy: -2, wings: "up" });
+    await wait(900);
+    kiwi.y = GROUND_Y;
+    setPose({ eyes: "closed", wings: "down" });
+    await wait(400);
+  }
+  for (let i = 0; i < 4; i++) {
+    setPose({ eyes: "closed", fluff: true, hx: i % 2 ? 1 : -1 });
+    await wait(110);
+  }
+  sfx.chirp();
+  setPose({ eyes: "happy" });
+  await wait(1500);
+  setPose({});
+  await sit(rand(6000, 12000));
+}
+
+/** A warm drink held in his wing: sips, a happy sigh, the odd yawn. Tea in the evening. */
 async function coffee() {
   lastCoffee = Date.now();
-  const x = clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 4, kiwi.face > 0 ? SW - 28 : MAX_X);
-  await walkTo(x);
-  const mx = clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 18 : Math.round(kiwi.x) - 2, 1, SW - 8);
-  props.mug = { x: mx };
+  if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
+  const tea = new Date().getHours() >= 15;
+  wear.cup = { tea, sip: false };
   dirty();
-  const steam = window.setInterval(() => addFx("huff", mx + 2, SH - 9, -0.25, 7), 1600);
+  const cupX = () => headTop().x + kiwi.face * 6;
+  const steam = window.setInterval(() => {
+    if (wear.cup && !wear.cup.sip) addFx("huff", cupX(), kiwi.y + 9, -0.25, 7);
+  }, 1500);
   try {
-    for (let sip = 0; sip < Math.round(rand(3, 5)); sip++) {
-      await wait(rand(4000, 9000));
-      setPose({ beak: "open", hy: 2, hx: 1, eyes: "closed" });
+    const sips = Math.round(rand(3, 5));
+    for (let i = 0; i < sips; i++) {
+      await wait(rand(3500, 8000));
+      // Up to the beak, eyes closed, a slow sip.
+      wear.cup.sip = true;
+      setPose({ beak: "open", hy: 1, eyes: "closed" });
       sfx.sip();
-      await wait(500);
-      setPose({ eyes: "happy" });
+      await wait(700);
+      wear.cup.sip = false;
+      setPose({ eyes: "happy", fluff: i === sips - 1 });
+      if (Math.random() < 0.35) addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 8);
       await wait(900);
       setPose({});
     }
     await wait(rand(3000, 6000));
   } finally {
     clearInterval(steam);
-    props.mug = null;
+    wear.cup = null;
     dirty();
   }
 }
+
+/** The desk lamp: lit from dusk till he turns in, off for a while after 1 AM. */
+const LAMP_X = SW - 10;
+function lampState(): "on" | "off" | null {
+  const h = new Date().getHours();
+  if (h >= 17 || h < 1) return "on";
+  if (h < 5) return "off";
+  return null;
+}
+
+function paintLamp(on: boolean) {
+  const y = SH - PROPS.lamp.length;
+  if (on) {
+    // A warm pool of light, in soft pixel rings.
+    for (const [r, a] of [[14, 0.06], [10, 0.08], [6, 0.1]] as const) {
+      ctx.fillStyle = `rgba(255, 214, 120, ${a})`;
+      ctx.beginPath();
+      ctx.arc(LAMP_X + 4.5, y + 4, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  paint(ctx, on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
+}
+
+/** Things he says when he finally gives in to sleep. */
+const YAWNS = ["Still up? One last chapter?", "*yawn* ...I'm not tired.", "Bedtime soon? For you, I mean.", "My feathers are sleepy.", "Night owl mode: ON. Barely."];
 
 /** The evening's date, so 23:30 and 2 AM count as the same night. */
 function nightKey() {
@@ -1156,7 +1228,7 @@ async function yawn() {
   await wait(1200);
   setPose({ eyes: "closed", fluff: true });
   await wait(500);
-  say("Still up? One last chapter?", 4, true);
+  say(pick(YAWNS), 4, true);
   setPose({ eyes: "happy" });
   await wait(2500);
   setPose({});
@@ -1227,15 +1299,25 @@ async function stretchNudge() {
   await sit(rand(8000, 15000));
 }
 
-function onWelcome() {
-  if (!away()) run(welcomeHop);
+function onWelcome(mins = 0) {
+  if (!away() && !chubby && !phoenix) run(() => welcomeHop(mins));
 }
 
-async function welcomeHop() {
+/** What he says when you're back: depends on the hour and how long you were gone. */
+function welcomeLine(mins: number) {
+  const h = new Date().getHours();
+  if (mins >= 240 && h >= 5 && h < 12) return pick(["Good morning!", "Morning! Missed you.", "You're up! Coffee?"]);
+  if (mins >= 240) return pick(["You're back!!", "Finally! I counted every feather.", "There you are!"]);
+  if (mins >= 30 && h >= 11 && h < 15) return pick(["Good lunch?", "Back already?", "Welcome back!"]);
+  if (mins >= 30) return pick(["Back already?", "Welcome back!", "Oh hi! I kept your seat warm.", "There you are!"]);
+  return pick(["Welcome back!", "Refreshed?", "Ready again?"]);
+}
+
+async function welcomeHop(mins = 0) {
   if (edge) await returnHome();
   if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
   sfx.trill();
-  say("Welcome back!", 2.5);
+  say(welcomeLine(mins), 2.5);
   for (let i = 0; i < 3; i++) {
     setPose({ eyes: "happy", wings: "up", hy: -1 });
     kiwi.y -= 3;
@@ -1260,14 +1342,18 @@ function chooseActivity(): () => Promise<void> {
   const night = hour >= 23 || hour < 6;
   const morning = hour >= 6 && hour < 11;
   const afternoon = hour >= 12 && hour < 18;
+  const dusk = hour >= 17 && hour < 23;
   if (props.apple && Math.random() < 0.7) return snack;
   if (!deskLife) return Math.random() < (night ? 0.5 : 0.15) ? nap : () => sit();
   const options: [() => Promise<void>, number][] = [
     [() => sit(), 30],
     [stroll, 12],
     [inTauri ? edgeTrip : perchTime, 14],
-    [study, afternoon ? 26 : 14],
-    [coffee, morning && Date.now() - lastCoffee > 40 * 60000 ? 16 : 0],
+    [study, afternoon ? 26 : dusk ? 20 : 14],
+    // Coffee to start the day, tea mid-afternoon, a last cup at dusk.
+    [coffee, Date.now() - lastCoffee < 40 * 60000 ? 0 : morning ? 16 : hour >= 15 && hour < 17 ? 8 : dusk ? 3 : 0],
+    [morningStretch, morning ? 6 : 1],
+    [yawn, night ? 6 : dusk ? 2 : 0],
     [play, 7],
     [balloonRide, night ? 0 : 3],
     [ropeTrip, inTauri && !night ? 3 : 0],
@@ -1302,6 +1388,25 @@ function next() {
 
 // ---- music: a short dance at the start of a new song, or for as long as
 // you like with the Dance button on the music popup (or his menu)
+
+// Music playing: headphones on and a gentle nod to the beat.
+let listening = false;
+let bob = 0;
+let bobTimer = 0;
+function onPlaying(on: boolean) {
+  listening = on;
+  clearInterval(bobTimer);
+  bob = 0;
+  if (on) {
+    bobTimer = window.setInterval(() => {
+      // Only while he's sitting about (not mid-flight, reading aloud, etc.).
+      const calm = kiwi.where !== "air" && !jamming && !chubby && !phoenix && !kiwi.hidden;
+      bob = calm ? (bob ? 0 : 1) : 0;
+      dirty();
+    }, saver ? 900 : 480);
+  }
+  dirty();
+}
 
 let lastJam = 0;
 let jamming = false;
@@ -2194,8 +2299,7 @@ async function drinkWater() {
   addFx("drop", gx + 1, SH - 14, 0.5, 5);
   await wait(500);
   props.glass = { x: gx, level: 3 };
-  sfx.nudge();
-  say("Drink some water!", 3, true);
+  sfx.chirp(); // no words: he just drinks, and you remember to
   setPose({ eyes: "happy" });
   await wait(1100);
   try {
@@ -2221,15 +2325,23 @@ async function drinkWater() {
   await sit(rand(8000, 15000));
 }
 
+/** Posture, shown not told: a slouch, then a long, tall wing stretch. */
 async function sitUpStraight() {
   if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
   // A slouchy bird...
   setPose({ eyes: "down", hy: 2, hx: 1, fluff: true });
   await wait(1300);
-  // ...that sits up tall.
-  addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 6);
-  sfx.nudge();
-  say("Sit up straight!", 3, true);
+  // ...that stretches up as tall as he can, wings high.
+  sfx.chirp();
+  for (let i = 0; i < 3; i++) {
+    kiwi.y = GROUND_Y - 2;
+    setPose({ eyes: "closed", hy: -2, wings: "up", feet: "tuck" });
+    await wait(650);
+    kiwi.y = GROUND_Y;
+    setPose({ eyes: "happy", hy: -1, wings: "down" });
+    await wait(380);
+  }
+  kiwi.y = GROUND_Y;
   setPose({ eyes: "open", hy: -1, wings: "up" });
   await wait(700);
   setPose({ eyes: "happy", hy: -1 });
@@ -3142,11 +3254,13 @@ async function connectTauri() {
   await listen("kiwi://feed", () => feed());
   await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
   await listen("kiwi://music", () => onMusic());
+  await listen<boolean>("kiwi://playing", (e) => onPlaying(e.payload));
+  await listen<boolean>("kiwi://battery", (e) => setSaver(e.payload));
   await listen<boolean>("kiwi://dance", (e) => setDance(e.payload));
   await listen("kiwi://outside", () => closeMenu());
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
   await listen("kiwi://stretch", () => onStretch());
-  await listen("kiwi://welcome", () => onWelcome());
+  await listen<number>("kiwi://welcome", (e) => onWelcome(e.payload ?? 0));
   await listen<string>("kiwi://say", (e) => {
     if (visible && !onPhone) say(e.payload, 4);
   });
@@ -3184,7 +3298,7 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "w tour · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · k peekaboo · d dance · g feathers";
+  label.textContent = "w tour · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · j headphones · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -3193,6 +3307,7 @@ function browserDemo() {
   addEventListener("keydown", (e) => {
     if (e.key === "a") feed();
     else if (e.key === "c") giveCandy();
+    else if (e.key === "j") onPlaying(!listening);
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
     else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));

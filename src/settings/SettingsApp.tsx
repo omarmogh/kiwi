@@ -11,6 +11,7 @@ import { COUNTRIES, country, countryMethod, findPlace } from "../shared/places";
 import { hhmm, isMethod, METHODS, prayerTimes, type MethodId } from "../shared/prayer";
 import { HotkeyInput, keyLabel } from "./HotkeyInput";
 import { Updates } from "./Updates";
+import { setSoundStyle, soundStyle, SOUND_STYLES, tap, type SoundStyle } from "../avatar/sfx";
 import { PhonePairing } from "./Phone";
 import { Avatar, call, Card, inTauri, Minutes, Row, Slider, Switch, ToastView, useSettings, type Say, type SetSetting } from "./parts";
 
@@ -18,7 +19,7 @@ type Book = { id: number; title: string; path: string; pages: number; passages: 
 
 export const PAGES = [
   ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
-  ["care", "drop", "Wellbeing", "Gentle reminders in his speech bubble, and prayer times for your city."],
+  ["care", "drop", "Wellbeing", "Gentle reminders, and the city used for weather and sunset."],
   ["keys", "keys", "Shortcuts", "What's on right now, and how to change it."],
   ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
@@ -120,6 +121,7 @@ function KiwiPage({ st, set }: P) {
         <Row title="His little sounds" desc="Chirps, flaps and pops.">
           <Slider value={st.fxVolume} min={0} max={100} step={5} set={(v) => set("fxVolume", v)} fmt={(v) => `${v}%`} />
         </Row>
+        <SoundStyleRow />
       </Card>
       <Card title="Startup">
         <Row title="Start Kiwi with Windows">
@@ -131,6 +133,25 @@ function KiwiPage({ st, set }: P) {
   );
 }
 
+/** Cozy, Minimal or Mute: kept in local storage so every Kiwi window hears it at once. */
+function SoundStyleRow() {
+  const [style, setStyle] = useState<SoundStyle>(soundStyle);
+  const pick = (v: SoundStyle) => {
+    setSoundStyle(v);
+    setStyle(v);
+    if (v !== "mute") tap();
+  };
+  return (
+    <Row title="Sound style" desc="Cozy: everything. Minimal: just a soft tap for ticked tasks, a warm chord when a focus round ends, a chirp for a new best streak. Mute: none of these (alarms still ring).">
+      <span className="seg">
+        {SOUND_STYLES.map(([id, name]) => (
+          <button key={id} className={style === id ? "on" : ""} onClick={() => pick(id)}>{name}</button>
+        ))}
+      </span>
+    </Row>
+  );
+}
+
 function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) => void }) {
   const [land, setLand] = useState(st.place?.country ?? "");
   useEffect(() => setLand(st.place?.country ?? ""), [st.place?.country]);
@@ -139,8 +160,6 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
     const place = findPlace(land, city);
     setMany({ place, weatherCity: place?.city ?? "" });
   };
-  const method: MethodId = isMethod(st.prayerMethod) ? st.prayerMethod : countryMethod(st.place?.country ?? "");
-  const today = st.place && prayerTimes(new Date(), st.place.lat, st.place.lon, method, st.prayerHanafi);
   return (
     <>
       <Card title="Reminders">
@@ -155,7 +174,7 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
         </Row>
       </Card>
       <Card title="Where you are">
-        <Row title={<><Px id="home" size={18} /> City</>} desc="For the weather, sunset and prayer times. Pick the nearest one from the list.">
+        <Row title={<><Px id="home" size={18} /> City</>} desc="For the weather, sunset and prayer times (Prayers in the toolbox). Pick the nearest one.">
           <span className="place">
             <select value={land} onChange={(e) => setLand(e.target.value)}>
               <option value="">Country…</option>
@@ -171,8 +190,33 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
           <Row title="" desc={<button className="linkish" onClick={() => setMany({ place: null, weatherCity: "", prayer: false })}>Forget my city</button>} />
         )}
       </Card>
+    </>
+  );
+}
+
+/** The Prayers tool in the toolbox: today's times, the next one, and the reminder switch. */
+export function Prayers() {
+  const { st, set, toast } = useSettings();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const method: MethodId = isMethod(st.prayerMethod) ? st.prayerMethod : countryMethod(st.place?.country ?? "");
+  const today = st.place && prayerTimes(now, st.place.lat, st.place.lon, method, st.prayerHanafi);
+  const next = today && (Object.entries(today) as [string, Date][]).find(([p, d]) => p !== "Sunrise" && d > now);
+  const mins = next ? Math.round((next[1].getTime() - now.getTime()) / 60000) : 0;
+  return (
+    <div className="cfg in-tool">
+      {next && (
+        <div className="next-prayer">
+          <Px id="moon" size={22} />
+          <b>{next[0]}</b> in {mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}
+          <span className="at">{hhmm(next[1])}</span>
+        </div>
+      )}
       <Card title="Prayer times">
-        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "When each prayer's time starts, and 15 minutes before it runs out." : "Pick your city first."}>
+        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "When each prayer's time starts, and 15 minutes before it runs out." : <>Pick your city first in <b>Settings, Wellbeing</b>.</>}>
           <Switch on={st.prayer && !!st.place} set={(v) => set("prayer", v)} disabled={!st.place} />
         </Row>
         {st.place && (
@@ -193,7 +237,8 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
           </>
         )}
       </Card>
-    </>
+      <ToastView toast={toast} />
+    </div>
   );
 }
 

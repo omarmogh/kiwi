@@ -233,11 +233,15 @@ fn tick() {
             (_, true) => format!("Break's over. Here come {what}."),
             (_, false) => format!("Break's over. Start {what} when you're ready."),
         };
-        Some((text, late))
+        Some((text, late, p.phase == "focus"))
     });
-    if let Some((text, late)) = line {
+    if let Some((text, late, sprint)) = line {
         if let Some(app) = APP.get() {
             crate::show(app);
+            if sprint {
+                // A finished focus round: Kiwi gets a treat on the desk.
+                let _ = app.emit_to("main", "kiwi://sprint", ());
+            }
             let _ = app.emit_to("main", "kiwi://alarm", Alarm { id: 0, kind: "focus".into(), text, late });
             let _ = app.emit_to("island", "island://peek", "focus");
         }

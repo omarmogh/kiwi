@@ -1,3 +1,4 @@
+import { earned } from "../shared/reward";
 import { useEffect, useMemo, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
 import { Anki } from "./Anki";
@@ -299,6 +300,7 @@ function Study({ deck, cram, update, done }: { deck: Deck; cram: boolean; update
   const outcomes = card ? preview(card, retention) : null;
   const grade = (i: number) => {
     if (!card || !outcomes) return;
+    earned("card");
     if (cram) {
       // Cram leaves the schedule alone: a miss comes back at the end.
       if (inTauri) call("focus_card").catch(() => {});

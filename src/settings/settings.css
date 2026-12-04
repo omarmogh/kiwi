@@ -327,3 +327,8 @@
 .tb .cfg dl.prayers > div { border: 2px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--soft); }
 .tb .cfg dl.prayers dt { color: var(--muted); font-size: 11px; }
 .tb .cfg dl.prayers dd { margin: 0; font: 500 15px "Pixelify Sans", "Segoe UI", sans-serif; }
+
+/* The Prayers tool reuses the settings cards inside a toolbox pane. */
+.tb .cfg.in-tool { background: none; flex: none; display: block; }
+.tb .next-prayer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: 0 2px 0 var(--ink); font-size: 14px; }
+.tb .next-prayer .at { margin-left: auto; font: 600 16px/1 "Pixelify Sans", sans-serif; }

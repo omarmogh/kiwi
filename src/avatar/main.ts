@@ -6,13 +6,14 @@ import { pxImg } from "../shared/pxicons";
 import {
   bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
-  PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
+  PALETTE, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { wearSkin } from "./skins";
 import { t } from "../shared/i18n";
+import { earned, growth } from "../shared/reward";
 
 /**
  * Kiwi's patch of desk: a small transparent window above the taskbar.
@@ -110,7 +111,7 @@ const kiwi = {
 };
 const props = {
   perch: false,
-  apple: null as null | { x: number; y: number; bite: number },
+  apple: null as null | { x: number; y: number; bite: number; gold?: boolean },
   book: null as null | { x: number; page: number },
   ball: null as null | { x: number },
   phone: null as null | number, // frame while he texts
@@ -194,8 +195,22 @@ function dirty() {
   if (!frame) frame = requestAnimationFrame(paintScene);
 }
 
+/** Where the mouse is, in art px of this window, while it's near him (kiwi://look). */
+let look: { x: number; y: number } | null = null;
+
 function shownPose(): Pose {
   const p = { ...kiwi.pose };
+  // His eyes follow the mouse when it's near and he's just sitting there.
+  if (look && p.eyes === "open" && p.hx === 0 && p.hy === 0 && kiwi.where !== "air" && !phoenix) {
+    const eyeX = kiwi.x + (kiwi.face > 0 ? 12 : SIZE - 12);
+    const eyeY = kiwi.y + 6;
+    const ahead = (look.x - eyeX) * kiwi.face;
+    const dy = look.y - eyeY;
+    if (dy < -8 && Math.abs(look.x - eyeX) < 40) p.eyes = "up";
+    else if (dy > 12) p.eyes = "down";
+    if (ahead > 10) p.hx = 1;
+    else if (ahead < -14) p.hx = -1;
+  }
   p.hy += bob;
   if (kiwi.blink && p.eyes === "open") p.eyes = "closed";
   return p;
@@ -217,6 +232,7 @@ function paintScene() {
   }
   const lamp = atHome && deskLife ? lampState() : null;
   if (lamp) paintLamp(lamp === "on");
+  if (atHome && deskLife && !phoenix) paintPlant();
   if (atHome && props.book) paint(ctx, props.book.page ? PROPS.book2 : PROPS.book, props.book.x, SH - 5);
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
@@ -245,7 +261,9 @@ function paintScene() {
   if (props.candy) paint(ctx, PROPS.candy, Math.round(props.candy.x), Math.round(props.candy.y));
   if (props.apple) {
     const a = props.apple;
-    const art = [PROPS.apple, PROPS.apple1, PROPS.apple2, PROPS.apple3][a.bite];
+    const raw = [PROPS.apple, PROPS.apple1, PROPS.apple2, PROPS.apple3][a.bite];
+    // A golden apple: the treat for a finished focus round.
+    const art = a.gold ? recolor(recolor(raw, "j", "a"), "J", "A") : raw;
     paint(ctx, art, Math.round(a.x), Math.round(a.y) + 7 - art.length);
   }
   for (const f of fx) paint(ctx, PROPS[f.kind], Math.round(f.x), Math.round(f.y));
@@ -1198,6 +1216,82 @@ function paintLamp(on: boolean) {
   paint(ctx, on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
 }
 
+// ---- the desk plant: a leaf per active day (tasks, cards, focus), see shared/reward.ts
+const PLANT_X = 1;
+let plant = growth();
+const plantCache = new Map<string, string[]>();
+/** Pot plus stem, a leaf a side at a time; drooping leaves hang down. A flower at 8. */
+function plantRows(leaves: number, droop: boolean): string[] {
+  const key = `${leaves}${droop}`;
+  const hit = plantCache.get(key);
+  if (hit) return hit;
+  const h = Math.max(2, leaves + 2);
+  const g = Array.from({ length: h }, () => ".......".split(""));
+  for (let r = 1; r < h; r++) g[r][3] = "D";
+  g[0][3] = leaves >= 8 && !droop ? "h" : "l";
+  for (let k = 0; k < leaves; k++) {
+    const r = h - 2 - k;
+    const right = k % 2 === 0;
+    const near = right ? 4 : 2;
+    const far = right ? 5 : 1;
+    // A two-pixel leaf reaching up and out; a drooping one hangs down instead.
+    g[r][near] = "S";
+    g[Math.max(0, Math.min(h - 1, droop ? r + 1 : r - 1))][far] = "l";
+  }
+  const rows = [...g.map((r) => r.join("")), "ooooooo", ".owwwo.", ".omwmo.", "..ooo.."];
+  plantCache.set(key, rows);
+  return rows;
+}
+function paintPlant() {
+  const rows = plantRows(plant.leaves, plant.droop);
+  // Its own greens, whatever skin he wears.
+  paint(ctx, rows, PLANT_X, SH - rows.length, false, PALETTE);
+}
+
+/** A finished focus round: a golden apple drops on the desk and he hurries over. */
+function treat() {
+  if (props.apple || phoenix || chubby) return;
+  props.apple = { x: 0, y: -20, bite: 0, gold: true };
+  run(async () => {
+    if (home) await returnHome();
+    props.apple!.x = clamp(kiwi.x + (kiwi.face > 0 ? 22 : -13), 3, SW - 8);
+    for (let i = 1; i <= 10; i++) {
+      props.apple!.y = -8 + (SH - 7 + 8) * Math.pow(i / 10, 2);
+      dirty();
+      await wait(45);
+    }
+    props.apple!.y = SH - 7;
+    sfx.thud();
+    faceTo(props.apple!.x);
+    // Wide-eyed, wings up, two happy hops, then off he goes.
+    for (let i = 0; i < 2; i++) {
+      setPose({ eyes: "happy", wings: "up", beak: "open" });
+      kiwi.y -= 3;
+      dirty();
+      await wait(140);
+      kiwi.y += 3;
+      setPose({ eyes: "happy" });
+      await wait(160);
+    }
+    sfx.chirp();
+    await snack();
+    await sit(rand(6000, 10000));
+  }, next);
+}
+
+function onGrow(e: { first?: boolean; record?: boolean }) {
+  const before = plant.leaves;
+  plant = growth();
+  if (plant.leaves > before || e.first) addFx("heart", PLANT_X + 2, SH - 14, -0.4, 8);
+  if (e.record && visible && !phoenix) addFx("heart", headTop().x - 2, kiwi.y - 2, -0.5, 9);
+  dirty();
+}
+// A new day can droop or perk it up without a win.
+setInterval(() => {
+  plant = growth();
+  dirty();
+}, 30 * 60_000);
+
 /** Things he says when he finally gives in to sleep. */
 const YAWNS = ["Still up? One last chapter?", "*yawn* ...I'm not tired.", "Bedtime soon? For you, I mean.", "My feathers are sleepy.", "Night owl mode: ON. Barely."];
 
@@ -1301,6 +1395,22 @@ async function stretchNudge() {
 
 function onWelcome(mins = 0) {
   if (!away() && !chubby && !phoenix) run(() => welcomeHop(mins));
+  morningCheckIn();
+}
+
+/** Once a morning (5:00 to noon), the first time you're at the PC: a little check-in card in the toolbox. */
+function morningCheckIn() {
+  const d = new Date();
+  const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  if (!inTauri || d.getHours() < 5 || d.getHours() >= 12 || !tourDone() || tourActive()) return;
+  try {
+    if (localStorage.getItem("kiwi.checkin") === key) return;
+    localStorage.setItem("kiwi.checkin", key);
+  } catch {
+    return;
+  }
+  // A beat after he says hello.
+  setTimeout(() => void invoke("open_toolbox", { tab: "checkin" }), 2500);
 }
 
 /** What he says when you're back: depends on the hour and how long you were gone. */
@@ -2869,12 +2979,65 @@ async function carry() {
     }
   };
   let unlisten: (() => void) | undefined;
-  unlisten = await w.onMoved(() => {
+  const trail: { x: number; y: number; t: number }[] = [];
+  unlisten = await w.onMoved((e) => {
+    const t = performance.now();
+    trail.push({ x: e.payload.x, y: e.payload.y, t });
+    while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
+    const a = trail[0];
+    const fast = trail.length > 1 && Math.hypot(e.payload.x - a.x, e.payload.y - a.y) / Math.max(1, t - a.t) > 1.2;
     clearTimeout(settleTimer);
-    settleTimer = window.setTimeout(land, 350);
+    // Let go mid-swing: off he goes with that speed. Else the usual settle.
+    settleTimer = window.setTimeout(fast ? () => void toss(trail, land, flapper) : land, fast ? 90 : 350);
   });
   settleTimer = window.setTimeout(land, 1500);
   await w.startDragging();
+}
+
+/** Thrown: he tumbles on with the speed you let go at, bounces off the screen edges, then flies home. */
+async function toss(trail: { x: number; y: number; t: number }[], land: () => void, flapper: number) {
+  const a = trail[0];
+  const b = trail[trail.length - 1];
+  const dt = Math.max(1, b.t - a.t);
+  let vx = ((b.x - a.x) / dt) * 16;
+  let vy = ((b.y - a.y) / dt) * 16;
+  const W = await import("@tauri-apps/api/window");
+  const w = W.getCurrentWindow();
+  const [mon, size] = await Promise.all([W.currentMonitor(), w.outerSize()]);
+  if (!mon) return land();
+  clearInterval(flapper);
+  const minX = mon.position.x;
+  const minY = mon.position.y;
+  const maxX = mon.position.x + mon.size.width - size.width;
+  const maxY = mon.position.y + mon.size.height - size.height;
+  let x = b.x;
+  let y = b.y;
+  sfx.squeak();
+  for (let f = 0; f < 40 && Math.hypot(vx, vy) > 2; f++) {
+    x += vx;
+    y += vy;
+    vy += 1.2 * (window.devicePixelRatio || 1); // a little gravity
+    vx *= 0.94;
+    vy *= 0.94;
+    if (x < minX || x > maxX) {
+      x = clamp(x, minX, maxX);
+      vx = -vx * 0.55;
+      sfx.thud();
+    }
+    if (y < minY || y > maxY) {
+      y = clamp(y, minY, maxY);
+      vy = -vy * 0.55;
+      sfx.thud();
+    }
+    win = { x: Math.round(x), y: Math.round(y) };
+    void moveWindow(win.x, win.y);
+    // Tumbling: wings flail, eyes swirl between shut and wide.
+    setPose({ wings: f % 2 ? "up" : "down", feet: "tuck", eyes: f % 6 < 3 ? "closed" : "up", beak: "open" });
+    await wait(16);
+  }
+  setPose({ eyes: "cross" });
+  await wait(350);
+  land();
 }
 
 // Right-click menu, drawn in his own window in the same pixel style as the
@@ -2887,8 +3050,80 @@ type MenuItem = { label: string; icon?: string; enabled?: boolean; act: () => vo
 
 /** The menu's second page: which snack to give. */
 let snackPage = false;
+/** A file was dropped on him: the menu shows what he can do with it. */
+let dropped: string | null = null;
+
+const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif"];
+const extOf = (p: string) => (p.split(".").pop() ?? "").toLowerCase();
+
+/** Any picture the webview can draw, pinned on screen as a PNG. */
+async function pinPicture(draw: (g: CanvasRenderingContext2D, c: HTMLCanvasElement) => Promise<void>) {
+  const c = document.createElement("canvas");
+  const g = c.getContext("2d")!;
+  await draw(g, c);
+  await invoke("studio_pin", { png: c.toDataURL("image/png") });
+}
+
+async function pinFile(path: string) {
+  const buf = await invoke<ArrayBuffer>("kit_read", { path });
+  if (!buf) throw new Error("Couldn't open that picture.");
+  const img = await createImageBitmap(new Blob([buf]));
+  await pinPicture(async (g, c) => {
+    c.width = img.width;
+    c.height = img.height;
+    g.drawImage(img, 0, 0);
+  });
+}
+
+/** A Windows link file (.url) or a text file holding a link: a QR code to scan with the phone, pinned. */
+async function qrFile(path: string) {
+  const text = new TextDecoder().decode((await invoke<ArrayBuffer>("kit_read", { path })) ?? new ArrayBuffer(0));
+  const url = /^URL=(.+)$/m.exec(text)?.[1]?.trim() ?? /https?:\/\/\S+/.exec(text)?.[0];
+  if (!url) return say("No link in there.", 4, true);
+  const { default: qrcode } = await import("qrcode-generator");
+  const qr = qrcode(0, "M");
+  qr.addData(url);
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = 8;
+  await pinPicture(async (g, c) => {
+    c.width = c.height = (n + 8) * cell;
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = "#1f3d1a";
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) if (qr.isDark(r, q)) g.fillRect((q + 4) * cell, (r + 4) * cell, cell, cell);
+  });
+}
+
+function dropItems(p: string): MenuItem[] {
+  const ext = extOf(p);
+  const tryIt = (f: () => Promise<unknown>) => () => void f().catch((e) => say(String(e).replace(/^Error: /, ""), 5, true));
+  return [
+    ...(IMAGE_EXT.includes(ext) ? [{ label: t("drop.pin"), icon: "pin", act: tryIt(() => pinFile(p)) }] : []),
+    ...(ext === "url" || ext === "txt" ? [{ label: t("drop.qr"), icon: "phone", act: tryIt(() => qrFile(p)) }] : []),
+    ...(ext === "pdf" ? [{ label: t("drop.read"), icon: "book", act: () => void invoke("open_reader", { path: p }) }] : []),
+    { label: t("drop.phone"), icon: "phone", act: tryIt(async () => say(t("drop.sent", { name: (await invoke<string>("phone_send", { path: p })) ?? "it" }), 5, true)) },
+    { label: t("drop.folder"), icon: "folder", act: () => void invoke("kit_reveal", { path: p }) },
+  ];
+}
+
+/** Something dragged over him: he perks up; dropped: he catches it and offers what he can do. */
+function onDragOver(on: boolean) {
+  if (kiwi.where === "air" || phoenix) return;
+  setPose(on ? { eyes: "up", wings: "up", beak: "open" } : {});
+}
+function onDrop(paths: string[]) {
+  const p = paths[0];
+  if (!p || phoenix) return;
+  setPose({ eyes: "happy", wings: "up" });
+  sfx.chirp();
+  dropped = p;
+  showMenu();
+  setTimeout(() => setPose({}), 600);
+}
 
 function menuItems(): MenuItem[] {
+  if (dropped) return dropItems(dropped);
   if (snackPage)
     return [
       { label: t("menu.apple"), icon: "leaf", enabled: !props.apple, act: () => feed() },
@@ -2908,9 +3143,22 @@ function menuItems(): MenuItem[] {
     ...(phoenix ? [{ label: t("menu.calmDown", { n: Math.max(1, Math.round((phoenix.until - Date.now()) / 60000)) }), icon: "feather", act: () => run(cooldown) }] : []),
     null,
     { label: t("menu.tour"), icon: "star", enabled: !tourActive() && !chubby, act: showMeAround },
+    { label: sfx.soundStyle() === "mute" ? t("menu.soundOn") : t("menu.mute"), icon: "sounds", act: toggleMute },
     { label: t("menu.settings"), icon: "gear", act: () => invoke("open_settings") },
     { label: t("menu.hide"), icon: "eye", act: () => invoke("hide_kiwi") },
   ];
+}
+
+/** Mute remembers the style it came from, so un-muting goes back to it. */
+function toggleMute() {
+  if (sfx.soundStyle() === "mute") {
+    const was = localStorage.getItem("kiwi.sound.was");
+    sfx.setSoundStyle(was === "minimal" ? "minimal" : "cozy");
+    sfx.chirp();
+  } else {
+    localStorage.setItem("kiwi.sound.was", sfx.soundStyle());
+    sfx.setSoundStyle("mute");
+  }
 }
 
 function menuIdle(ms: number) {
@@ -2920,6 +3168,7 @@ function menuIdle(ms: number) {
 
 function closeMenu() {
   snackPage = false;
+  dropped = null;
   if (!menuOpen) return;
   menuOpen = false;
   clearTimeout(menuTimer);
@@ -3235,6 +3484,8 @@ async function connectTauri() {
   await invoke("come_home"); // a reload mid-trip forgets where home was
   const st = await invoke<ShellSettings>("get_settings");
   if (st) applySettings(st);
+  // Opening the PC in the morning counts too, not only coming back from a break.
+  setTimeout(morningCheckIn, 8000);
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
   await listen<boolean>("kiwi://hover", (e) => {
     if (!e.payload) orbitLeave();
@@ -3256,6 +3507,23 @@ async function connectTauri() {
   await listen("kiwi://music", () => onMusic());
   await listen<boolean>("kiwi://playing", (e) => onPlaying(e.payload));
   await listen<boolean>("kiwi://battery", (e) => setSaver(e.payload));
+  await listen("kiwi://sprint", () => {
+    sfx.chord();
+    earned("sprint");
+    treat();
+  });
+  await listen<{ first?: boolean; record?: boolean }>("kiwi://grow", (e) => onGrow(e.payload ?? {}));
+  await listen<[number, number] | null>("kiwi://look", (e) => {
+    const was = !!look;
+    look = e.payload ? { x: (e.payload[0] - left) / s, y: (e.payload[1] - top) / s } : null;
+    if (look || was) dirty();
+  });
+  const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+  await getCurrentWebview().onDragDropEvent((e) => {
+    if (e.payload.type === "enter") onDragOver(true);
+    else if (e.payload.type === "leave") onDragOver(false);
+    else if (e.payload.type === "drop") onDrop(e.payload.paths);
+  });
   await listen<boolean>("kiwi://dance", (e) => setDance(e.payload));
   await listen("kiwi://outside", () => closeMenu());
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
@@ -3298,7 +3566,7 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "w tour · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · j headphones · k peekaboo · d dance · g feathers";
+  label.textContent = "w tour · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · j headphones · v focus done · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
@@ -3308,6 +3576,7 @@ function browserDemo() {
     if (e.key === "a") feed();
     else if (e.key === "c") giveCandy();
     else if (e.key === "j") onPlaying(!listening);
+    else if (e.key === "v") { sfx.chord(); earned("sprint"); treat(); onGrow({ first: true }); }
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
     else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));

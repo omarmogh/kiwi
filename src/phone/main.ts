@@ -90,6 +90,7 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.t === "state") onState(m as State);
     else if (m.t === "alarm") onAlarm(m.text);
+    else if (m.t === "file") onFile(m.name, m.size);
   };
   es.onerror = () => {
     setOnline(false);
@@ -1008,3 +1009,18 @@ $("#editw").addEventListener("click", () => {
 renderAll();
 showStart();
 connect();
+
+/** A file dropped on Kiwi on the laptop: one tap to download it here. */
+function onFile(name: string, size: number) {
+  document.querySelector(".sent")?.remove();
+  const a = document.createElement("a");
+  a.className = "sent";
+  a.href = `/api/sent?k=${encodeURIComponent(key)}`;
+  a.download = name;
+  const mb = size / 1048576;
+  a.innerHTML = `<b>Kiwi brought you a file</b><span></span><small>${mb >= 1 ? mb.toFixed(1) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB"} · tap to save</small>`;
+  a.querySelector("span")!.textContent = name;
+  a.addEventListener("click", () => setTimeout(() => a.remove(), 400));
+  document.body.append(a);
+  navigator.vibrate?.(40);
+}

@@ -24,18 +24,13 @@ type Step = {
   button?: [label: string, what: "toolbox" | "phone"];
 };
 
+// Four quick wins in about 20 seconds. Everything else (snips, favourites,
+// the phone) is found later in his menu, not quizzed on minute one.
 const STEPS: Step[] = [
-  { say: () => "Hi! I'm Kiwi. Quick tour? Easy stuff first." },
-  { say: () => "Click me once. Go on.", wait: "poke" },
-  { say: () => "Now rub the mouse back and forth over me.", wait: "scratch" },
-  { say: () => "Right-click me. Most things I do are in there.", wait: "menu" },
-  { say: () => "Tools and settings live in one window.", wait: "toolbox", button: ["Open it", "toolbox"] },
-  { say: () => "Press Print Screen to snip part of the screen." },
-  { say: (m) => `${m}+click me to find any app or file.`, wait: "spotlight", mod: true },
-  { say: (m) => `Hold ${m} and point at me: your favourite tools pop out.`, wait: "orbit", mod: true },
-  { say: (m) => `${m}+click and keep holding: the tools open.`, wait: "toolbox", mod: true },
-  { say: () => "I can visit your phone too. Setup takes a minute.", button: ["Set up", "phone"] },
-  { say: () => "That's it! Right-click me, Show me around, to see this again." },
+  { say: () => "Hi, I'm Kiwi! Poke me. Go on.", wait: "poke" },
+  { say: () => "Hehe. Now right-click me: my menu.", wait: "menu" },
+  { say: () => "All your tools live in one window.", wait: "toolbox", button: ["Open it", "toolbox"] },
+  { say: (m) => `Last one: ${m}+click me to find any app or file.`, wait: "spotlight", mod: true },
 ];
 
 const DONE_KEY = "kiwi.taught";
@@ -138,7 +133,7 @@ function render() {
     ...(last ? [] : [button("Skip tour", "skip", stopTour)]),
     document.createElement("i"),
     ...(st.button ? [button(st.button[0], "", () => h.act(st.button![1]))] : []),
-    button(last ? "Done" : at === 0 ? "Show me" : "Next", "", advance),
+    button(last ? "Done" : "Next", "", advance),
   );
   tourEl.classList.add("on");
   h.changed();

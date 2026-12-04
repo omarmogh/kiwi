@@ -5,6 +5,7 @@ import { Px } from "../shared/Px";
 import "../shared/lights.css";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
+import { wearSkin } from "../avatar/skins";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
 import { Productivity, type Mode } from "./Productivity";
 import { Countdown, Tasks, Timers } from "./Agenda";
@@ -18,6 +19,8 @@ import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
 import { Calendar } from "./Calendar";
 import { Clip, Scope, Shade, Spaces } from "./Desk";
+
+wearSkin();
 
 /** The beta kit tools load only when opened, so the toolbox stays light. */
 const kit = <M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M) =>

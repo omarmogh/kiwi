@@ -226,11 +226,6 @@ pub async fn night_toggle(app: AppHandle) {
     toggle(&app);
 }
 
-#[tauri::command]
-pub fn night_on() -> bool {
-    CURTAIN.load(Ordering::SeqCst)
-}
-
 /// Colour, strength, dimming and the current fade level for the curtain page.
 #[derive(Serialize)]
 pub struct Look {

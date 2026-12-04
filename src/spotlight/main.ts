@@ -1,6 +1,6 @@
 /**
- * Kiwi Spotlight: one box for apps, files, your textbooks, browser history
- * and Google suggestions, plus instant answers (maths, units, bedside
+ * Kiwi Spotlight: one box for apps, files, your textbooks and
+ * Google suggestions, plus instant answers (maths, units, bedside
  * formulas). Plain DOM, no AI. Each lane answers on its own, so fast ones
  * show at once and a slow one never holds the rest up. Starting with ">"
  * (or "/") lists Kiwi's own commands instead (see commands.ts).
@@ -8,8 +8,11 @@
 import "../shared/pixel.css";
 import "./spotlight.css";
 import { bird, paint, restPose } from "../avatar/sprite";
+import { wearSkin } from "../avatar/skins";
 import { action, answer, type Action, type Answer } from "./answers";
 import { commandQuery, commands } from "./commands";
+
+wearSkin();
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 
@@ -27,7 +30,7 @@ type Row =
   | { type: "search"; q: string }
   | { type: "lookup"; word: string }
   | { type: "dict"; e: Entry };
-type Lane = "commands" | "answer" | "dict" | "apps" | "web" | "books" | "files" | "browser";
+type Lane = "commands" | "answer" | "dict" | "apps" | "web" | "books" | "files";
 const LANES: [Lane, string][] = [
   ["commands", "Kiwi commands"],
   ["answer", "Quick answer"],
@@ -35,7 +38,6 @@ const LANES: [Lane, string][] = [
   ["dict", "Definition"],
   ["files", "Files"],
   ["books", "Your books"],
-  ["browser", "Browser"],
   ["web", "Search the web"],
 ];
 
@@ -117,7 +119,6 @@ function search(q: string) {
     put("files", r.files);
   }, () => {});
   call<Item[]>("spotlight_books", { query: t }).then((r) => put("books", r), () => {});
-  call<Item[]>("spotlight_browser", { query: t }).then((r) => put("browser", r), () => {});
   webTimer = window.setTimeout(() => {
     call<Item[]>("spotlight_web", { query: t }).then((r) => {
       if (g !== gen) return;
@@ -514,9 +515,15 @@ function dock(q: string | null) {
   dockTimer = window.setTimeout(async () => {
     await sizing;
     await new Promise(requestAnimationFrame);
+    // Keep the page inside the card's rounded frame, never past the window.
     const r = pv.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    const x = Math.max(r.left, c.left + 1);
+    const y = Math.max(r.top, c.top + 1);
+    const right = Math.min(r.right, c.right - 1, innerWidth);
+    const bottom = Math.min(r.bottom, c.bottom - 14, innerHeight);
     docked = q;
-    void call("web_panel", { query: q, x: r.left, y: r.top, w: r.width, h: r.height }).catch(() => {});
+    void call("web_panel", { query: q, x, y, w: right - x, h: bottom - y }).catch(() => {});
   }, docked ? 300 : 120);
 }
 
@@ -699,3 +706,8 @@ if (inTauri) connect();
 else document.documentElement.classList.add("demo");
 input.focus();
 render();
+
+// The window can still be growing when the page docks; follow it.
+addEventListener("resize", () => {
+  if (docked) dock(docked);
+});

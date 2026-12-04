@@ -5,8 +5,6 @@
 //! - Files: our own in-memory index of your user folders (Desktop,
 //!   Documents, Downloads, OneDrive...), rebuilt in the background at most
 //!   every 15 minutes, boosted by Windows' Recent list.
-//! - Browser: Chrome / Edge / Brave history (a copy, so the browser's lock
-//!   never matters) and bookmarks, refreshed at most every 5 minutes.
 //! - Web: Google's free suggest endpoint, only when turned on in Settings.
 
 use crate::{apps, library, sys};
@@ -50,10 +48,9 @@ pub fn setup(app: &AppHandle) {
         });
     }
     // Build the file index a little after startup, off the main thread.
-    let a = app.clone();
-    thread::spawn(move || {
+    thread::spawn(|| {
         thread::sleep(Duration::from_secs(20));
-        refresh(&a);
+        refresh();
     });
 }
 
@@ -88,8 +85,7 @@ pub fn toggle(app: &AppHandle) {
     let _ = app.emit_to("spotlight", "spot://show", ());
     let _ = w.show();
     let _ = w.set_focus();
-    let a = app.clone();
-    thread::spawn(move || refresh(&a));
+    thread::spawn(refresh);
 }
 
 #[tauri::command]
@@ -233,8 +229,8 @@ fn build_recent() -> HashSet<String> {
     set
 }
 
-/// Rebuilds stale caches in the background (files 15 min, browser 5 min).
-fn refresh(app: &AppHandle) {
+/// Rebuilds the file index in the background when it is over 15 minutes old.
+fn refresh() {
     let stale = INDEX.lock().unwrap().as_ref().is_none_or(|i| i.built.elapsed() > Duration::from_secs(15 * 60));
     if stale && !BUILDING.swap(true, Ordering::SeqCst) {
         let t = Instant::now();
@@ -244,7 +240,6 @@ fn refresh(app: &AppHandle) {
         *INDEX.lock().unwrap() = Some(Index { built: Instant::now(), files: Arc::new(files), recent: Arc::new(recent) });
         BUILDING.store(false, Ordering::SeqCst);
     }
-    refresh_browsers(app);
 }
 
 #[derive(Serialize)]
@@ -351,126 +346,6 @@ fn search_books(q: &str) -> Vec<Item> {
         .collect()
 }
 
-// ---------------------------------------------------------------- browsers
-
-struct Browser {
-    name: &'static str,
-    /// Copies of the History databases.
-    dbs: Vec<PathBuf>,
-    /// (title, url)
-    marks: Vec<(String, String)>,
-}
-
-static BROWSERS: Mutex<Option<(Instant, Arc<Vec<Browser>>)>> = Mutex::new(None);
-static BROWSING: AtomicBool = AtomicBool::new(false);
-
-fn collect_marks(v: &Value, out: &mut Vec<(String, String)>) {
-    match v {
-        Value::Object(o) => {
-            if o.get("type").and_then(Value::as_str) == Some("url") {
-                if let (Some(n), Some(u)) = (o.get("name").and_then(Value::as_str), o.get("url").and_then(Value::as_str)) {
-                    out.push((n.to_string(), u.to_string()));
-                }
-            }
-            for c in o.values() {
-                collect_marks(c, out);
-            }
-        }
-        Value::Array(a) => a.iter().for_each(|c| collect_marks(c, out)),
-        _ => {}
-    }
-}
-
-fn refresh_browsers(app: &AppHandle) {
-    let stale = BROWSERS.lock().unwrap().as_ref().is_none_or(|b| b.0.elapsed() > Duration::from_secs(5 * 60));
-    if !stale || BROWSING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let cache = app.path().app_local_data_dir().map(|d| d.join("spotlight")).unwrap_or_else(|_| std::env::temp_dir().join("kiwi-spotlight"));
-    let _ = fs::create_dir_all(&cache);
-    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
-    let mut out = Vec::new();
-    for (name, rel) in [
-        ("Chrome", "Google\\Chrome\\User Data"),
-        ("Edge", "Microsoft\\Edge\\User Data"),
-        ("Brave", "BraveSoftware\\Brave-Browser\\User Data"),
-    ] {
-        let root = Path::new(&local).join(rel);
-        let Ok(rd) = fs::read_dir(&root) else { continue };
-        let mut b = Browser { name, dbs: Vec::new(), marks: Vec::new() };
-        for e in rd.flatten() {
-            let p = e.file_name().to_string_lossy().into_owned();
-            if p != "Default" && !p.starts_with("Profile ") {
-                continue;
-            }
-            let hist = e.path().join("History");
-            if hist.is_file() {
-                let copy = cache.join(format!("{name}-{}.db", p.replace(' ', "")));
-                if fs::copy(&hist, &copy).is_ok() {
-                    b.dbs.push(copy);
-                }
-            }
-            if let Ok(bytes) = fs::read(e.path().join("Bookmarks")) {
-                if let Ok(v) = serde_json::from_slice::<Value>(&bytes) {
-                    collect_marks(&v["roots"], &mut b.marks);
-                }
-            }
-        }
-        if !b.dbs.is_empty() || !b.marks.is_empty() {
-            out.push(b);
-        }
-    }
-    *BROWSERS.lock().unwrap() = Some((Instant::now(), Arc::new(out)));
-    BROWSING.store(false, Ordering::SeqCst);
-}
-
-fn domain(url: &str) -> String {
-    let rest = url.split("://").nth(1).unwrap_or(url);
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    host.strip_prefix("www.").unwrap_or(host).to_string()
-}
-
-fn search_browser(q: &str) -> Vec<Item> {
-    let toks = tokens(q);
-    if toks.is_empty() {
-        return Vec::new();
-    }
-    let Some(bs) = BROWSERS.lock().unwrap().as_ref().map(|b| b.1.clone()) else { return Vec::new() };
-    let mut seen = HashSet::new();
-    let mut out: Vec<(i64, Item)> = Vec::new();
-    for b in bs.iter() {
-        for (title, url) in &b.marks {
-            let hay = format!("{} {}", title.to_lowercase(), url.to_lowercase());
-            if toks.iter().all(|t| hay.contains(t.as_str())) && seen.insert(url.clone()) {
-                out.push((i64::MAX / 2, Item { kind: "bookmark", title: title.clone(), sub: format!("{} · {} bookmark", domain(url), b.name), target: url.clone(), page: 0 }));
-            }
-        }
-        for db in &b.dbs {
-            let Ok(c) = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { continue };
-            let mut sql = String::from("SELECT url, title, typed_count * 4 + visit_count FROM urls WHERE hidden = 0 AND url LIKE 'http%'");
-            for i in 0..toks.len().min(6) {
-                sql.push_str(&format!(" AND (lower(title) LIKE ?{n} OR lower(url) LIKE ?{n})", n = i + 1));
-            }
-            sql.push_str(" ORDER BY 3 DESC, last_visit_time DESC LIMIT 8");
-            let args: Vec<String> = toks.iter().take(6).map(|t| format!("%{}%", t.replace(['%', '_'], ""))).collect();
-            let Ok(mut st) = c.prepare(&sql) else { continue };
-            let rows = st.query_map(rusqlite::params_from_iter(args.iter()), |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1).unwrap_or_default(), r.get::<_, i64>(2).unwrap_or(0)))
-            });
-            if let Ok(rows) = rows {
-                for (url, title, n) in rows.flatten() {
-                    if seen.insert(url.clone()) {
-                        let t = if title.trim().is_empty() { domain(&url) } else { title };
-                        out.push((n, Item { kind: "url", title: t, sub: format!("{} · {}", domain(&url), b.name), target: url, page: 0 }));
-                    }
-                }
-            }
-        }
-    }
-    out.sort_by_key(|x| std::cmp::Reverse(x.0));
-    out.into_iter().take(6).map(|(_, i)| i).collect()
-}
-
 // ---------------------------------------------------------------- web
 
 fn enc(s: &str) -> String {
@@ -516,11 +391,6 @@ pub async fn spotlight_local(query: String) -> Local {
 #[tauri::command]
 pub async fn spotlight_books(query: String) -> Vec<Item> {
     blocking(move || search_books(&query), Vec::new()).await
-}
-
-#[tauri::command]
-pub async fn spotlight_browser(query: String) -> Vec<Item> {
-    blocking(move || search_browser(&query), Vec::new()).await
 }
 
 #[tauri::command]

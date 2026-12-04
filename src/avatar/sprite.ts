@@ -510,6 +510,14 @@ export function bench(w: number): string[] {
   ];
 }
 
+/** The palette `paint` uses when given none: PALETTE re-inked by the chosen skin. */
+let skinInk: Record<string, string> = PALETTE;
+
+/** Re-inks Kiwi everywhere `paint` draws without its own palette (see skins.ts). */
+export function useInk(pal: Record<string, string>) {
+  skinInk = pal;
+}
+
 /** Draws palette-letter rows onto a 2D context, optionally mirrored. */
 export function paint(
   ctx: CanvasRenderingContext2D,
@@ -517,7 +525,7 @@ export function paint(
   x: number,
   y: number,
   flip = false,
-  pal: Record<string, string> = PALETTE,
+  pal: Record<string, string> = skinInk,
 ) {
   const h = rows.length;
   for (let r = 0; r < h; r++) {

@@ -20,7 +20,6 @@ export const PAGES = [
   ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
   ["care", "drop", "Wellbeing", "Gentle reminders in his speech bubble, and prayer times for your city."],
   ["keys", "keys", "Shortcuts", "What's on right now, and how to change it."],
-  ["focus", "target", "Focus", "Help staying on task during a sprint."],
   ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
   ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
@@ -66,7 +65,6 @@ export function SettingsPanel({ page, go }: { page: Page; go: (p: Page) => void 
         {page === "kiwi" && <KiwiPage st={st} set={set} />}
         {page === "care" && <CarePage st={st} set={set} setMany={setMany} />}
         {page === "keys" && <KeysPage st={st} set={set} />}
-        {page === "focus" && <FocusPage st={st} set={set} />}
         {page === "fav" && <FavPage st={st} set={set} say={say} />}
         {page === "spot" && <SpotPage st={st} set={set} />}
         {page === "phone" && <PhonePage st={st} set={set} />}
@@ -274,32 +272,6 @@ function PrtScNote() {
     >
       <button className="btn" onClick={free}>Give it to Kiwi</button>
     </Row>
-  );
-}
-
-function FocusPage({ st, set }: P) {
-  const [words, setWords] = useState(st.distractions.join(", "));
-  return (
-    <Card>
-      <Row title="Pause music for lectures" desc="Spotify and friends pause while a video plays and resume after.">
-        <Switch on={st.lecturePause} set={(v) => set("lecturePause", v)} />
-      </Row>
-      <Row title="Distraction stare" desc="During a Pomodoro sprint, Kiwi gives you a look when you drift.">
-        <Switch on={st.distractionNudge} set={(v) => set("distractionNudge", v)} />
-      </Row>
-      <Row title="What counts as a distraction" desc="App names or words in a window title, separated by commas." wide>
-        <textarea
-          rows={2}
-          value={words}
-          spellCheck={false}
-          disabled={!st.distractionNudge}
-          onChange={(e) => {
-            setWords(e.target.value);
-            set("distractions", e.target.value.split(",").map((w) => w.trim().toLowerCase()).filter(Boolean), false);
-          }}
-        />
-      </Row>
-    </Card>
   );
 }
 

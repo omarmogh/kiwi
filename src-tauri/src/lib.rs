@@ -402,7 +402,9 @@ pub(crate) fn show(app: &AppHandle) {
 }
 
 fn toggle_shown(app: &AppHandle) {
-    if app.state::<AppState>().shown.load(Ordering::SeqCst) {
+    // Out of sight for a fullscreen app or a call? Then the key brings him back.
+    let visible = main_window(app).is_some_and(|w| w.is_visible().unwrap_or(false));
+    if app.state::<AppState>().shown.load(Ordering::SeqCst) && visible {
         hide(app);
     } else {
         show(app);

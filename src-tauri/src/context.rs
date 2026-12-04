@@ -1,6 +1,6 @@
 //! What's going on around Kiwi, checked every 2 s, so he behaves:
 //!
-//! - Fullscreen: a game, a video, a presentation or Focus Assist "busy" →
+//! - Fullscreen: a game, a video, or a presentation →
 //!   Kiwi and the island step out of sight, then come back when it ends.
 //! - Meetings: another app is using the microphone (a call, which is also
 //!   when screens get shared) → the same, so he never pops up mid-call.
@@ -175,11 +175,57 @@ mod win {
         found
     }
 
-    /// A fullscreen app, a Direct3D game or presentation mode is up.
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> isize;
+        fn GetWindowRect(h: isize, r: *mut [i32; 4]) -> i32;
+        fn MonitorFromWindow(h: isize, flags: u32) -> isize;
+        fn GetMonitorInfoW(m: isize, info: *mut MonitorInfo) -> i32;
+        fn GetClassNameW(h: isize, buf: *mut u16, n: i32) -> i32;
+        fn GetWindowThreadProcessId(h: isize, pid: *mut u32) -> u32;
+    }
+    #[repr(C)]
+    struct MonitorInfo {
+        size: u32,
+        monitor: [i32; 4],
+        work: [i32; 4],
+        flags: u32,
+    }
+
+    /// A game, a video or a slideshow really fills the screen. Not Windows'
+    /// "busy" flag alone: Do Not Disturb and Focus sessions set that too, and
+    /// he shouldn't vanish just because you're focusing.
     pub fn fullscreen_busy() -> bool {
-        // QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4.
+        // QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4.
         let mut st = 0;
-        unsafe { SHQueryUserNotificationState(&mut st) == 0 && (2..=4).contains(&st) }
+        if unsafe { SHQueryUserNotificationState(&mut st) == 0 } && (3..=4).contains(&st) {
+            return true;
+        }
+        unsafe {
+            let h = GetForegroundWindow();
+            if h == 0 {
+                return false;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(h, &mut pid);
+            if pid == std::process::id() {
+                return false;
+            }
+            let mut cls = [0u16; 64];
+            let n = GetClassNameW(h, cls.as_mut_ptr(), 64).max(0) as usize;
+            let cls = String::from_utf16_lossy(&cls[..n]);
+            if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Windows.UI.Core.CoreWindow") {
+                return false; // the desktop, taskbar, Start or lock screen
+            }
+            let mut r = [0i32; 4];
+            let mut mi = MonitorInfo { size: std::mem::size_of::<MonitorInfo>() as u32, monitor: [0; 4], work: [0; 4], flags: 0 };
+            GetWindowRect(h, &mut r) != 0
+                && GetMonitorInfoW(MonitorFromWindow(h, 2), &mut mi) != 0
+                && r[0] <= mi.monitor[0]
+                && r[1] <= mi.monitor[1]
+                && r[2] >= mi.monitor[2]
+                && r[3] >= mi.monitor[3]
+        }
     }
 }
 

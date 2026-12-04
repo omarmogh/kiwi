@@ -340,7 +340,13 @@ export const PROPS: Record<string, string[]> = {
   glass1: ["o...o", "o...o", "o...o", "ozqqo", "oqqqo", ".ooo."],
   glass0: ["o...o", "o...o", "o...o", "o...o", "ozzzo", ".ooo."],
   // Morning coffee.
-  mug: ["ooooo..", "ommmooo", "occco.o", "occcooo", ".ooo..."],
+  // Desk lamp, lit (dusk till late) and off; the bulb glow is drawn under it.
+  lamp: ["..ooooo..", ".oeeeeeo.", "oeWWeeeeo", "ooooooooo", "....o....", "....o....", "....o....", "..ommmo..", ".ooooooo."],
+  lampOff: ["..ooooo..", ".oggggco.", "ogcccccgo", "ooooooooo", "....o....", "....o....", "....o....", "..ommmo..", ".ooooooo."],
+  // A proper ceramic mug: coffee with crema, a little heart, handle toward him.
+  mug: ["..oooooo", "..omwwmo", "ooocchgo", "o.ochhgo", "ooocccgo", "..occggo", "...oooo."],
+  // Tea: the same mug with a lighter brew.
+  tea: ["..oooooo", "..owwwwo", "ooocccgo", "o.occcgo", "ooocccgo", "..occggo", "...oooo."],
   // Nightcap, tail to the back (art faces right).
   cap: ["cc.....", "cbbb...", ".bbbb..", ".bbbbb.", "ccccccc"],
   // Notepad while he scribbles along with your typing (two frames).
@@ -430,6 +436,13 @@ export const BOOK_COVERS = ["b", "a", "l", "V"];
 
 /** The book held open up at his chest (11x5, at body (13, 12)). */
 export const HELD_BOOK_AT = { x: 13, y: 12 };
+/** Headphones while music plays: band over the crown, cup on the ear (art faces right). */
+export const HEADPHONES = ["...oooo..", "..oVVVVo.", ".oVoooo..", ".oVo.....", "oVVVo....", "oVJVo....", "oVVVo....", ".ooo....."];
+export const HEADPHONES_AT = { x: 3, y: -1 };
+/** A mug held against his chest, and raised to his beak for a sip. */
+export const HELD_CUP_AT = { rest: { x: 15, y: 11 }, sip: { x: 17, y: 6 } };
+/** His wing tip curled round the mug's handle. */
+export const WING_GRIP = ["oSo", "SSD", "oDo"];
 export const CLOSED_BOOK = [".oooooo.", "obbbbbbo", "obbbbbbo", "occcccco", ".oooooo."];
 
 /** A striped hot-air balloon (22x18): red, cream and yellow panels. */

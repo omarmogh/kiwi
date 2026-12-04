@@ -96,9 +96,16 @@ pub fn watch(app: AppHandle) {
             if worth_telling(prev.as_ref(), np.as_ref()) {
                 let _ = app.emit_to("island", "kiwi://nowplaying", np.clone());
             }
+            // Kiwi wears headphones while a song plays.
+            let playing = np.as_ref().is_some_and(|n| n.playing);
+            if playing != prev.as_ref().is_some_and(|n| n.playing) {
+                let _ = app.emit_to("main", "kiwi://playing", playing);
+            }
             let active = np.is_some();
             *NOW.lock().unwrap() = np;
-            thread::sleep(if active { POLL_ACTIVE } else { POLL_IDLE });
+            // On battery: half as often.
+            let poll = if active { POLL_ACTIVE } else { POLL_IDLE };
+            thread::sleep(if crate::context::on_battery() { poll * 2 } else { poll });
         }
     });
 }

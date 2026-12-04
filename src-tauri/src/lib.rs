@@ -15,6 +15,7 @@ mod phone;
 mod pin;
 mod snip;
 mod activity;
+mod context;
 mod apps;
 mod spotlight;
 mod vault;
@@ -631,6 +632,19 @@ fn place_main(app: &AppHandle, s: &Settings) {
     }
 }
 
+/// After a monitor change: if he's on no screen now, back to his corner on one that is.
+pub(crate) fn keep_on_screen(app: &AppHandle) {
+    let Some(w) = main_window(app) else { return };
+    let Ok(p) = w.outer_position() else { return };
+    if is_on_a_monitor(&w, p.x, p.y) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    state.away.store(false, Ordering::SeqCst);
+    let s = state.settings.lock().unwrap().clone();
+    place_main(app, &s);
+}
+
 fn reset_position(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.away.store(false, Ordering::SeqCst);
@@ -1127,6 +1141,7 @@ pub fn run() {
                 tauri::WebviewWindowBuilder::from_config(app.handle(), &cfg)?.build()?;
             }
             activity::start(app.handle());
+            context::start(app.handle());
 
             let handle = app.handle().clone();
             let [show_key, snip_key, tools_key, spot_key, night_key, card_key] = register_startup_shortcuts(&handle, &settings);

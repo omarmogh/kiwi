@@ -235,11 +235,11 @@ export function Countdown() {
 
   return (
     <>
-      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>{exams.length ? "No exams coming up" : "No exams yet"}</b>Add one and Kiwi counts down with you.</div>}
+      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>{exams.length ? "Nothing coming up" : "Nothing due yet"}</b>Add a deadline and Kiwi counts down with you.</div>}
       {next && !examLeft(next, now).today && <StudyPlan exam={next} save={(topics) => setExams((x) => x.map((e) => (e.id === next.id ? { ...e, topics } : e)))} />}
       <h4>Add</h4>
       <div className="row" style={{ flexWrap: "wrap" }}>
-        <input className="grow" placeholder="e.g. Cardio block exam" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <input className="grow" placeholder="e.g. Lab report" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         <input type="time" value={time} title="Start time (optional): counts down in hours and minutes on the day" onChange={(e) => setTime(e.target.value)} />
         <button className="btn pri" onClick={add}>Add</button>

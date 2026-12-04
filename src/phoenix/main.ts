@@ -5,7 +5,10 @@
 // One canvas, plain fillRects and one scaled sprite blit per frame: no CSS
 // filters, cheap enough for a budget laptop.
 import "../shared/pixel.css";
-import { bird, paint, restPose, CREST, PALETTE, PHOENIX, TAILFIRE, SIZE, type Pose } from "../avatar/sprite";
+import { bird, paint, restPose, CREST, PHOENIX, TAILFIRE, SIZE, type Pose } from "../avatar/sprite";
+import { wearSkin } from "../avatar/skins";
+
+wearSkin();
 
 const inTauri = "__TAURI_INTERNALS__" in window;
 const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -80,7 +83,7 @@ function drawBird(cx: number, cy: number, k: number, pose: Pose, fire: boolean, 
   sctx.clearRect(0, 0, sp.width, sp.height);
   const bx = 12;
   const by = 8;
-  const pal = fire ? PHOENIX : PALETTE;
+  const pal = fire ? PHOENIX : undefined; // undefined: his chosen skin
   if (fire) paint(sctx, TAILFIRE[flame % 2], flip ? bx + SIZE : bx - 7, by + 16, flip, PHOENIX);
   paint(sctx, bird(pose), bx, by, flip, pal);
   if (fire) paint(sctx, CREST[flame % 3], flip ? bx + SIZE - (pose.hx + 5) - 8 : bx + pose.hx + 5, by + pose.hy - 4, flip, PHOENIX);

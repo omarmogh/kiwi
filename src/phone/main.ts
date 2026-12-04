@@ -865,7 +865,7 @@ function renderExams() {
   // Exams that have started drop off; the next one takes the big number.
   const up = upcoming(exams);
   let html: string;
-  if (!up.length) html = `<div class="k">Exams</div><div class="muted" style="margin-top:12px">No exams coming up.<br>Add them in the Countdown tab on your laptop.</div>`;
+  if (!up.length) html = `<div class="k">Deadlines</div><div class="muted" style="margin-top:12px">Nothing coming up.<br>Add one in Deadlines on your laptop.</div>`;
   else {
     const l = examLeft(up[0]);
     html = `<div class="k">Next exam</div><div class="ex-big num${l.big.length > 3 ? " long" : ""}">${esc(l.big)}</div><div class="ex-unit">${esc(l.unit)}: <b>${esc(up[0].name)}</b>${up[0].time ? ` at ${esc(up[0].time)}` : ""}</div>

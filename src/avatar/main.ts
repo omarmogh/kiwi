@@ -11,14 +11,15 @@ import {
 import { countryMethod, type Place } from "../shared/places";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
+import { wearSkin } from "./skins";
+import { t } from "../shared/i18n";
 
 /**
  * Kiwi's patch of desk: a small transparent window above the taskbar.
  *
  * He lives quietly here: sits, reads a tiny book, perches on a stick, plays
  * with a ball, preens, naps, now and then floats off in a balloon. Ctrl+click him for
- * Spotlight; hold for the toolbox. During a focus sprint he stares you
- * down if you wander onto a distracting app.
+ * Spotlight; hold for the toolbox.
  *
  * Cheap by design: one 72x60 canvas, repainted only when something changes
  * (a blink every few seconds, a few frames a second while he walks). No
@@ -179,6 +180,9 @@ function watchDpr() {
 watchDpr();
 
 let frame = 0;
+// Before the first frame: his colours, and a repaint if another window changes them.
+wearSkin(() => dirty());
+
 function dirty() {
   if (!frame) frame = requestAnimationFrame(paintScene);
 }
@@ -523,7 +527,7 @@ async function flyToPerch() {
 
 async function flyDown(x = rand(MIN_X + 4, MAX_X)) {
   await flyTo(Math.round(x), GROUND_Y, "ground");
-  if (props.perch && !staring) {
+  if (props.perch) {
     await wait(800);
     props.perch = false;
     dirty();
@@ -1280,12 +1284,6 @@ function chooseActivity(): () => Promise<void> {
 function next() {
   if (!visible) return;
   if (chubby) return run(chubbyTime);
-  if (perchBox) {
-    return run(async () => {
-      if (!atPerch) await goToPerch();
-      await stare();
-    });
-  }
   if (phoenix && !demoActivity) {
     const act = phoenixActivity();
     return run(async () => {
@@ -1300,82 +1298,6 @@ function next() {
     else if (kiwi.where === "perch" && !home && act !== perchTime && act !== nap) await flyDown();
     await act();
   });
-}
-
-// ---- perching on a window: the distracting app during a focus sprint
-// (he stares at you from its top edge)
-
-type Geometry = { x: number; y: number; w: number; h: number };
-type Perch = Geometry & { why: "stare" };
-/** The window he's going to or standing on (physical px), or null. */
-let perchBox: Perch | null = null;
-let atPerch = false;
-/** Glaring at you until you leave the distracting app. */
-let staring = false;
-const STAND_X = 30;
-
-function perchSpot(g: Perch) {
-  const dpr = window.devicePixelRatio || 1;
-  const x = Math.round(g.x + g.w * 0.72 - (left + (STAND_X + 12) * s) * dpr);
-  // Feet on the top edge; a maximised window's top is the screen's, so he
-  // stands just inside it instead of off screen.
-  const y = Math.round(g.y - (top + (SH - 1) * s) * dpr);
-  const minY = Math.round(((screen as Screen & { availTop?: number }).availTop ?? 0) * dpr - (top + 4 * s) * dpr);
-  return { x, y: Math.max(y, minY) };
-}
-
-async function goToPerch() {
-  const g = perchBox;
-  if (!g || !inTauri) return;
-  const { getCurrentWindow } = await import("@tauri-apps/api/window");
-  const p = await getCurrentWindow().outerPosition();
-  win = { x: p.x, y: p.y };
-  if (!home) {
-    home = { ...win };
-    await invoke("set_away", { on: true });
-  }
-  props.book = null;
-  props.ball = null;
-  if (kiwi.where !== "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), 16, "air");
-  if (edge) {
-    await slideEdge(false);
-    edge = null;
-  }
-  props.perch = false;
-  const t = perchSpot(perchBox ?? g);
-  await glide(t.x, t.y);
-  await moveWindow(t.x, t.y);
-  win = t;
-  atPerch = true;
-  await flyTo(STAND_X, GROUND_Y, "ground");
-  kiwi.face = -1; // looking down at what you're typing
-  dirty();
-}
-
-/** "!" and a long, judgmental look, until you switch back. */
-async function stare() {
-  const mid = (screen.availWidth || innerWidth) / 2;
-  const me = window.screenX + left + (kiwi.x + 12) * s;
-  kiwi.face = me > mid ? -1 : 1;
-  clearFx();
-  kiwi.y = GROUND_Y - 2;
-  setPose({ feet: "tuck", eyes: "open" });
-  await wait(120);
-  kiwi.y = GROUND_Y;
-  addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 8);
-  sfx.squeak();
-  let n = 0;
-  while (staring) {
-    // A slow tap of the foot, and the odd huff.
-    setPose({ eyes: "cross", hy: n % 2 });
-    if (n % 5 === 4) addFx("huff", headTop().x - kiwi.face * 6, kiwi.y + 2, -0.3, 6);
-    if (n % 9 === 0) addFx("bang", headTop().x + kiwi.face * 5, kiwi.y - 4, -0.3, 6);
-    n++;
-    await wait(900);
-  }
-  setPose({ eyes: "happy" }); // back to work: good
-  await wait(1200);
-  setPose({});
 }
 
 // ---- music: a short dance at the start of a new song, or for as long as
@@ -1400,7 +1322,7 @@ function setDance(on: boolean) {
 }
 
 function onMusic() {
-  if (!visible || kiwi.hidden || staring || jamming) return;
+  if (!visible || kiwi.hidden || jamming) return;
   if (Date.now() - lastJam < 60000) return;
   lastJam = Date.now();
   run(() => jam());
@@ -1518,7 +1440,10 @@ async function peekaboo() {
 // on a golden rod, with his own moves, a feather game and a fire dance.
 
 const PHOENIX_MS = 30 * 60000;
-let phoenix: null | { until: number } = null;
+/** One phoenix per 12 hours, counted from when the last one lit up. */
+const PHOENIX_EVERY_MS = 12 * 3600000;
+/** `played`: the feather game happens once per phoenix. */
+let phoenix: null | { until: number; played: boolean } = null;
 /** Crest / tail flicker frame. */
 let flame = 0;
 let flameTimer = 0;
@@ -1566,8 +1491,45 @@ async function shockwave(x: number, y: number) {
 
 function savePhoenix() {
   try {
-    if (phoenix) localStorage.setItem("kiwi.phoenix", String(phoenix.until));
+    if (phoenix) localStorage.setItem("kiwi.phoenix", JSON.stringify(phoenix));
     else localStorage.removeItem("kiwi.phoenix");
+  } catch {}
+}
+
+/** When the last phoenix lit up (UTC ms), 0 if never. */
+function lastPhoenix() {
+  try {
+    return Number(localStorage.getItem("kiwi.phoenix.last")) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Ms until he can become a phoenix again; 0 = ready. */
+function phoenixWait() {
+  return Math.max(0, lastPhoenix() + PHOENIX_EVERY_MS - Date.now());
+}
+
+/**
+ * Lifetime feather-game record, kept for achievements (and later an account).
+ * `caught` adds up every golden feather ever caught.
+ */
+type FeatherStats = { games: number; caught: number; perfect: number; best: number };
+function featherStats(): FeatherStats {
+  try {
+    return { games: 0, caught: 0, perfect: 0, best: 0, ...JSON.parse(localStorage.getItem("kiwi.feathers") ?? "{}") };
+  } catch {
+    return { games: 0, caught: 0, perfect: 0, best: 0 };
+  }
+}
+function recordFeathers(n: number, total: number) {
+  const f = featherStats();
+  f.games++;
+  f.caught += n;
+  f.best = Math.max(f.best, n);
+  if (n === total) f.perfect++;
+  try {
+    localStorage.setItem("kiwi.feathers", JSON.stringify(f));
   } catch {}
 }
 
@@ -1644,8 +1606,11 @@ async function transform() {
     await wait(500);
   }
   // He lands on his golden rod like a meteor.
-  phoenix = { until: Date.now() + PHOENIX_MS };
+  phoenix = { until: Date.now() + PHOENIX_MS, played: false };
   savePhoenix();
+  try {
+    localStorage.setItem("kiwi.phoenix.last", String(Date.now()));
+  } catch {}
   armPhoenixEnd();
   flicker(true);
   props.perch = true;
@@ -1770,6 +1735,9 @@ async function blaze() {
 
 /** His game: catch the golden feathers he drops before they hit the desk. */
 async function featherGame() {
+  if (!phoenix || phoenix.played) return rodPose();
+  phoenix.played = true;
+  savePhoenix();
   if (kiwi.where !== "perch") await flyToPerch();
   kiwi.face = 1;
   say("Catch my golden feathers!\nClick them before they land.", 2);
@@ -1808,6 +1776,7 @@ async function featherGame() {
       dirty();
     }
   }
+  recordFeathers(caught, total);
   const verdict = caught === total ? "ALL of them?! ...You are worthy." : caught >= 4 ? "Not bad, mortal." : caught >= 1 ? "Pathetic. But brave." : "Zero. ZERO.";
   say(`${caught}/${total} feathers.\n${verdict}`, 4);
   setPose({ eyes: caught >= 4 ? "happy" : "cross", wings: "up" });
@@ -1867,7 +1836,7 @@ function phoenixActivity(): () => Promise<void> {
     [rodPose, 34],
     [soar, 22],
     [blaze, 20],
-    [featherGame, 12],
+    [featherGame, phoenix?.played ? 0 : 12],
     [peekaboo, 4],
   ];
   const total = options.reduce((t, o) => t + o[1], 0);
@@ -1901,7 +1870,7 @@ function giveCandy() {
   if (props.candy || chubby || phoenix) return;
   props.candy = { x: 0, y: -20 };
   run(async () => {
-    if (home && !perchBox) await returnHome();
+    if (home) await returnHome();
     const c = props.candy!;
     c.x = clamp(kiwi.x + (kiwi.face > 0 ? 18 : -9), 3, SW - 10);
     for (let i = 1; i <= 10; i++) {
@@ -2127,12 +2096,12 @@ function setReminders(water: number, posture: number) {
 
 /** Staring you down, mid-song or otherwise not free for a little reaction. */
 function busy() {
-  return !visible || kiwi.hidden || staring || jamming || typing || menuOpen || !!chubby;
+  return !visible || kiwi.hidden || jamming || typing || menuOpen || !!chubby;
 }
 
 /** Free for a desk reaction: also not on the phone or on a window. */
 function away() {
-  return busy() || onPhone || !!perchBox;
+  return busy() || onPhone;
 }
 
 function checkReminders() {
@@ -2219,7 +2188,7 @@ async function drinkWater() {
   if (kiwi.where === "perch" && !home) await flyDown();
   if (kiwi.where !== "ground") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
   // Room for the glass in front of him.
-  if (!perchBox) await walkTo(clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 26 : MAX_X));
+  await walkTo(clamp(kiwi.x, kiwi.face > 0 ? MIN_X : MIN_X + 2, kiwi.face > 0 ? SW - 26 : MAX_X));
   const gx = clamp(kiwi.face > 0 ? Math.round(kiwi.x) + 19 : Math.round(kiwi.x), 1, SW - 6);
   setPose({ eyes: "up" });
   addFx("drop", gx + 1, SH - 14, 0.5, 5);
@@ -2319,7 +2288,7 @@ function onAlarm(a: Alarm) {
     if (gentle) sfx.trill();
     else sfx.alarm();
     gentle = false;
-    if (staring || !visible || chubby) say(line, 10, true);
+    if (!visible || chubby) say(line, 10, true);
     else run(() => ringAlarm(line));
   }, 250);
 }
@@ -2331,8 +2300,6 @@ let visible = false;
 sfx.setFxGate(() => !visible);
 let deskLife = true;
 let favourites: string[] = [];
-let nightOn = false;
-let phoneOn = false;
 /** He is over on the phone holder (the window stays, empty and click-through). */
 let onPhone = false;
 
@@ -2546,7 +2513,13 @@ function poke() {
   if (chubby) return run(fatJiggle);
   tourSaw("poke");
   // Way too many pokes: he flies up and comes back as a phoenix.
-  if (rage.length >= 12 && visible && !onPhone && !perchBox) return run(ignite);
+  if (rage.length >= 12 && visible && !onPhone) {
+    rage.length = 0;
+    const left = phoenixWait();
+    if (!left) return run(ignite);
+    const h = Math.ceil(left / 3600000);
+    say(t("phoenix.resting", { when: h === 1 ? t("time.anHour") : t("time.hours", { n: h }) }), 4);
+  }
   const asleep = kiwi.pose.eyes === "closed" && kiwi.pose.fluff;
   run(async () => {
     const h = headTop();
@@ -2607,7 +2580,7 @@ async function feed() {
   const recent = apples.filter((t) => Date.now() - t < 30 * 60 * 1000).length;
   props.apple = { x: 0, y: -20, bite: 0 };
   run(async () => {
-    if (home && !perchBox) await returnHome();
+    if (home) await returnHome();
     props.apple!.x = clamp(kiwi.x + (kiwi.face > 0 ? 18 : -9), 3, SW - 8);
     // It drops onto the desk.
     for (let i = 1; i <= 10; i++) {
@@ -2706,9 +2679,11 @@ addEventListener("dblclick", (e) => {
 });
 // Still a phoenix from before a restart? Pick up where he left off.
 try {
-  const until = Number(localStorage.getItem("kiwi.phoenix"));
-  if (until > Date.now()) {
-    phoenix = { until };
+  const raw = localStorage.getItem("kiwi.phoenix") ?? "";
+  // Older builds stored just the end time.
+  const saved = /^\d+$/.test(raw) ? { until: Number(raw), played: false } : (JSON.parse(raw || "null") as typeof phoenix);
+  if (saved && saved.until > Date.now()) {
+    phoenix = { until: saved.until, played: !!saved.played };
     armPhoenixEnd();
     flicker(true);
   } else localStorage.removeItem("kiwi.phoenix");
@@ -2751,9 +2726,6 @@ async function carry() {
     // Dropped somewhere new: that's home now (and he gets off the window).
     home = null;
     edge = null;
-    atPerch = false;
-    perchBox = null;
-    staring = false;
     props.phone = null;
     was = "ground";
     kiwi.y = GROUND_Y;
@@ -2773,7 +2745,7 @@ async function carry() {
     setPose({});
     run(() => sit(rand(5000, 12000)));
     // His spot is a bottom corner: he glides to the nearer one and saves it.
-    if (!home && !atPerch) {
+    if (!home) {
       void (async () => {
         const c = await invoke<[number, number] | null>("home_corner");
         if (!c) return;
@@ -2807,28 +2779,25 @@ let snackPage = false;
 function menuItems(): MenuItem[] {
   if (snackPage)
     return [
-      { label: "An apple", icon: "leaf", enabled: !props.apple, act: () => feed() },
-      { label: "A candy", icon: "sparkle", enabled: !props.candy && !phoenix, act: () => giveCandy() },
+      { label: t("menu.apple"), icon: "leaf", enabled: !props.apple, act: () => feed() },
+      { label: t("menu.candy"), icon: "sparkle", enabled: !props.candy && !phoenix, act: () => giveCandy() },
       null,
-      { label: "Back", icon: "home", act: showMenu },
+      { label: t("menu.back"), icon: "home", act: showMenu },
     ];
   const gymNow = !!chubby && chubby.until - Date.now() <= GYM_MS;
   return [
-    { label: "Give a snack...", icon: "leaf", enabled: !chubby && (!props.apple || !props.candy), act: () => ((snackPage = true), showMenu()) },
+    { label: t("menu.snack"), icon: "leaf", enabled: !chubby && (!props.apple || !props.candy), act: () => ((snackPage = true), showMenu()) },
     ...(chubby
-      ? [{ label: gymNow ? "Working it off..." : `Back to normal (${Math.max(1, Math.round((chubby.until - Date.now() - GYM_MS) / 60000))} min left)`, icon: "star", enabled: !gymNow, act: backToNormal }]
+      ? [{ label: gymNow ? t("menu.workingOff") : t("menu.backToNormal", { n: Math.max(1, Math.round((chubby.until - Date.now() - GYM_MS) / 60000)) }), icon: "star", enabled: !gymNow, act: backToNormal }]
       : []),
-    { label: "Spotlight", icon: "search", act: () => invoke("open_spotlight") },
-    { label: `Night light: ${nightOn ? "on" : "off"}`, icon: "moon", act: () => invoke("night_toggle") },
-    { label: "Toolbox", icon: "toolbox", act: openToolbox },
-    { label: "Snip the screen", icon: "scissors", act: () => invoke("snip_screen") },
-    ...(phoneOn ? [{ label: "Go to my phone", icon: "bell", act: () => void invoke("phone_hop", { to: "phone" }).catch((e) => say(String(e), 4)) }] : []),
-    { label: dancing ? "Stop dancing" : "Dance!", icon: "note", enabled: !chubby, act: () => setDance(!dancing) },
-    ...(phoenix ? [{ label: `Calm down (${Math.max(1, Math.round((phoenix.until - Date.now()) / 60000))} min left)`, icon: "feather", act: () => run(cooldown) }] : []),
+    { label: t("menu.spotlight"), icon: "search", act: () => invoke("open_spotlight") },
+    { label: t("menu.toolbox"), icon: "toolbox", act: openToolbox },
+    { label: t("menu.snip"), icon: "scissors", act: () => invoke("snip_screen") },
+    ...(phoenix ? [{ label: t("menu.calmDown", { n: Math.max(1, Math.round((phoenix.until - Date.now()) / 60000)) }), icon: "feather", act: () => run(cooldown) }] : []),
     null,
-    { label: "Show me around", icon: "star", enabled: !tourActive() && !chubby, act: showMeAround },
-    { label: "Settings", icon: "gear", act: () => invoke("open_settings") },
-    { label: "Hide Kiwi", icon: "eye", act: () => invoke("hide_kiwi") },
+    { label: t("menu.tour"), icon: "star", enabled: !tourActive() && !chubby, act: showMeAround },
+    { label: t("menu.settings"), icon: "gear", act: () => invoke("open_settings") },
+    { label: t("menu.hide"), icon: "eye", act: () => invoke("hide_kiwi") },
   ];
 }
 
@@ -3089,8 +3058,6 @@ function vanish() {
   bubbleDone();
   bubble.classList.remove("on");
   closeMenu();
-  staring = false;
-  perchBox = null;
   // Back home for next time.
   kiwi.x = HOME_X;
   kiwi.y = GROUND_Y;
@@ -3101,7 +3068,6 @@ function vanish() {
   props.ball = null;
   props.phone = null;
   props.glass = null;
-  atPerch = false;
   edge = null;
   if (home) {
     const h = home;
@@ -3147,7 +3113,6 @@ function applySettings(st: ShellSettings) {
   deskLife = st.deskLife;
   favourites = st.favourites ?? [];
   if (orbitOpen) hideOrbit();
-  phoneOn = !!st.phone;
   setReminders(st.waterMinutes ?? 45, st.postureMinutes ?? 30);
   breakMin = st.breakMinutes ?? 90;
   setPrayer(st);
@@ -3159,8 +3124,6 @@ async function connectTauri() {
   const st = await invoke<ShellSettings>("get_settings");
   if (st) applySettings(st);
   await listen<ShellSettings>("kiwi://settings", (e) => applySettings(e.payload));
-  nightOn = !!(await invoke<boolean>("night_on").catch(() => false));
-  await listen<boolean>("night://state", (e) => (nightOn = e.payload));
   await listen<boolean>("kiwi://hover", (e) => {
     if (!e.payload) orbitLeave();
     else if (orbitOpen) orbitStay();
@@ -3185,29 +3148,15 @@ async function connectTauri() {
   await listen("kiwi://stretch", () => onStretch());
   await listen("kiwi://welcome", () => onWelcome());
   await listen<string>("kiwi://say", (e) => {
-    if (visible && !staring && !onPhone) say(e.payload, 4);
+    if (visible && !onPhone) say(e.payload, 4);
   });
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {
-    if (visible && !staring) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
+    if (visible) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
   });
   await listen<string>("kiwi://update-urgent", (e) => {
-    if (visible && !staring) say(`An important fix is out (Kiwi ${e.payload}). Press Update in Settings.`, 8);
-  });
-  await listen<Perch>("kiwi://perch", (e) => {
-    if (!visible || onPhone) return;
-    staring = true;
-    perchBox = e.payload;
-    next();
-  });
-  await listen<string>("kiwi://perch-off", (e) => {
-    if (!perchBox || perchBox.why !== e.payload) return;
-    const was = atPerch;
-    perchBox = null;
-    atPerch = false;
-    staring = false; // stare() ends and he flies home
-    if (was && visible) run(returnHome);
+    if (visible) say(`An important fix is out (Kiwi ${e.payload}). Press Update in Settings.`, 8);
   });
   // If the window is already on screen (dev reload), start living.
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
@@ -3235,15 +3184,14 @@ function browserDemo() {
   root.style.outline = "1px dashed rgba(255,255,255,.25)";
   const label = document.createElement("div");
   label.style.cssText = "position:fixed;left:8px;top:6px;font:12px system-ui;color:#e8f0f6";
-  label.textContent = "w tour · f stare · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · k peekaboo · d dance · g feathers";
+  label.textContent = "w tour · m menu · a apple · p poke · s scratch · t talk · h hide/show · x phoenix · c candy · k peekaboo · d dance · g feathers";
   document.body.appendChild(label);
   const ro = new ResizeObserver(resize);
   ro.observe(root);
   Object.defineProperty(window, "innerWidth", { get: () => root.clientWidth });
   Object.defineProperty(window, "innerHeight", { get: () => root.clientHeight });
   addEventListener("keydown", (e) => {
-    if (e.key === "f") (staring = !staring) && run(stare);
-    else if (e.key === "a") feed();
+    if (e.key === "a") feed();
     else if (e.key === "c") giveCandy();
     else if (e.key === "m") showMenu();
     else if (e.key === "p") poke();
@@ -3264,7 +3212,7 @@ function browserDemo() {
 if (import.meta.env.DEV) {
   Object.assign(window, {
     __kiwi: {
-      state: () => ({ kiwi, home, edge: edge && { ...edge, rows: edge.rows.length }, win, visible, staring, s, left, top }),
+      state: () => ({ kiwi, home, edge: edge && { ...edge, rows: edge.rows.length }, win, visible, s, left, top }),
       trip: () => run(edgeTrip),
       back: () => run(returnHome),
       feed,
@@ -3274,7 +3222,6 @@ if (import.meta.env.DEV) {
       posture: () => run(sitUpStraight),
       say: (t: string) => say(t, 4, true),
       alarm: (text = "Timer") => onAlarm({ id: 0, kind: "timer", text, late: false }),
-      perch: () => ({ perchBox, atPerch, staring }),
     },
   });
 }

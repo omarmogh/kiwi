@@ -6,20 +6,23 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { pxHtml } from "../shared/pxicons";
 import { bird, paint, restPose } from "../avatar/sprite";
+import { wearSkin } from "../avatar/skins";
+import { t } from "../shared/i18n";
+
+wearSkin();
 
 type Entry = [id: string, icon: string, label: string, key?: string] | null;
 const ITEMS: Entry[] = [
-  ["spotlight", "search", "Spotlight"],
-  ["snip", "scissors", "Snip the screen"],
-  ["unpin", "pin", "Close pinned snips"],
-  ["tools", "toolbox", "Toolbox"],
-  ["night", "moon", "Night light"],
+  ["spotlight", "search", t("menu.spotlight")],
+  ["snip", "scissors", t("menu.snip")],
+  ["unpin", "pin", t("tray.unpin")],
+  ["tools", "toolbox", t("menu.toolbox")],
   null,
-  ["toggle", "eye", "Show / hide Kiwi"],
-  ["reset", "home", "Reset his spot"],
-  ["settings", "gear", "Settings"],
+  ["toggle", "eye", t("tray.toggle")],
+  ["reset", "home", t("tray.reset")],
+  ["settings", "gear", t("menu.settings")],
   null,
-  ["quit", "power", "Quit Kiwi"],
+  ["quit", "power", t("tray.quit")],
 ];
 
 const css = `

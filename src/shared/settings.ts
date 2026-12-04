@@ -40,12 +40,6 @@ export interface Settings {
   alertVolume: number;
   /** Small cosmetic sounds (chirps, flaps), 0-100. */
   fxVolume: number;
-  /** Pause music while a lecture or other video plays. */
-  lecturePause: boolean;
-  /** Stare at you when you drift off during a focus sprint. */
-  distractionNudge: boolean;
-  /** App names / title words that count as distractions. */
-  distractions: string[];
   /** City for the weather chip; empty hides it. */
   weatherCity: string;
   /** The city picked from Kiwi's list (weather, sunset and prayer times use it). */
@@ -95,9 +89,6 @@ export const DEFAULT_SETTINGS: Settings = {
   breakMinutes: 90,
   alertVolume: 70,
   fxVolume: 35,
-  lecturePause: true,
-  distractionNudge: true,
-  distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"],
   weatherCity: "",
   place: null,
   prayer: false,

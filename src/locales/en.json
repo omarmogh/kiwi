@@ -1,0 +1,22 @@
+{
+  "menu.snack": "Give a snack...",
+  "menu.apple": "An apple",
+  "menu.candy": "A candy",
+  "menu.back": "Back",
+  "menu.workingOff": "Working it off...",
+  "menu.backToNormal": "Back to normal ({n} min left)",
+  "menu.spotlight": "Spotlight",
+  "menu.toolbox": "Toolbox",
+  "menu.snip": "Snip the screen",
+  "menu.calmDown": "Calm down ({n} min left)",
+  "menu.tour": "Show me around",
+  "menu.settings": "Settings",
+  "menu.hide": "Hide Kiwi",
+  "tray.unpin": "Close pinned snips",
+  "tray.toggle": "Show / hide Kiwi",
+  "tray.reset": "Reset his spot",
+  "tray.quit": "Quit Kiwi",
+  "phoenix.resting": "My fire needs to rest.\nAsk again in {when}.",
+  "time.anHour": "an hour",
+  "time.hours": "{n} hours"
+}

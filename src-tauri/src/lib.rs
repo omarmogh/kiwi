@@ -11,7 +11,6 @@ mod edge;
 mod island;
 mod library;
 mod music;
-mod nudge;
 mod phone;
 mod pin;
 mod snip;
@@ -111,12 +110,6 @@ pub struct Settings {
     pub phone: bool,
     /// Minutes of work without a break before a stand-up nudge; 0 = off.
     pub break_minutes: u32,
-    /// Pause the music while a lecture or other video plays, resume after.
-    pub lecture_pause: bool,
-    /// During a focus sprint, Kiwi stares you down on distracting apps.
-    pub distraction_nudge: bool,
-    /// Words in a window title or app name that count as distractions.
-    pub distractions: Vec<String>,
     /// City for the weather chip; empty hides it (no location lookup).
     pub weather_city: String,
     /// The city picked from Kiwi's list, with its coordinates (sunset, prayer
@@ -200,11 +193,6 @@ impl Default for Settings {
             progress_thread: false,
             phone: false,
             break_minutes: 90,
-            lecture_pause: true,
-            distraction_nudge: true,
-            distractions: ["steam", "discord", "reddit", "youtube shorts", "instagram", "tiktok", "netflix", "x.com", "twitter"]
-                .map(String::from)
-                .to_vec(),
             weather_city: String::new(),
             place: None,
             prayer: false,
@@ -241,17 +229,6 @@ struct AppState {
     hit: Mutex<Vec<[f64; 4]>>,
     /// Off on a perch at a screen edge: moves then aren't his new home.
     away: AtomicBool,
-}
-
-/// A window Kiwi flies over to stand on (physical px): the distracting app
-/// during a focus sprint.
-#[derive(Clone, Serialize)]
-pub struct Perch {
-    pub x: i32,
-    pub y: i32,
-    pub w: i32,
-    pub h: i32,
-    pub why: &'static str,
 }
 
 #[tauri::command]
@@ -776,13 +753,6 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
     new.posture_minutes = new.posture_minutes.min(240);
     new.break_minutes = new.break_minutes.min(240);
     new.shown = old.shown;
-    new.distractions = new
-        .distractions
-        .iter()
-        .map(|d| d.trim().to_lowercase())
-        .filter(|d| !d.is_empty())
-        .take(60)
-        .collect();
 
     if hotkeys(&new) != hotkeys(&old) {
         if let Err(e) = apply_shortcuts(&app, &new) {
@@ -1187,7 +1157,6 @@ pub fn run() {
             focus::init(&handle);
             apps::init();
             spotlight::setup(&handle);
-            nudge::watch(handle.clone());
             overlay::init(&handle);
             let theme = handle.state::<AppState>().settings.lock().unwrap().theme.clone();
             apply_theme(&handle, &theme);
@@ -1220,7 +1189,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             spotlight::spotlight_local,
             spotlight::spotlight_books,
-            spotlight::spotlight_browser,
             spotlight::spotlight_web,
             spotlight::spotlight_open,
             spotlight::spotlight_hide,
@@ -1346,7 +1314,6 @@ pub fn run() {
             webpanel::web_panel_hide,
             pdf::pin_pdf_page,
             overlay::night_toggle,
-            overlay::night_on,
             overlay::night_look,
             overlay::night_status,
             overlay::sticky_current,

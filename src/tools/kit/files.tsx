@@ -1,5 +1,5 @@
 /** Files, data and documents: renamer, metadata scrubber, folder tree, data formatter, zip peek, hashes, cleanup, watermark. */
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { call } from "../shared";
 import { baseOf, canvasBytes, canvasOf, copy, CopyBtn, dirOf, enc, extOf, fmtBytes, loadImage, Picker, readBytes, reveal, saveAs, Seg, stemOf, useStatus, writeTo } from "./util";
 
@@ -579,12 +579,37 @@ async function unzipOne(b: Uint8Array, z: ZipEntry): Promise<Uint8Array> {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
+const IMG = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico"];
+
+/** Text has no NUL bytes and few control characters in its first 4 KB. */
+function looksBinary(d: Uint8Array) {
+  const n = Math.min(d.length, 4096);
+  let odd = 0;
+  for (let i = 0; i < n; i++) {
+    const c = d[i];
+    if (c === 0) return true;
+    if (c < 9 || (c > 13 && c < 32)) odd++;
+  }
+  return odd > n * 0.1;
+}
+
+function hexDump(d: Uint8Array) {
+  const rows: string[] = [];
+  for (let i = 0; i < d.length; i += 16) {
+    const row = Array.from(d.subarray(i, i + 16));
+    const hex = row.map((b) => b.toString(16).padStart(2, "0")).join(" ").padEnd(47);
+    const txt = row.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : ".")).join("");
+    rows.push(`${i.toString(16).padStart(6, "0")}  ${hex}  ${txt}`);
+  }
+  return rows.join("\n");
+}
+
 export function ZipPeek() {
   const [path, setPath] = useState("");
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [list, setList] = useState<ZipEntry[]>([]);
   const [q, setQ] = useState("");
-  const [peek, setPeek] = useState<{ name: string; text?: string; img?: string } | null>(null);
+  const [peek, setPeek] = useState<{ key: string; text?: string; img?: string; note?: string } | null>(null);
   const st = useStatus();
   const open = (p: string) =>
     st.run(async () => {
@@ -596,14 +621,18 @@ export function ZipPeek() {
       setPeek(null);
       return `${l.filter((x) => !x.name.endsWith("/")).length} files · ${fmtBytes(l.reduce((s, x) => s + x.size, 0))} unpacked`;
     });
-  const show = (z: ZipEntry) =>
-    st.run(async () => {
+  const show = (z: ZipEntry) => {
+    if (peek?.key === z.name + z.off) return setPeek(null); // second click folds it away
+    return st.run(async () => {
       const d = await unzipOne(bytes!, z);
       const ext = extOf(z.name);
-      if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) setPeek({ name: z.name, img: URL.createObjectURL(new Blob([d as BlobPart], { type: ext === "svg" ? "image/svg+xml" : `image/${ext === "jpg" ? "jpeg" : ext}` })) });
-      else setPeek({ name: z.name, text: new TextDecoder().decode(d.subarray(0, 60000)) });
-      return z.name;
+      const key = z.name + z.off;
+      if (IMG.includes(ext)) setPeek({ key, img: URL.createObjectURL(new Blob([d as BlobPart], { type: ext === "svg" ? "image/svg+xml" : `image/${ext === "jpg" ? "jpeg" : ext}` })) });
+      else if (looksBinary(d)) setPeek({ key, text: hexDump(d.subarray(0, 512)) + (d.length > 512 ? "\n…" : ""), note: "Not text, so here are its first bytes." });
+      else setPeek({ key, text: new TextDecoder().decode(d.subarray(0, 60000)) + (d.length > 60000 ? "\n…" : "") });
+      return `${z.name} · ${fmtBytes(z.size)}`;
     });
+  };
   const extract = (z: ZipEntry) => st.run(async () => {
     const p = await saveAs(baseOf(z.name), await unzipOne(bytes!, z));
     return p ? `Saved ${p}` : "Cancelled";
@@ -618,25 +647,32 @@ export function ZipPeek() {
           <input placeholder="Filter…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: "100%" }} />
           <table className="kit-table">
             <tbody>
-              {shown.slice(0, 400).map((z) => (
-                <tr key={z.name + z.off}>
-                  <td style={{ wordBreak: "break-all" }}>{z.name}</td>
-                  <td className="muted">{fmtBytes(z.size)}</td>
-                  <td style={{ whiteSpace: "nowrap" }}>
-                    <button className="btn ghost" onClick={() => show(z)}>Peek</button>
-                    <button className="btn ghost" onClick={() => extract(z)}>Save</button>
-                  </td>
-                </tr>
-              ))}
+              {shown.slice(0, 400).map((z) => {
+                const open = peek?.key === z.name + z.off;
+                return (
+                  <Fragment key={z.name + z.off}>
+                    <tr>
+                      <td style={{ wordBreak: "break-all" }}>{z.name}</td>
+                      <td className="muted">{fmtBytes(z.size)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>
+                        <button className="btn ghost" onClick={() => show(z)}>{open ? "Close" : "Peek"}</button>
+                        <button className="btn ghost" onClick={() => extract(z)}>Save</button>
+                      </td>
+                    </tr>
+                    {open && (
+                      <tr>
+                        <td colSpan={3}>
+                          {peek.note && <div className="muted">{peek.note}</div>}
+                          {peek.img ? <img src={peek.img} alt={z.name} style={{ maxWidth: "100%", maxHeight: 320, imageRendering: "auto" }} /> : <textarea className="kit-out" readOnly value={peek.text} style={{ minHeight: 200 }} />}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </>
-      )}
-      {peek && (
-        <div>
-          <h3>{peek.name}</h3>
-          {peek.img ? <img src={peek.img} alt="" style={{ maxWidth: "100%" }} /> : <textarea className="kit-out" readOnly value={peek.text} style={{ minHeight: 200 }} />}
-        </div>
       )}
     </>
   );

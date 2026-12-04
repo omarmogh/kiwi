@@ -1,0 +1,114 @@
+/**
+ * Kiwi's colours. Every drawing of him (desk, chubby, buff, phone, tray,
+ * Settings) is palette letters, so a skin only re-inks the body letters and
+ * every pose and animation follows for free. Props keep their own colours.
+ *
+ * To add a colour: add an id to `SkinId` and an entry to `SKINS` with the
+ * body letters below. Anything left out keeps the green default.
+ *
+ * Premium skins (`premium`) are listed but not offered yet; `shimmer` is a
+ * hint for the renderer to sweep a highlight over him (not drawn yet).
+ */
+import { PALETTE, useInk } from "./sprite";
+
+/** The letters that are Kiwi himself (see PALETTE in sprite.ts). */
+export type BodyLetter = "o" | "G" | "H" | "S" | "D" | "Y" | "N" | "T" | "U";
+
+export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "golden";
+
+export type Skin = {
+  id: SkinId;
+  name: string;
+  ink: Partial<Record<BodyLetter, string>>;
+  premium?: boolean;
+  shimmer?: boolean;
+};
+
+export const SKINS: Record<SkinId, Skin> = {
+  green: { id: "green", name: "Green", ink: {} },
+  blue: {
+    id: "blue",
+    name: "Blue",
+    ink: { o: "#14304a", G: "#5fb8e8", H: "#a9e0ff", S: "#3d8fcf", D: "#2a62a0", Y: "#a3d8f5", N: "#8fc9e8", T: "#3d8fcf", U: "#2a4f9e" },
+  },
+  lutino: {
+    id: "lutino",
+    name: "Lutino",
+    ink: { o: "#5a4410", G: "#ffe14a", H: "#fff3a3", S: "#f5c518", D: "#c99a0a", Y: "#fff0a0", N: "#ffe98a", T: "#f2c94c", U: "#e8b923" },
+  },
+  albino: {
+    id: "albino",
+    name: "Albino",
+    ink: { o: "#5a5a60", G: "#f4f4f0", H: "#ffffff", S: "#dcdcd6", D: "#b8b8b0", Y: "#fafaf5", N: "#e8e8e2", T: "#e2e2dc", U: "#cfcfc8" },
+  },
+  turquoise: {
+    id: "turquoise",
+    name: "Turquoise",
+    ink: { o: "#0f3a34", G: "#3fd0b8", H: "#9af0de", S: "#22a893", D: "#16786a", Y: "#8fe6d4", N: "#6fd6e0", T: "#2fb5a0", U: "#2a7fb0" },
+  },
+  grey: {
+    id: "grey",
+    name: "Grey",
+    ink: { o: "#24292e", G: "#9aa3ab", H: "#c9d0d6", S: "#7b858e", D: "#58616a", Y: "#b8c0c6", N: "#a6b2bc", T: "#808a94", U: "#4f5a66" },
+  },
+  violet: {
+    id: "violet",
+    name: "Violet",
+    ink: { o: "#2a1d4a", G: "#9b7fd9", H: "#c9b6f2", S: "#7a5cc2", D: "#5a3f99", Y: "#bba8ea", N: "#a98be0", T: "#7f62c8", U: "#4e3a99" },
+  },
+  golden: {
+    id: "golden",
+    name: "Golden",
+    premium: true,
+    shimmer: true,
+    ink: { o: "#4a3206", G: "#f2c230", H: "#fff0a0", S: "#d9a21a", D: "#a8760c", Y: "#ffe27a", N: "#ffd84a", T: "#e0ab1f", U: "#b8860b" },
+  },
+};
+
+export const isSkin = (id: unknown): id is SkinId => typeof id === "string" && Object.prototype.hasOwnProperty.call(SKINS, id);
+
+const cache = new Map<SkinId, Record<string, string>>();
+
+/** The full palette for a skin (built once, then reused every frame). */
+export function skinPalette(id: SkinId): Record<string, string> {
+  let pal = cache.get(id);
+  if (!pal) {
+    pal = Object.freeze({ ...PALETTE, ...SKINS[id].ink }) as Record<string, string>;
+    cache.set(id, pal);
+  }
+  return pal;
+}
+
+const KEY = "kiwi.skin";
+
+/** The chosen skin: `?skin=` (browser demo), else the saved one, else green. */
+export function savedSkin(): SkinId {
+  try {
+    const q = new URLSearchParams(location.search).get("skin");
+    if (isSkin(q)) return q;
+    const s = localStorage.getItem(KEY);
+    if (isSkin(s) && !SKINS[s].premium) return s;
+  } catch {}
+  return "green";
+}
+
+/** Picks a skin for every Kiwi window (they share localStorage). */
+export function chooseSkin(id: SkinId) {
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {}
+  useInk(skinPalette(id));
+}
+
+/**
+ * Call once per window that draws Kiwi. Applies the saved skin now and
+ * whenever another window picks one; `redraw` repaints after a change.
+ */
+export function wearSkin(redraw?: () => void) {
+  useInk(skinPalette(savedSkin()));
+  addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    useInk(skinPalette(savedSkin()));
+    redraw?.();
+  });
+}

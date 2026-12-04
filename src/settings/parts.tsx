@@ -5,6 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_SETTINGS, type Settings } from "../shared/settings";
 import { Px } from "../shared/Px";
 import { bird, paint, restPose, type Pose } from "../avatar/sprite";
+import { wearSkin } from "../avatar/skins";
+
+wearSkin();
 
 export const inTauri = "__TAURI_INTERNALS__" in window;
 

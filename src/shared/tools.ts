@@ -63,6 +63,7 @@ export const TOOL_TABS = [
   ["mic", "wave", "Mic check"],
   ["keys", "keys", "Shortcuts"],
   ["audio", "wave", "Clarifier"],
+  ["prayer", "moon", "Prayers"],
 ] as const;
 
 export type ToolId = (typeof TOOL_TABS)[number][0];
@@ -85,7 +86,7 @@ const SHELF: Record<CatId, string> = {
   files: "rename scrub tree data zip hash hunt mark",
   visual: "studio resize palette contrast slice icons angle svg board annot heic chart stitch loupe",
   writing: "diff speech regex cite dict prompter",
-  life: "split money habits pass dates wheel convert",
+  life: "split money habits pass dates wheel convert prayer",
   system: "scope spaces clip shade mixer mic keys audio loupe",
 };
 /** Which shelves a tool sits on (a tool can be on more than one). */
@@ -99,7 +100,7 @@ export const MAX_FAVOURITES = 5;
 /** Tools that work but are still experimental: shown with a BETA tag. */
 export const BETA: ReadonlySet<string> = new Set([
   "notes", "vault", "studio", "pdf", "calendar", "scope", "spaces", "clip", "shade",
-  ...TOOL_TABS.slice(TOOL_TABS.findIndex((t) => t[0] === "rename")).map((t) => t[0]),
+  ...TOOL_TABS.slice(TOOL_TABS.findIndex((t) => t[0] === "rename")).map((t) => t[0]).filter((t) => t !== "prayer"),
 ]);
 
 /** What a fresh toolbox shows; everything else waits behind the + tile. */
@@ -147,6 +148,7 @@ export const TOOL_EXAMPLE: Record<ToolId, readonly [before: string, after: strin
   plot: ["y = sin(x) * x", "Its graph"],
   stitch: ["Three overlapping screenshots", "One long picture"],
   loupe: ["Tiny text on screen", "Magnified under the mouse"],
+  prayer: ["\"When is Asr today?\"", "Every prayer time, and a gentle reminder"],
   diff: ["Two versions of an essay", "What changed, highlighted"],
   speech: ["Your talk's text", "\"About 6 minutes to say\""],
   regex: ["A pattern and some text", "Matches highlighted as you type"],

@@ -458,6 +458,7 @@ fn watch_cursor(app: AppHandle) {
         let mut ghost = false;
         let mut solid = false;
         let mut kiwi_at = std::time::Instant::now() - Duration::from_secs(60);
+        let mut looked: Option<(i32, i32)> = None;
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
@@ -486,6 +487,16 @@ fn watch_cursor(app: AppHandle) {
                 }
                 let Some((wx, wy, ww, wh, sf)) = geometry[i] else { continue };
                 let (x, y) = ((c.x - wx) / sf, (c.y - wy) / sf);
+                // His eyes follow the mouse within ~250 px of his window.
+                if i == 0 {
+                    let m = 250.0 * sf;
+                    let close = c.x > wx - m && c.y > wy - m && c.x < wx + ww + m && c.y < wy + wh + m;
+                    let at = close.then_some(((x / 3.0).round() as i32 * 3, (y / 3.0).round() as i32 * 3));
+                    if at != looked {
+                        looked = at;
+                        let _ = w.emit_to(*label, "kiwi://look", at);
+                    }
+                }
                 let inside = c.x >= wx && c.y >= wy && c.x < wx + ww && c.y < wy + wh;
                 let rects = if i == 0 { state.hit.lock().unwrap().clone() } else { island::hit() };
                 let mut over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
@@ -1005,6 +1016,46 @@ fn open_toolbox(app: AppHandle, tab: Option<String>) {
 /// the toolbox; closing the last popped tool brings it back.
 static TOOLBOX_STEPPED_ASIDE: AtomicBool = AtomicBool::new(false);
 
+fn popouts_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("popouts.json"))
+}
+
+/// The last spot (x, y, w, h, physical px) of a popped-out tool.
+fn popout_spot(app: &AppHandle, tab: &str) -> Option<[i32; 4]> {
+    let all: std::collections::HashMap<String, [i32; 4]> =
+        serde_json::from_str(&std::fs::read_to_string(popouts_file(app)?).ok()?).ok()?;
+    all.get(tab).copied()
+}
+
+/// Saves where a popped-out tool sits, so it opens there next time. Skips
+/// full-screen and minimised windows.
+fn remember_popout(app: &AppHandle, w: &WebviewWindow) {
+    if w.is_maximized().unwrap_or(true) || w.is_minimized().unwrap_or(true) {
+        return;
+    }
+    let (Some(path), Ok(p), Ok(s)) = (popouts_file(app), w.outer_position(), w.inner_size()) else { return };
+    let tab = w.label().trim_start_matches("tool-").to_string();
+    let mut all: std::collections::HashMap<String, [i32; 4]> =
+        std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    all.insert(tab, [p.x, p.y, s.width as i32, s.height as i32]);
+    if let Ok(t) = serde_json::to_string(&all) {
+        let _ = std::fs::write(path, t);
+    }
+}
+
+/// Saves once the window has been still for half a second (a drag fires many moves).
+fn remember_popout_soon(app: &AppHandle, w: &WebviewWindow) {
+    static GEN: AtomicU64 = AtomicU64::new(0);
+    let me = GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let (a, w) = (app.clone(), w.clone());
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        if GEN.load(Ordering::SeqCst) == me {
+            remember_popout(&a, &w);
+        }
+    });
+}
+
 #[tauri::command]
 async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), String> {
     if tab.is_empty() || !tab.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -1014,6 +1065,7 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
     let full = mode == "full";
     let w = match app.get_webview_window(&label) {
         Some(w) if mode == "close" || mode == "dock" => {
+            remember_popout(&app, &w);
             let _ = w.destroy();
             let others = app.webview_windows().keys().any(|l| l.starts_with("tool-") && *l != label);
             if mode == "dock" {
@@ -1042,13 +1094,23 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
                 .visible(false)
                 .build()
                 .map_err(|e| e.to_string())?;
-            // Next to the toolbox if it's up, else centred on Kiwi's screen.
-            if let Some(t) = app.get_webview_window("tools").filter(|t| t.is_visible().unwrap_or(false)) {
-                if let (Ok(p), Ok(s)) = (t.outer_position(), t.outer_size()) {
-                    let _ = w.set_position(PhysicalPosition::new(p.x + s.width as i32 / 6, p.y + s.height as i32 / 10));
+            // Where you left it last time; else next to the toolbox if it's up,
+            // else centred on Kiwi's screen.
+            let saved = popout_spot(&app, &tab).filter(|r| is_on_a_monitor(&w, r[0] + 20, r[1] + 20));
+            if let Some(r) = saved {
+                let _ = w.set_size(tauri::PhysicalSize::new(r[2].max(300) as u32, r[3].max(260) as u32));
+                let _ = w.set_position(PhysicalPosition::new(r[0], r[1]));
+            }
+            let tools = app.get_webview_window("tools").filter(|t| t.is_visible().unwrap_or(false));
+            if let Some(t) = tools {
+                if saved.is_none() {
+                    if let (Ok(p), Ok(s)) = (t.outer_position(), t.outer_size()) {
+                        let _ = w.set_position(PhysicalPosition::new(p.x + s.width as i32 / 6, p.y + s.height as i32 / 10));
+                    }
                 }
                 let _ = t.hide();
                 TOOLBOX_STEPPED_ASIDE.store(true, Ordering::SeqCst);
+            } else if saved.is_some() {
             } else if let Some(m) = main_window(&app).and_then(|m| m.current_monitor().ok().flatten()) {
                 if let Ok(sz) = w.outer_size() {
                     let a = m.work_area();
@@ -1057,6 +1119,12 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
                     let _ = w.set_position(PhysicalPosition::new(x, y));
                 }
             }
+            let (a, me) = (app.clone(), w.clone());
+            w.on_window_event(move |e| {
+                if matches!(e, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+                    remember_popout_soon(&a, &me);
+                }
+            });
             w
         }
     };
@@ -1343,6 +1411,7 @@ pub fn run() {
             phone::phone_info,
             phone::phone_new_code,
             phone::phone_hop,
+            phone::phone_send,
             phone::phone_arrived,
             store::store_get,
             store::store_set,

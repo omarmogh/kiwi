@@ -558,3 +558,25 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .tb .kit-meter i { display: block; height: 100%; background: linear-gradient(90deg, #7ed957, #ffd54a 70%, #ff6b6b); }
 .tb .kit-prompter { font-size: 30px; line-height: 1.5; height: 60vh; overflow: hidden; padding: 30vh 6px; white-space: pre-wrap; }
 .tb .kit-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* Quick filter (/ or Ctrl+F): every tool, hidden ones too, with a star each. */
+.tb .filter { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 4px 6px 4px 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--card, var(--bg)); }
+.tb .filter > svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+.tb .filter input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--text); padding: 4px 0; }
+.tb .filter small { color: var(--muted); white-space: nowrap; font-size: 11px; }
+.tb nav.found { max-height: 46vh; overflow-y: auto; }
+.tb nav.found button.hid { opacity: 0.8; border-style: dashed; }
+.tb nav.found .star { margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center; color: var(--muted); border-radius: 6px; flex: none; }
+.tb nav.found .star svg { width: 15px; height: 15px; }
+.tb nav.found .star:hover { background: var(--soft); color: var(--text); }
+.tb nav.found .star.on { color: #e0a400; }
+.tb nav.found .ref { grid-column: 1 / -1; margin: 2px 0; color: var(--muted); font-size: 12px; }
+
+/* Morning check-in: one cozy card over the toolbox. */
+.tb .card { position: relative; }
+.tb .checkin { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(20, 24, 18, 0.35); border-radius: inherit; animation: ci-in 0.25s ease-out; }
+.tb .ci-card { width: min(340px, 88%); padding: 14px 16px; border: 2px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: 0 4px 0 var(--ink); }
+.tb .ci-top { display: flex; align-items: center; gap: 8px; font: 600 16px "Pixelify Sans", sans-serif; }
+.tb .ci-card p { margin: 10px 0 14px; font-size: 14px; }
+.tb .ci-row { display: flex; justify-content: flex-end; gap: 8px; }
+@keyframes ci-in { from { opacity: 0; transform: scale(0.97); } }

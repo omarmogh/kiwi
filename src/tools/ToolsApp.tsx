@@ -1,11 +1,12 @@
 import { listen } from "@tauri-apps/api/event";
-import { BETA, CATEGORIES, DEFAULT_TOOLS, inCat, TOOL_EXAMPLE, TOOL_TABS, type CatId } from "../shared/tools";
-import { isPage, SettingsPanel, type Page } from "../settings/SettingsApp";
+import { BETA, CATEGORIES, DEFAULT_TOOLS, inCat, MAX_FAVOURITES, TOOL_EXAMPLE, TOOL_TABS, type CatId } from "../shared/tools";
+import { isPage, Prayers, SettingsPanel, type Page } from "../settings/SettingsApp";
 import { Px } from "../shared/Px";
 import "../shared/lights.css";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
 import { wearSkin } from "../avatar/skins";
+import { growth } from "../shared/reward";
 import { call, inTauri, useAgenda, useFocus, useStore } from "./shared";
 import { Productivity, type Mode } from "./Productivity";
 import { Countdown, Tasks, Timers } from "./Agenda";
@@ -189,6 +190,44 @@ const SOLO = (() => {
   return m && isTab(m[1]) ? { tab: m[1] as Tab, full: m[2] === "full" } : null;
 })();
 
+type CardLite = { due: number; state?: string; reps: number; lapses: number };
+
+/** The morning check-in: once a day, weather, streak, today's load and one button. */
+function CheckIn({ focus, items, start, close }: { focus: ReturnType<typeof useFocus>[0]; items: ReturnType<typeof useAgenda>; start: () => void; close: () => void }) {
+  const [decks] = useStore<{ cards: CardLite[] }[]>("flashcards", []);
+  const now = Date.now();
+  const end = new Date();
+  end.setHours(23, 59, 59, 999);
+  const open = items.filter((i) => i.kind === "task" && !i.done);
+  const today = open.filter((i) => i.due != null && i.due <= end.getTime()).length;
+  const due = decks.reduce((n, d) => n + d.cards.filter((c) => !(c.state ? c.state === "new" : c.reps === 0 && c.lapses === 0) && c.due <= now).length, 0);
+  const streak = Math.max(focus?.streak ?? 0, growth().streak);
+  const h = new Date().getHours();
+  const hi = h < 12 ? "Good morning!" : h < 18 ? "Good afternoon!" : "Good evening!";
+  const bits = [
+    streak > 0 ? `${streak}-day streak` : "Fresh start today",
+    today ? `${today} task${today === 1 ? "" : "s"} today` : open.length ? `${open.length} open task${open.length === 1 ? "" : "s"}` : "No tasks yet",
+    due ? `${due} card${due === 1 ? "" : "s"} due` : "",
+  ].filter(Boolean);
+  return (
+    <div className="checkin" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="ci-card">
+        <div className="ci-top">
+          <Face />
+          <b>{hi}</b>
+          <i className="grow" />
+          <WeatherChip />
+        </div>
+        <p>{bits.join(" · ")}</p>
+        <div className="ci-row">
+          <button className="btn ghost" onClick={close}>Later</button>
+          <button className="btn pri" autoFocus onClick={start}>Start {focus?.prefs.focus_min ?? 25}m focus</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const I = {
   pop: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="8" width="12" height="12" rx="2" /><path d="M10 4h10v10M20 4l-8 8" /></svg>,
   full: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>,
@@ -196,6 +235,41 @@ const I = {
   dock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M14 13l-3 3 3 3" /></svg>,
   close: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>,
 };
+
+/** Does tool `id` match the filter? Name, id, shelf and worked example all count. */
+function matches(id: Tab, q: string) {
+  const [, , name] = TABS.find((t) => t[0] === id)!;
+  const shelves = CATEGORIES.filter(([c]) => inCat(c, id)).map((c) => c[1]).join(" ");
+  const hay = `${name} ${id} ${shelves} ${TOOL_EXAMPLE[id].join(" ")}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+/** The favourites (Settings), starred straight from the toolbox filter. */
+function useFavourites() {
+  const [fav, setFav] = useState<string[]>([]);
+  useEffect(() => {
+    if (!inTauri) return;
+    call<{ favourites: string[] }>("get_settings").then((s) => setFav(s.favourites ?? []), () => {});
+    let off: (() => void) | undefined;
+    listen<{ favourites: string[] }>("kiwi://settings", (e) => setFav(e.payload.favourites ?? [])).then((u) => (off = u));
+    return () => off?.();
+  }, []);
+  const flip = async (id: string) => {
+    const cur = fav.includes(id) ? fav.filter((f) => f !== id) : fav.length >= MAX_FAVOURITES ? null : [...fav, id];
+    if (!cur) return false;
+    setFav(cur);
+    if (inTauri) {
+      const st = await call<Record<string, unknown>>("get_settings");
+      await call("save_settings", { settings: { ...st, favourites: cur } }).catch(() => {});
+    }
+    return true;
+  };
+  return [fav, flip] as const;
+}
+
+const STAR = (on: boolean) => (
+  <svg viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" /></svg>
+);
 
 export function ToolsApp() {
   const [tab, setTab] = useState<Tab>(() => SOLO?.tab ?? remembered("kiwi.tools.tab", isTab, "focus"));
@@ -228,6 +302,13 @@ export function ToolsApp() {
   const [incoming, setIncoming] = useState<Incoming | null>(null);
   const [focus, setFocus] = useFocus();
   const items = useAgenda();
+  const [fav, flipFav] = useFavourites();
+  const favRef = useRef(fav);
+  favRef.current = fav;
+  /** The quick filter: null when closed. Opened with / or Ctrl+F. */
+  const [q, setQ] = useState<string | null>(null);
+  const [full5, setFull5] = useState(false);
+  const [checkin, setCheckin] = useState(false);
 
   const go = (t: Tab) => {
     if (SOLO) return;
@@ -249,6 +330,7 @@ export function ToolsApp() {
     }
     if (!id) return;
     setView("tools");
+    if (id === "checkin") return setCheckin(true);
     const [t, m] = ALIAS[id] ?? (isTab(id) ? [id] : []);
     if (!t) return;
     go(t);
@@ -268,7 +350,26 @@ export function ToolsApp() {
     let off: (() => void) | undefined;
     if (!SOLO) listen<string>("tools://open", (e) => open(e.payload)).then((u) => (off = u));
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) closeMe();
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable;
+      if (e.key === "Escape" && !typing) closeMe();
+      if (SOLO) return;
+      if ((e.key === "/" && !typing) || (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "f")) {
+        e.preventDefault();
+        setView("tools");
+        setEditing(false);
+        setQ((v) => v ?? "");
+      }
+      // Ctrl+1..5: straight to that favourite.
+      const n = e.ctrlKey && !e.altKey ? Number(e.key) : 0;
+      if (n >= 1 && n <= MAX_FAVOURITES) {
+        const id = favRef.current[n - 1];
+        if (id && isTab(id)) {
+          e.preventDefault();
+          setView("tools");
+          setQ(null);
+          go(id);
+        }
+      }
     };
     window.addEventListener("keydown", key);
     return () => {
@@ -318,6 +419,7 @@ export function ToolsApp() {
       {tab === "spaces" && <Spaces />}
       {tab === "clip" && <Clip />}
       {tab === "shade" && <Shade />}
+      {tab === "prayer" && <Prayers />}
       {KIT[tab] && (() => {
         const K = KIT[tab];
         return <Suspense fallback={<div className="empty"><b>Opening…</b></div>}><K /></Suspense>;
@@ -363,6 +465,11 @@ export function ToolsApp() {
           </span>
           <i className="grow" data-tauri-drag-region />
           <WeatherChip />
+          {view === "tools" && !editing && (
+            <button className={`ic ${q !== null ? "on" : ""}`} title="Find a tool (/ or Ctrl+F)" onClick={() => setQ(q === null ? "" : null)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></svg>
+            </button>
+          )}
           {view === "tools" && (
             <button className={`ic ${editing ? "on" : ""}`} title="Choose and order tools" onClick={() => setEditing(!editing)}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
@@ -377,7 +484,65 @@ export function ToolsApp() {
           <button className="ic" title="Close (Esc)" onClick={() => call("close_toolbox")}>{I.close}</button>
         </header>
         {view === "settings" && <SettingsPanel page={page} go={setPage} />}
-        {view === "tools" && !editing && shown.length >= CHIPS_FROM && (
+        {checkin && (
+          <CheckIn
+            focus={focus}
+            items={items}
+            close={() => setCheckin(false)}
+            start={() => {
+              setCheckin(false);
+              setMode("pomo");
+              go("focus");
+              void call<NonNullable<typeof focus>>("focus_pomo", { action: "start" }).then(setFocus, () => {});
+            }}
+          />
+        )}
+        {view === "tools" && !editing && q !== null && (
+          <div className="filter">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5 5" /></svg>
+            <input
+              autoFocus
+              value={q}
+              placeholder={`Find a tool (all ${TABS.length})`}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") { e.stopPropagation(); setQ(null); }
+                if (e.key === "Enter") {
+                  const hit = TABS.map((t) => t[0]).find((id) => matches(id, q));
+                  if (hit) { go(hit); setQ(null); }
+                }
+              }}
+            />
+            <small>{fav.length}/{MAX_FAVOURITES} starred · Ctrl+1–{MAX_FAVOURITES}</small>
+            <button className="ic" title="Close (Esc)" onClick={() => setQ(null)}>{I.close}</button>
+          </div>
+        )}
+        {view === "tools" && !editing && q !== null && (
+          <nav className="found">
+            {TABS.map((t) => t[0]).filter((id) => matches(id, q)).map((id) => {
+              const [, icon, name] = info(id);
+              const starred = fav.includes(id);
+              return (
+                <button key={id} className={`${tab === id ? "on" : ""} ${layout.hidden.includes(id) ? "hid" : ""}`} onClick={() => { go(id); setQ(null); }} title={TOOL_EXAMPLE[id].join(" → ")}>
+                  <Px id={icon} size={24} />
+                  <span className="nm">{name}</span>
+                  <span
+                    className={`star ${starred ? "on" : ""}`}
+                    title={starred ? `Unstar (slot ${fav.indexOf(id) + 1})` : "Star: a favourite around Kiwi, and Ctrl+number here"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void flipFav(id).then((ok) => { if (!ok) { setFull5(true); setTimeout(() => setFull5(false), 1800); } });
+                    }}
+                  >
+                    {STAR(starred)}
+                  </span>
+                </button>
+              );
+            })}
+            {full5 && <p className="ref">Five stars at most: unstar one first.</p>}
+          </nav>
+        )}
+        {view === "tools" && !editing && q === null && shown.length >= CHIPS_FROM && (
           <div className="cats" onWheel={(e) => { if (e.deltaY) e.currentTarget.scrollLeft += e.deltaY; }}>
             <button className={`chip ${cat === "all" ? "on" : ""}`} onClick={() => setCat("all")}>All</button>
             {cats.map((id) => (
@@ -397,7 +562,7 @@ export function ToolsApp() {
             ))}
           </div>
         )}
-        {view === "tools" && !editing && (
+        {view === "tools" && !editing && q === null && (
           <nav>
             {nav.map((id) => {
               const [, icon, name] = info(id);

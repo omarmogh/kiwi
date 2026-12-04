@@ -8,13 +8,40 @@
 
 let ctx: AudioContext | null = null;
 let alertVol = 0.7;
-let fxVol = 0.35;
+let fxVol = (() => {
+  try {
+    const v = Number(localStorage.getItem("kiwi.fxvol"));
+    return Number.isFinite(v) && localStorage.getItem("kiwi.fxvol") !== null ? v : 0.35;
+  } catch {
+    return 0.35;
+  }
+})();
+
+/** Cozy: every little sound. Minimal: only the tiny reward taps and chords. Mute: no fx (alarms still ring). */
+export type SoundStyle = "cozy" | "minimal" | "mute";
+export const SOUND_STYLES: [SoundStyle, string][] = [["cozy", "Cozy"], ["minimal", "Minimal"], ["mute", "Mute"]];
+export function soundStyle(): SoundStyle {
+  try {
+    const v = localStorage.getItem("kiwi.sound");
+    if (v === "minimal" || v === "mute") return v;
+  } catch {}
+  return "cozy";
+}
+/** Shared by every window (same origin storage). */
+export function setSoundStyle(s: SoundStyle) {
+  try {
+    localStorage.setItem("kiwi.sound", s);
+  } catch {}
+}
 let lastFx = 0;
 let muted = () => false;
 
 export function setVolumes(alerts: number, fx: number) {
   alertVol = Math.max(0, Math.min(1, alerts));
   fxVol = Math.max(0, Math.min(1, fx));
+  try {
+    localStorage.setItem("kiwi.fxvol", String(fxVol));
+  } catch {}
 }
 
 /** Called before each fx sound; true = stay quiet (e.g. listening). */
@@ -103,7 +130,7 @@ export function nudge() {
 
 function fx(minGapMs: number, play: (v: number) => void) {
   const now = performance.now();
-  if (fxVol <= 0 || muted() || now - lastFx < minGapMs) return;
+  if (fxVol <= 0 || muted() || soundStyle() !== "cozy" || now - lastFx < minGapMs) return;
   lastFx = now;
   play(fxVol * 0.5); // fx stay well under alerts even at full volume
 }
@@ -199,4 +226,49 @@ export function thud() {
 /** Snore (very soft), while dozing. */
 export function snore() {
   fx(2500, (v) => noise(0, 0.6, 300, 0.25, v, 0.6));
+}
+
+// ---------------------------------------------------------------- reward micro-sounds
+// Crisp and tiny, in Cozy and Minimal; silent in Mute.
+
+function micro(play: (v: number) => void) {
+  if (soundStyle() === "mute" || fxVol <= 0) return;
+  play(Math.max(fxVol, 0.2) * 0.6);
+}
+
+/** A soft ~30 ms wood tap: a task checked off. */
+export function tap() {
+  micro((v) => {
+    noise(0, 0.03, 1900, 0.55, v, 5);
+    tones([{ f: 1150, to: 900, at: 0, len: 0.035, peak: 0.12, type: "triangle" }], v);
+  });
+}
+
+/** A gentle warm chord: a focus round finished. */
+export function chord() {
+  micro((v) =>
+    tones(
+      [
+        { f: 261.63, at: 0, len: 1.4, peak: 0.1 },
+        { f: 329.63, at: 0.05, len: 1.35, peak: 0.08 },
+        { f: 392.0, at: 0.1, len: 1.3, peak: 0.08 },
+        { f: 523.25, at: 0.16, len: 1.2, peak: 0.05 },
+      ],
+      v,
+    ),
+  );
+}
+
+/** A happy rising chirp: a new best streak. */
+export function record() {
+  micro((v) =>
+    tones(
+      [
+        { f: 1800, to: 2400, at: 0, len: 0.07, peak: 0.16, type: "triangle" },
+        { f: 2200, to: 2900, at: 0.09, len: 0.07, peak: 0.16, type: "triangle" },
+        { f: 2700, to: 3600, at: 0.18, len: 0.12, peak: 0.18, type: "triangle" },
+      ],
+      v,
+    ),
+  );
 }

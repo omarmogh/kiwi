@@ -212,6 +212,30 @@ fn send_all(msg: &str) {
     });
 }
 
+/// The file last dropped on Kiwi with "Send to my phone": the phone downloads it once.
+static SENT: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+
+/// Drop a file on Kiwi, "Send to my phone": the phone shows a download banner.
+/// Home Wi-Fi only, same pairing key as everything else.
+#[tauri::command]
+pub fn phone_send(path: String) -> Result<String, String> {
+    let p = std::path::PathBuf::from(&path);
+    let meta = std::fs::metadata(&p).map_err(|_| "I can't read that file.".to_string())?;
+    if !meta.is_file() {
+        return Err("Files only, not folders.".into());
+    }
+    if meta.len() > 500 * 1024 * 1024 {
+        return Err("That one's too big (500 MB max).".into());
+    }
+    if clients() == 0 {
+        return Err("Open Kiwi on your phone first.".into());
+    }
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    *SENT.lock().unwrap() = Some(p);
+    send_all(&json!({ "t": "file", "name": name, "size": meta.len() }).to_string());
+    Ok(name)
+}
+
 fn clients() -> usize {
     CLIENTS.lock().unwrap().len()
 }
@@ -324,6 +348,28 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
                     s.flush()
                 }
                 Err(_) => respond(&mut s, "404 Not Found", "text/plain", b""),
+            }
+        }
+        ("GET", "/api/sent") if authed => {
+            let path = SENT.lock().unwrap().clone();
+            match path.and_then(|p| std::fs::File::open(&p).ok().map(|f| (p, f))) {
+                Some((p, mut f)) => {
+                    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+                    let name: String = p
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                        .chars()
+                        .filter(|c| c.is_ascii() && *c != '"' && !c.is_control())
+                        .collect();
+                    write!(
+                        s,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {len}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+                    )?;
+                    std::io::copy(&mut f, &mut s)?;
+                    s.flush()
+                }
+                None => respond(&mut s, "404 Not Found", "text/plain", b""),
             }
         }
         (_, p) if p.starts_with("/api/") => respond(&mut s, "401 Unauthorized", "application/json", b"{\"error\":\"pair\"}"),

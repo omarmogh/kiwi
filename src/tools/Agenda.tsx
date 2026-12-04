@@ -1,3 +1,4 @@
+import { earned } from "../shared/reward";
 import { useState } from "react";
 import { call, fmt, uid, useStore, useTick, type Item } from "./shared";
 import { examDays, examLeft, examOver, examStart, examWhen, upcoming, type Exam } from "../shared/exams";
@@ -176,7 +177,7 @@ export function Tasks({ items }: { items: Item[] }) {
 function Row({ t, now }: { t: Item; now: number }) {
   return (
     <div className={`li ${t.done ? "done" : ""}`}>
-      <input type="checkbox" checked={t.done} onChange={(e) => call("agenda_done", { id: t.id, done: e.target.checked })} />
+      <input type="checkbox" checked={t.done} onChange={(e) => { if (e.target.checked) earned("task"); call("agenda_done", { id: t.id, done: e.target.checked }); }} />
       <div className="grow">
         <div className="t">{t.text}</div>
         {t.due && <div className={`due ${!t.done && t.due < now ? "late" : ""}`}>{when(t.due)}</div>}

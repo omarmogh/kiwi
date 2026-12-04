@@ -2,6 +2,8 @@
 //!
 //! - Fullscreen: a game, a video, a presentation or Focus Assist "busy" →
 //!   Kiwi and the island step out of sight, then come back when it ends.
+//! - Meetings: another app is using the microphone (a call, which is also
+//!   when screens get shared) → the same, so he never pops up mid-call.
 //! - Monitors: one unplugged or the resolution changed → if he's now off
 //!   every screen, he goes back to his corner on one that's there.
 //! - Battery: unplugged → `kiwi://battery` (true) so the page idles slower,
@@ -64,7 +66,7 @@ fn screens_of(app: &AppHandle) -> Vec<(i32, i32, u32, u32)> {
 }
 
 fn fullscreen(app: &AppHandle) {
-    let busy = win::fullscreen_busy();
+    let busy = win::fullscreen_busy() || win::mic_in_use();
     let Some(main) = crate::main_window(app) else { return };
     if busy && !QUIET.load(Ordering::Relaxed) {
         if !main.is_visible().unwrap_or(false) {
@@ -111,6 +113,68 @@ mod win {
         unsafe { GetSystemPowerStatus(&mut s) != 0 && s.ac == 0 }
     }
 
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegOpenKeyExW(key: isize, sub: *const u16, opts: u32, sam: u32, out: *mut isize) -> i32;
+        fn RegEnumKeyExW(key: isize, i: u32, name: *mut u16, len: *mut u32, r: *mut u32, c: *mut u16, cl: *mut u32, t: *mut u64) -> i32;
+        fn RegQueryValueExW(key: isize, name: *const u16, r: *mut u32, ty: *mut u32, data: *mut u8, len: *mut u32) -> i32;
+        fn RegCloseKey(key: isize) -> i32;
+    }
+    const HKCU: isize = 0x8000_0001_u32 as i32 as isize;
+    const KEY_READ: u32 = 0x20019;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// Some other app has the microphone open right now. Windows keeps, per app,
+    /// when it last started and stopped using it; "stopped" is 0 while in use.
+    pub fn mic_in_use() -> bool {
+        in_use(HKCU, r"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone", 0)
+    }
+
+    fn in_use(root: isize, path: &str, depth: u8) -> bool {
+        let mut key = 0isize;
+        if unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ, &mut key) } != 0 {
+            return false;
+        }
+        let mut found = false;
+        let mut i = 0;
+        loop {
+            let mut name = [0u16; 512];
+            let mut len = name.len() as u32;
+            let r = unsafe { RegEnumKeyExW(key, i, name.as_mut_ptr(), &mut len, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+            if r != 0 {
+                break;
+            }
+            i += 1;
+            let sub = String::from_utf16_lossy(&name[..len as usize]);
+            if sub.to_lowercase().contains("kiwi") {
+                continue; // his own voice features don't count
+            }
+            if sub == "NonPackaged" && depth == 0 {
+                found = in_use(key, &sub, 1);
+            } else {
+                let mut k = 0isize;
+                if unsafe { RegOpenKeyExW(key, wide(&sub).as_ptr(), 0, KEY_READ, &mut k) } == 0 {
+                    let q = |n: &str| {
+                        let mut v = 0u64;
+                        let mut l = 8u32;
+                        let ok = unsafe { RegQueryValueExW(k, wide(n).as_ptr(), std::ptr::null_mut(), std::ptr::null_mut(), &mut v as *mut u64 as *mut u8, &mut l) } == 0;
+                        ok.then_some(v)
+                    };
+                    found = matches!((q("LastUsedTimeStart"), q("LastUsedTimeStop")), (Some(a), Some(0)) if a > 0);
+                    unsafe { RegCloseKey(k) };
+                }
+            }
+            if found {
+                break;
+            }
+        }
+        unsafe { RegCloseKey(key) };
+        found
+    }
+
     /// A fullscreen app, a Direct3D game or presentation mode is up.
     pub fn fullscreen_busy() -> bool {
         // QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4.
@@ -125,6 +189,9 @@ mod win {
         false
     }
     pub fn fullscreen_busy() -> bool {
+        false
+    }
+    pub fn mic_in_use() -> bool {
         false
     }
 }

@@ -1,4 +1,4 @@
-// Promo teasers, drawn from Kiwi's real sprites one frame at a time so the
+// Promo teasers, drawn from Kiwiti's real sprites one frame at a time so the
 // motion is exact. Built by `npm run promo` into promo/web/teasers.js; open
 // promo/web/index.html (served) and call render("peek") etc. Frames and the
 // sound go to the receiver in scripts/promo/recv.mjs, then ffmpeg joins them.
@@ -27,7 +27,7 @@ function sprite(rows: string[] | string[][], pal: Record<string, string> = PAL, 
   paint(oc, rows as string[], 4, 4, flip, pal);
   return off;
 }
-/** Draws a 24 px Kiwi grid scaled by s with its top-left at (x, y), rotated by rot around its centre. */
+/** Draws a 24 px Kiwiti grid scaled by s with its top-left at (x, y), rotated by rot around its centre. */
 function kiwi(g: CanvasRenderingContext2D, p: Partial<Pose>, x: number, y: number, s: number, o: { rot?: number; flip?: boolean; pal?: Record<string, string>; alpha?: number } = {}) {
   const c = sprite(bird({ ...restPose(), ...p }), o.pal, o.flip);
   g.save();
@@ -241,7 +241,7 @@ function desktop(g: CanvasRenderingContext2D, t: number) {
 
 // ------------------------------------------------------------------ 3. dark
 // Black. You only hear him: wings pass by, a chirp. Two eyes open in the dark,
-// blink, then the light comes up and there he is. "Kiwi" in green. "Soon."
+// blink, then the light comes up and there he is. "Kiwiti" in green. "Soon."
 const EYES_ONLY: Record<string, string> = Object.fromEntries(Object.keys(PAL).map((k) => [k, ["O", "E"].includes(k) ? PAL[k] : "#000000"]));
 function dark(g: CanvasRenderingContext2D, t: number) {
   g.fillStyle = "#000";
@@ -263,8 +263,14 @@ function dark(g: CanvasRenderingContext2D, t: number) {
     const bob = t > 7.8 ? Math.max(0, Math.round(Math.sin((t - 7.8) * 5) * 0.6)) : 0;
     kiwi(g, { eyes: blink(t, [9.2]) ? "closed" : "happy", hy: bob }, x, y, s, { alpha: light });
   }
-  text(g, "Kiwi", y + 26 * s, 170, "#8fd63a", seg(t, 8.0, 8.7));
-  text(g, "Soon.", y + 26 * s + 150, 54, "#ffffff", seg(t, 8.8, 9.4) * 0.8, 500);
+  g.save();
+  g.globalAlpha = seg(t, 8.0, 8.7);
+  g.letterSpacing = "4px";
+  label(g, "Kiwiti", W / 2, y + 26 * s, 150, "#8fd63a", 800, "center");
+  g.globalAlpha = seg(t, 8.8, 9.4) * 0.8;
+  g.letterSpacing = "10px";
+  label(g, "SOON", W / 2, y + 26 * s + 140, 44, "#ffffff", 600, "center");
+  g.restore();
 }
 
 // ------------------------------------------------------------------ 4. donate
@@ -360,7 +366,7 @@ function donate(g: CanvasRenderingContext2D, t: number) {
     g.save();
     g.globalAlpha = a;
     kiwi(g, { eyes: t > 1.0 && t < 1.6 ? "happy" : eyes, beak: t > 1.0 && t < 1.25 ? "open" : "shut" }, 1180, 190 + (1 - outBack(seg(t, 0.2, 0.9))) * 100, 24, { pal: GOLD_PAL });
-    lines(g, ["Unlock a look", "for Kiwi"], LX + 40, 400, 104, INK, 800, 1.1);
+    lines(g, ["Unlock a look", "for Kiwiti"], LX + 40, 400, 104, INK, 800, 1.1);
     label(g, "3 steps, about a minute", LX + 44, 660, 48, "#4a5446", 500);
     label(g, "Kiwiti", LX + 44, 780, 56, GREEN, 800);
     g.restore();
@@ -420,7 +426,7 @@ function donate(g: CanvasRenderingContext2D, t: number) {
     box(g, x + 40, y + 165, w - 80, 90, "#fafafa", 12, t > 10.6 && t < 12 ? GREEN : "#9aa39a");
     const amt = "$50".slice(0, Math.floor(seg(t, 11.0, 11.6) * 3.99));
     label(g, amt || "$", x + 70, y + 210, 42, amt ? INK : "#b5b5b5", 700);
-    label(g, "Golden Kiwi", x + w - 70, y + 210, 28, "#c98a12", 700, "right");
+    label(g, "Golden Kiwiti", x + w - 70, y + 210, 28, "#c98a12", 700, "right");
     label(g, "Message", x + 40, y + 310, 28, "#4a5446", 600);
     box(g, x + 40, y + 335, w - 80, 170, "#fafafa", 12, t > 12.2 && t < 14 ? GREEN : "#9aa39a");
     if (t > 13.0) label(g, "K7Q2-9F4M", x + 70, y + 385, 38, INK, 700);
@@ -442,8 +448,8 @@ function donate(g: CanvasRenderingContext2D, t: number) {
   }
 
   // 17.2-23: step 3, unlocked
-  if (t > 17.2 && t < 23.2) {
-    const a = clamp(seg(t, 17.2, 17.7) * (1 - seg(t, 22.7, 23.1)));
+  if (t > 17.2 && t < 22.8) {
+    const a = clamp(seg(t, 17.2, 17.7) * (1 - seg(t, 22.3, 22.75)));
     g.save();
     g.globalAlpha = a;
     badge(g, 3, LX, 300);

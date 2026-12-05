@@ -1,4 +1,4 @@
-# Kiwi
+# Kiwiti
 
 A tiny pixel parrot that lives on your Windows desktop and studies with you.
 
@@ -8,11 +8,11 @@ A tiny pixel parrot that lives on your Windows desktop and studies with you.
   - *Writing:* text diff, speech timer and readability, regex lab, citations (APA, MLA, Vancouver, Harvard, Chicago), offline dictionary, teleprompter, PDF table to TSV.
   - *Everyday:* bill split, subscriptions and savings, 90-day habits, passphrases, dates/cron/epoch, decision wheel.
   - *Desk:* per-app volume and output device, mic check, shortcut cheat sheets, lecture audio clarifier.
-- **Phone companion.** Pair your phone from Settings → Phone (same Wi-Fi, no app). It becomes a desk clock with Kiwi on his perch, shows the Pomodoro and the song playing with controls, and the 📷 button sends photos (or gallery uploads) straight to the Vault tagged #phone. Flashcard reviews sync back, and widgets show tasks and exam countdowns.
+- **Phone companion.** Pair your phone from Settings → Phone (same Wi-Fi, no app). It becomes a desk clock with Kiwiti on his perch, shows the Pomodoro and the song playing with controls, and the 📷 button sends photos (or gallery uploads) straight to the Vault tagged #phone. Flashcard reviews sync back, and widgets show tasks and exam countdowns.
 - **Spotlight (Alt+Space).** Apps, files, your textbooks, browser history and a dictionary in one box. Plain lookups, no AI.
-- **Kiwi Reader.** A PDF reader that uses the printed page numbers.
+- **Kiwiti Reader.** A PDF reader that uses the printed page numbers.
 - **Snips (Ctrl+Alt+S).** Copy text from any part of the screen, pin it on top, edit it in Studio or keep it in the Vault. Ghost sticky notes attach to a window or PDF.
-- **Live island.** A little pill beside Kiwi shows timers, the Pomodoro and the song playing; click it for full controls.
+- **Live island.** A little pill beside Kiwiti shows timers, the Pomodoro and the song playing; click it for full controls.
 - **Night curtain (Ctrl+Alt+N).** A warm tint over glaring pages late at night.
 - **Desk life.** Naps, reads, dances to new songs, coffee in the morning, a nightcap at night, reminders to drink water and sit up straight.
 - **Free and private.** No account, no keys, no cloud. Everything runs on your computer.
@@ -22,9 +22,9 @@ A tiny pixel parrot that lives on your Windows desktop and studies with you.
 ## Install
 
 1. Run `Kiwi_x.y.z_x64-setup.exe`. Windows SmartScreen may warn because the app is unsigned: **More info → Run anyway**.
-2. Optional: pair your phone in Settings → Phone (right-click Kiwi for Settings).
+2. Optional: pair your phone in Settings → Phone (right-click Kiwiti for Settings).
 
-Kiwi checks for updates once a day and tells you when one is ready; install it from Settings → Updates.
+Kiwiti checks for updates once a day and tells you when one is ready; install it from Settings → Updates.
 
 ## Develop
 

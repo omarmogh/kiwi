@@ -1,4 +1,4 @@
-# Renders Kiwi's NSIS installer bitmaps (pixel art, Duolingo-style mascot).
+# Renders Kiwiti's NSIS installer bitmaps (pixel art, Duolingo-style mascot).
 # Run: python scripts/installer_art.py src-tauri/icons
 import sys
 from PIL import Image
@@ -39,7 +39,7 @@ def bubble(im,x,y,w,h,tailx):
     rect(im,x+2,y,w-4,h,INK); rect(im,x,y+2,w,h-4,INK); rect(im,x+1,y+1,w-2,h-2,INK)
     rect(im,x+2,y+2,w-4,h-4,CREAM)
     rect(im,x+4,y+h,w-6,3,EDGE)  # hard pixel shadow
-    # tail: a stepped pixel triangle pointing down at Kiwi
+    # tail: a stepped pixel triangle pointing down at Kiwiti
     for i in range(7):
         rect(im,tailx,y+h-2+i,12-2*i if i<6 else 2,1,INK)
         if i<5: rect(im,tailx+2,y+h-2+i,max(0,8-2*i),1,CREAM)
@@ -49,7 +49,7 @@ sb=paper(164,314)
 rect(sb,0,262,164,52,hx("#e9dfc8")); rect(sb,0,258,164,6,hx("#5fbf45")); rect(sb,0,256,164,2,INK)
 for x in range(0,164,12): rect(sb,x,252,4,4,hx("#5fbf45")); rect(sb,x,250,4,2,INK)
 for x in range(6,164,16): rect(sb,x,276+(x%3)*8,4,4,EDGE)
-# Kiwi waving, scale 5 (120px), feet on the grass
+# Kiwiti waving, scale 5 (120px), feet on the grass
 sprite(sb,WAVE,18,256-21*5,5)
 # Brand on top, then a speech bubble in a clean font (no hand-drawn letters).
 from PIL import ImageDraw, ImageFont
@@ -63,9 +63,9 @@ def centre(t,y,f,c):
 centre("Kiwiti",10,font("segoeuib.ttf",30),hx("#3f9a36"))
 centre("Your desk buddy",50,font("segoeuib.ttf",13),INK)
 bubble(sb,22,84,120,40,70)
-centre("Hi! I'm Kiwi.",93,font("segoeuib.ttf",15),INK)
+centre("Hi! I'm Kiwiti.",93,font("segoeuib.ttf",15),INK)
 sb.save(out+"/installer-sidebar.bmp")
-# ---- header 150x57: Kiwi peeking up from the bottom-right edge
+# ---- header 150x57: Kiwiti peeking up from the bottom-right edge
 hd=paper(150,57)
 rect(hd,0,55,150,2,EDGE)
 sprite(hd,PEEK,150-24*3-4,57-15*3+1,3)

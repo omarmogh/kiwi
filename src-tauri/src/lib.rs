@@ -768,7 +768,7 @@ async fn get_settings(app: AppHandle) -> Result<Settings, String> {
         }
         thread::sleep(Duration::from_millis(20));
     }
-    Err("Kiwi is still starting".into())
+    Err("Kiwiti is still starting".into())
 }
 
 #[tauri::command]
@@ -1034,7 +1034,7 @@ async fn library_add(app: AppHandle) -> Result<Vec<library::Book>, String> {
     let picked = app
         .dialog()
         .file()
-        .set_title("Add references to Kiwi")
+        .set_title("Add references to Kiwiti")
         .add_filter("Books and notes", &library::FILE_TYPES)
         .blocking_pick_files()
         .unwrap_or_default();
@@ -1472,5 +1472,5 @@ pub fn run() {
             close_toolbox
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Kiwi");
+        .expect("error while running Kiwiti");
 }

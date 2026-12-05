@@ -62,7 +62,7 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
         </p>
         <ol className="note">
           <li>Phone on the same Wi-Fi, scan this with the Camera app and open the link in Safari.</li>
-          <li>Share → Add to Home Screen, then open Kiwi from the home screen (full screen, no bars).</li>
+          <li>Share → Add to Home Screen, then open Kiwiti from the home screen (full screen, no bars).</li>
           <li>If Windows asks about the firewall, allow <i>private</i> networks only.</li>
           <li>On the stand, set iPhone Settings → Display &amp; Brightness → Auto-Lock → Never (and plug it in).</li>
         </ol>

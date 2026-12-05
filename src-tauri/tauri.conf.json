@@ -46,7 +46,7 @@
       },
       {
         "label": "island",
-        "title": "Kiwi island",
+        "title": "Kiwiti island",
         "url": "index.html#island",
         "width": 200,
         "height": 48,
@@ -76,7 +76,7 @@
       },
       {
         "label": "snipbar",
-        "title": "Kiwi snip",
+        "title": "Kiwiti snip",
         "url": "index.html#snipbar",
         "width": 372,
         "height": 84,
@@ -106,7 +106,7 @@
       "icons/icon.ico"
     ],
     "createUpdaterArtifacts": true,
-    "shortDescription": "Kiwi, a pixel parrot study companion",
+    "shortDescription": "Kiwiti, your desk buddy: a pixel parrot study companion",
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

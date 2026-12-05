@@ -346,7 +346,7 @@ export function ToolsApp() {
   };
 
   useEffect(() => {
-    if (SOLO) document.title = `Kiwi · ${TABS.find((t) => t[0] === SOLO.tab)![2]}`;
+    if (SOLO) document.title = `Kiwiti · ${TABS.find((t) => t[0] === SOLO.tab)![2]}`;
     let off: (() => void) | undefined;
     if (!SOLO) listen<string>("tools://open", (e) => open(e.payload)).then((u) => (off = u));
     const key = (e: KeyboardEvent) => {

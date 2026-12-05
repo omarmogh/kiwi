@@ -1,5 +1,5 @@
 /**
- * Kiwi Reader: a light PDF reader with tabs and side-by-side panes. Pages are
+ * Kiwiti Reader: a light PDF reader with tabs and side-by-side panes. Pages are
  * drawn by Pdfium in Rust and only the pages on screen exist in the page, so
  * a 3000-page book scrolls as lightly as a leaflet.
  */
@@ -190,7 +190,7 @@ function App() {
     document.documentElement.dataset.theme = saved.theme;
   }, [saved.theme]);
   useEffect(() => {
-    if (inTauri) import("@tauri-apps/api/window").then((m) => m.getCurrentWindow().setTitle(focused?.doc ? `${focused.doc.title} · Kiwi Reader` : "Kiwi Reader"));
+    if (inTauri) import("@tauri-apps/api/window").then((m) => m.getCurrentWindow().setTitle(focused?.doc ? `${focused.doc.title} · Kiwiti Reader` : "Kiwiti Reader"));
   }, [focused?.doc]);
 
   useEffect(() => {

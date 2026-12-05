@@ -189,7 +189,7 @@ export function action(q: string): Action | null {
   const simple: [RegExp, Action][] = [
     [/^(snip|vault|snip to vault)$/, { title: "Snip to vault", sub: "Drag a box; it's saved with tags in the toolbox", cmd: "vault_snip" }],
     [/^(toolbox|tools|pomodoro|focus)$/, { title: "Open the toolbox", sub: "Pomodoro, timers, flashcards, notes", cmd: "open_toolbox" }],
-    [/^(settings|kiwi settings)$/, { title: "Kiwi settings", sub: "Shortcuts, reminders, focus", cmd: "open_settings" }],
+    [/^(settings|kiwi settings)$/, { title: "Kiwiti settings", sub: "Shortcuts, reminders, focus", cmd: "open_settings" }],
   ];
   for (const [re, a] of simple) if (re.test(t)) return a;
   return null;

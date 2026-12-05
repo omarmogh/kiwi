@@ -228,7 +228,7 @@ pub fn phone_send(path: String) -> Result<String, String> {
         return Err("That one's too big (500 MB max).".into());
     }
     if clients() == 0 {
-        return Err("Open Kiwi on your phone first.".into());
+        return Err("Open Kiwiti on your phone first.".into());
     }
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     *SENT.lock().unwrap() = Some(p);

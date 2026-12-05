@@ -5,7 +5,8 @@
 import { bird, paint, PROPS, restPose, type Pose } from "../../src/avatar/sprite";
 import { skinPalette } from "../../src/avatar/skins";
 
-export const W = 1080, H = 1920, FPS = 30;
+export let W = 1080, H = 1920;
+export const FPS = 30;
 const PAL = skinPalette("green");
 const PX = '"Pixelify Sans", monospace';
 /** A little green feather he leaves behind (the PROPS one is the phoenix's). */
@@ -266,10 +267,233 @@ function dark(g: CanvasRenderingContext2D, t: number) {
   text(g, "Soon.", y + 26 * s + 150, 54, "#ffffff", seg(t, 8.8, 9.4) * 0.8, 500);
 }
 
+// ------------------------------------------------------------------ 4. donate
+// How to unlock a look, step by step, for the website and Settings.
+const UI = '"Segoe UI", sans-serif';
+const INK = "#1e2a1b", PAPER = "#f5efe1", GREEN = "#3f9a36";
+const GOLD_PAL = skinPalette("golden");
+function label(g: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string, weight = 600, align: CanvasTextAlign = "left") {
+  g.fillStyle = color;
+  g.font = `${weight} ${size}px ${UI}`;
+  g.textAlign = align;
+  g.textBaseline = "middle";
+  g.fillText(s, x, y);
+}
+function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, r = 16, stroke = INK) {
+  g.fillStyle = fill;
+  g.strokeStyle = stroke;
+  g.lineWidth = 4;
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fill();
+  g.stroke();
+}
+/** The big step header: a numbered badge and one line. */
+function step(g: CanvasRenderingContext2D, n: number, line1: string, line2: string, a: number) {
+  g.save();
+  g.globalAlpha = clamp(a);
+  g.fillStyle = GREEN;
+  g.beginPath();
+  g.arc(W / 2, 250, 70, 0, Math.PI * 2);
+  g.fill();
+  label(g, String(n), W / 2, 254, 84, "#fff", 800, "center");
+  label(g, line1, W / 2, 400, 56, INK, 700, "center");
+  label(g, line2, W / 2, 470, 40, "#4a5446", 500, "center");
+  g.restore();
+}
+function click(g: CanvasRenderingContext2D, x: number, y: number, t: number, at: number) {
+  const k = seg(t, at, at + 0.35);
+  if (k > 0 && k < 1) {
+    g.strokeStyle = `rgba(63,154,54,${1 - k})`;
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(x, y, 20 + k * 50, 0, Math.PI * 2);
+    g.stroke();
+  }
+}
+const ease = (t: number, a: number, b: number) => inOut(seg(t, a, b));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Captures of the real Support page (see promo/frames/ui), loaded before drawing. */
+const SHOT: Record<string, HTMLImageElement> = {};
+export const shotsReady = Promise.all(
+  ["0001", "0002"].map((n) => new Promise<void>((ok) => {
+    const i = new Image();
+    i.onload = () => ok();
+    i.onerror = () => ok();
+    i.src = `/promo/frames/ui/${n}.png`;
+    SHOT[n] = i;
+  })),
+);
+function lines(g: CanvasRenderingContext2D, rows: string[], x: number, y: number, size: number, color: string, weight = 700, gap = 1.25) {
+  rows.forEach((r, i) => label(g, r, x, y + i * size * gap, size, color, weight));
+}
+function badge(g: CanvasRenderingContext2D, n: number, x: number, y: number) {
+  g.fillStyle = GREEN;
+  g.beginPath();
+  g.arc(x + 48, y, 48, 0, Math.PI * 2);
+  g.fill();
+  label(g, String(n), x + 48, y + 3, 56, "#fff", 800, "center");
+}
+/** The real app window, scaled, with a soft shadow. */
+function appShot(g: CanvasRenderingContext2D, n: string, x: number, y: number, k: number) {
+  const i = SHOT[n];
+  if (!i?.width) return;
+  g.save();
+  g.shadowColor = "rgba(0,0,0,.35)";
+  g.shadowBlur = 40;
+  g.shadowOffsetY = 14;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(i, x, y, (i.width / 2) * k, (i.height / 2) * k);
+  g.restore();
+}
+function donate(g: CanvasRenderingContext2D, t: number) {
+  g.fillStyle = PAPER;
+  g.fillRect(0, 0, W, H);
+  const eyes = blink(t, [1.6, 7.2, 13.4, 22.5]) ? "closed" : "open";
+  const LX = 90; // left column
+  const RX = 760, RY = 150, K = 1.17; // the app window on the right (900x640 css px)
+  const ui = (cx: number, cy: number) => [RX + cx * K, RY + cy * K] as const;
+
+  // 0-3.4: title
+  if (t < 3.6) {
+    const a = clamp(seg(t, 0.2, 0.8) * (1 - seg(t, 3.0, 3.5)));
+    g.save();
+    g.globalAlpha = a;
+    kiwi(g, { eyes: t > 1.0 && t < 1.6 ? "happy" : eyes, beak: t > 1.0 && t < 1.25 ? "open" : "shut" }, 1180, 190 + (1 - outBack(seg(t, 0.2, 0.9))) * 100, 24, { pal: GOLD_PAL });
+    lines(g, ["Unlock a look", "for Kiwi"], LX + 40, 400, 104, INK, 800, 1.1);
+    label(g, "3 steps, about a minute", LX + 44, 660, 48, "#4a5446", 500);
+    label(g, "Kiwiti", LX + 44, 780, 56, GREEN, 800);
+    g.restore();
+  }
+
+  // 3.4-9.6: step 1, the real Support page
+  if (t > 3.4 && t < 9.8) {
+    const a = clamp(seg(t, 3.4, 3.9) * (1 - seg(t, 9.3, 9.7)));
+    g.save();
+    g.globalAlpha = a;
+    badge(g, 1, LX, 300);
+    lines(g, ["Open Settings,", "then Support"], LX, 440, 64, INK);
+    lines(g, ["Press Donate on Ko-fi.", "It copies your Kiwiti ID", "and opens Ko-fi."], LX, 640, 38, "#4a5446", 500, 1.4);
+    const scroll = ease(t, 4.3, 5.3);
+    // Slide from the top of the page to the Donate button.
+    g.save();
+    g.beginPath();
+    g.rect(RX - 60, RY - 60, 900 * K + 120, 640 * K + 120);
+    g.clip();
+    appShot(g, scroll < 0.5 ? "0001" : "0002", RX, RY, K);
+    g.restore();
+    const [bx, by] = ui(450, 365);
+    if (scroll > 0.5) {
+      const pressed = t > 6.4 && t < 6.6;
+      if (pressed) {
+        g.fillStyle = "rgba(0,0,0,.18)";
+        g.beginPath();
+        g.roundRect(bx - 77 * K, by - 20 * K, 154 * K, 40 * K, 10);
+        g.fill();
+      }
+      click(g, bx, by, t, 6.4);
+      const pk = ease(t, 5.4, 6.3);
+      pointer(g, mix(RX + 860, bx + 20, pk), mix(RY + 720, by + 6, pk));
+      const ta = seg(t, 6.7, 7.0);
+      if (ta > 0) {
+        g.globalAlpha = a * ta;
+        box(g, RX + 210, RY + 640 * K - 150, 640, 110, INK, 16);
+        label(g, "Kiwiti ID K7Q2-9F4M copied", RX + 530, RY + 640 * K - 112, 32, "#fff", 700, "center");
+        label(g, "Ko-fi opens in your browser", RX + 530, RY + 640 * K - 70, 26, "#cfe8c6", 500, "center");
+      }
+    }
+    g.restore();
+  }
+
+  // 9.6-17.2: step 2 on Ko-fi
+  if (t > 9.6 && t < 17.4) {
+    const a = clamp(seg(t, 9.6, 10.1) * (1 - seg(t, 16.9, 17.3)));
+    g.save();
+    g.globalAlpha = a;
+    badge(g, 2, LX, 300);
+    lines(g, ["On Ko-fi, type", "the amount"], LX, 440, 64, INK);
+    lines(g, ["Paste your ID in the", "message box (Ctrl + V),", "then pay."], LX, 640, 38, "#4a5446", 500, 1.4);
+    const x = 840, y = 140, w = 900;
+    box(g, x, y, w, 800, "#fff", 22);
+    label(g, "Support Kiwiti on Ko-fi", x + 40, y + 60, 38, INK, 700);
+    label(g, "Amount", x + 40, y + 140, 28, "#4a5446", 600);
+    box(g, x + 40, y + 165, w - 80, 90, "#fafafa", 12, t > 10.6 && t < 12 ? GREEN : "#9aa39a");
+    const amt = "$50".slice(0, Math.floor(seg(t, 11.0, 11.6) * 3.99));
+    label(g, amt || "$", x + 70, y + 210, 42, amt ? INK : "#b5b5b5", 700);
+    label(g, "Golden Kiwi", x + w - 70, y + 210, 28, "#c98a12", 700, "right");
+    label(g, "Message", x + 40, y + 310, 28, "#4a5446", 600);
+    box(g, x + 40, y + 335, w - 80, 170, "#fafafa", 12, t > 12.2 && t < 14 ? GREEN : "#9aa39a");
+    if (t > 13.0) label(g, "K7Q2-9F4M", x + 70, y + 385, 38, INK, 700);
+    else label(g, "Say something nice...", x + 70, y + 385, 30, "#b5b5b5", 500);
+    if (t > 12.4 && t < 13.2) {
+      box(g, x + w - 330, y + 410, 250, 70, INK, 12);
+      label(g, "Ctrl + V", x + w - 205, y + 446, 32, "#fff", 700, "center");
+    }
+    const pressed = t > 15.0 && t < 15.25;
+    box(g, x + 40, y + 560 + (pressed ? 4 : 0), w - 80, 100, "#2b8be0", 16, "#1b5ea0");
+    label(g, "Support $50", x + w / 2, y + 610 + (pressed ? 4 : 0), 40, "#fff", 700, "center");
+    label(g, "Your card is handled by Ko-fi. Kiwiti never sees it.", x + w / 2, y + 720, 26, "#6b7280", 500, "center");
+    click(g, x + w / 2, y + 610, t, 15.0);
+    const p1 = ease(t, 10.2, 10.9), p2 = ease(t, 11.9, 12.4), p3 = ease(t, 14.0, 14.9);
+    const px = p3 > 0 ? mix(x + 300, x + w / 2, p3) : mix(x + w + 80, x + 300, p1);
+    const py = p3 > 0 ? mix(y + 420, y + 620, p3) : p2 > 0 ? mix(y + 220, y + 420, p2) : mix(y + 760, y + 220, p1);
+    pointer(g, px, py);
+    g.restore();
+  }
+
+  // 17.2-23: step 3, unlocked
+  if (t > 17.2 && t < 23.2) {
+    const a = clamp(seg(t, 17.2, 17.7) * (1 - seg(t, 22.7, 23.1)));
+    g.save();
+    g.globalAlpha = a;
+    badge(g, 3, LX, 300);
+    lines(g, ["Your look unlocks", "within a minute"], LX, 440, 64, INK);
+    lines(g, ["Your code arrives by email.", "Keep it to restore your", "look on a new computer."], LX, 640, 38, "#4a5446", 500, 1.4);
+    const gold = t > 18.4, cx = 1290;
+    if (gold) {
+      const r = g.createRadialGradient(cx, 380, 20, cx, 380, 380);
+      r.addColorStop(0, `rgba(255,211,74,${0.55 + 0.1 * Math.sin(t * 5)})`);
+      r.addColorStop(1, "rgba(255,211,74,0)");
+      g.fillStyle = r;
+      g.fillRect(cx - 420, 0, 840, 800);
+    }
+    const hop = t > 18.4 && t < 19.0 ? -Math.sin(seg(t, 18.4, 19.0) * Math.PI) * 50 : 0;
+    kiwi(g, { eyes: gold ? "happy" : eyes, wings: t > 18.4 && t < 19.0 ? "up" : "down", beak: t > 18.45 && t < 18.7 ? "open" : "shut" }, cx - 12 * 17, 150 + hop, 17, { pal: gold ? GOLD_PAL : PAL });
+    if (gold) for (let i = 0; i < 6; i++) {
+      const k = (t * 0.7 + i / 6) % 1;
+      prop(g, PROPS.spark, cx + Math.cos(i * 1.1) * 300, 560 - k * 420, 8, 1 - k);
+    }
+    const ma = seg(t, 19.6, 20.1), dy = (1 - ma) * 30;
+    g.globalAlpha = a * ma;
+    box(g, 900, 690 + dy, 780, 280, "#fff", 18);
+    label(g, "From: Kiwiti", 940, 740 + dy, 28, "#6b7280", 600);
+    label(g, "Thank you! Your Golden look is on.", 940, 795 + dy, 34, INK, 700);
+    label(g, "Your code: KIWI-XXXX-XXXX", 940, 855 + dy, 32, GREEN, 700);
+    label(g, "Use it with this email on a new computer.", 940, 910 + dy, 26, "#4a5446", 500);
+    g.restore();
+  }
+
+  // 23-27: end card
+  if (t > 22.9) {
+    const a = seg(t, 22.9, 23.5);
+    g.save();
+    g.globalAlpha = a;
+    kiwi(g, { eyes: "happy" }, 1250, 170, 18, { pal: GOLD_PAL });
+    lines(g, ["Thank you for", "keeping Kiwiti free."], LX + 40, 330, 76, INK, 800, 1.2);
+    label(g, "Silver $10   ·   Golden $50   ·   Diamond $100", LX + 44, 560, 40, INK, 600);
+    label(g, "Donations add up. Refunds within 7 days.", LX + 44, 630, 34, "#4a5446", 500);
+    label(g, "Subject to the Kiwiti Terms of Use.", LX + 44, 685, 30, "#6b7280", 500);
+    g.globalAlpha = seg(t, 23.6, 24.2);
+    label(g, "Kiwiti - Your desk buddy", LX + 44, 860, 56, GREEN, 800);
+    g.restore();
+  }
+}
+
 export const SCENES = {
   peek: { len: 9.5, draw: peek },
   desktop: { len: 10.5, draw: desktop },
   dark: { len: 10.5, draw: dark },
+  donate: { len: 27, draw: donate, w: 1920, h: 1080 },
 } as const;
 export type SceneId = keyof typeof SCENES;
 
@@ -297,6 +521,16 @@ const SOUND: Record<SceneId, Ev[]> = {
     { at: 2.7, kind: "chirp", pan: 0.2 },
     { at: 5.85, kind: "trill" },
     { at: 8.0, kind: "chirp" },
+  ],
+  donate: [
+    { at: 1.0, kind: "chirp" },
+    { at: 6.0, kind: "squeak", vol: 0.6 },
+    { at: 13.0, kind: "squeak", vol: 0.5 },
+    { at: 15.0, kind: "squeak", vol: 0.6 },
+    { at: 18.4, kind: "trill" },
+    { at: 18.5, kind: "flap", beats: 3 },
+    { at: 19.6, kind: "chirp", vol: 0.6 },
+    { at: 23.3, kind: "chirp" },
   ],
 };
 
@@ -366,8 +600,15 @@ export async function sound(id: SceneId): Promise<Blob> {
 
 // ------------------------------------------------------------------ export
 const RECV = "http://localhost:8797";
+const size = (id: SceneId) => {
+  const sc = SCENES[id] as { w?: number; h?: number };
+  W = sc.w ?? 1080;
+  H = sc.h ?? 1920;
+};
 export async function render(id: SceneId, every = 1) {
   await document.fonts.load(`700 64px ${PX}`);
+  await shotsReady;
+  size(id);
   const cv = document.querySelector("canvas")!;
   cv.width = W;
   cv.height = H;
@@ -386,6 +627,7 @@ export async function render(id: SceneId, every = 1) {
 }
 /** Draw one moment, for checking a scene by eye. */
 export function still(id: SceneId, t: number) {
+  size(id);
   const cv = document.querySelector("canvas")!;
   cv.width = W;
   cv.height = H;

@@ -66,7 +66,7 @@ export function Anki() {
           <p>{err}</p>
         )}
         <button className="btn pri" onClick={refresh} disabled={busy}>{busy ? "Looking…" : "Try again"}</button>
-        <p className="ref">Kiwi only reads your stats; it never changes your collection.</p>
+        <p className="ref">Kiwiti only reads your stats; it never changes your collection.</p>
       </div>
     );
   if (!data) return <div className="empty"><b>Asking Anki…</b></div>;

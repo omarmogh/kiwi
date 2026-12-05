@@ -1,4 +1,4 @@
-/** Kiwi Reader home: continue reading, recent files, your library. */
+/** Kiwiti Reader home: continue reading, recent files, your library. */
 import { useEffect, useState } from "react";
 import { call, inTauri } from "../tools/shared";
 import { img, type Saved } from "./lib";
@@ -37,7 +37,7 @@ export function Home({ saved, setSaved, open, pick, combine, error }: { saved: S
         <div className="brand">
           <span className="logo">🦜</span>
           <div>
-            <b>Kiwi Reader</b>
+            <b>Kiwiti Reader</b>
             <small>{saved.recent.length ? `${saved.recent.length} recent · ${books.length} in your library` : "Light, quick, yours"}</small>
           </div>
         </div>
@@ -49,10 +49,10 @@ export function Home({ saved, setSaved, open, pick, combine, error }: { saved: S
       {!isDefault && inTauri && (
         <div className="banner">
           <div>
-            <b>Open every PDF in Kiwi</b>
-            <span>Double-click a PDF anywhere and it opens here. Windows asks you to confirm Kiwi once.</span>
+            <b>Open every PDF in Kiwiti</b>
+            <span>Double-click a PDF anywhere and it opens here. Windows asks you to confirm Kiwiti once.</span>
           </div>
-          <button className="btn" onClick={() => call("reader_make_default").catch((e) => alert(e))}>Make Kiwi my PDF app</button>
+          <button className="btn" onClick={() => call("reader_make_default").catch((e) => alert(e))}>Make Kiwiti my PDF app</button>
         </div>
       )}
 
@@ -116,7 +116,7 @@ export function Home({ saved, setSaved, open, pick, combine, error }: { saved: S
         <div className="empty" onClick={pick}>
           <div className="big">📄</div>
           <b>Drop a PDF here, or click to open one</b>
-          <span>Ctrl+O works anywhere in Kiwi Reader.</span>
+          <span>Ctrl+O works anywhere in Kiwiti Reader.</span>
         </div>
       )}
     </div>

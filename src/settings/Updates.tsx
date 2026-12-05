@@ -73,7 +73,7 @@ export function Updates() {
         {state === "checking" && "Checking for a new version…"}
         {state === "none" && "That's the newest version."}
         {state === "found" && found && `Version ${found.version} is ready to install.`}
-        {state === "installing" && `Downloading the update${pct != null ? ` (${pct}%)` : "…"} Kiwi restarts when it's done.`}
+        {state === "installing" && `Downloading the update${pct != null ? ` (${pct}%)` : "…"} Kiwiti restarts when it's done.`}
         {state === "error" && `Couldn't check for updates: ${error}`}
       </p>
       {state === "found" && found?.notes && <p className="note">{found.notes.slice(0, 400)}</p>}

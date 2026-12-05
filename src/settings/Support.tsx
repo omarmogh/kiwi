@@ -97,7 +97,7 @@ export function SupportPage({ say }: { say: Say }) {
     if (id) void navigator.clipboard.writeText(id).catch(() => {});
     void call("reader_open_url", { url: DONATE_URL });
     const amt = price ? ` Type ${price.slice(1)} in the amount box for ${name}.` : "";
-    say("ok", `${id ? `Kiwi ID ${id} copied. Paste it in your Ko-fi message.` : "Ko-fi is open."}${amt}`);
+    say("ok", `${id ? `Kiwiti ID ${id} copied. Paste it in your Ko-fi message.` : "Ko-fi is open."}${amt}`);
   };
 
   return (
@@ -105,7 +105,7 @@ export function SupportPage({ say }: { say: Say }) {
       <Card title={me.tier ? `${TIERS[me.tier]}. Thank you!` : "Make Kiwi shine"}>
         <p className="hint">
           {me.tier
-            ? "You're keeping Kiwi free for everyone. Pick your look below."
+            ? "You're keeping Kiwiti free for everyone. Pick your look below."
             : "Kiwiti is free. Donate to support it and unlock a look as a thank-you."}
         </p>
         <div className="looks">
@@ -127,7 +127,7 @@ export function SupportPage({ say }: { say: Say }) {
         <Card title="How to unlock">
           <ol className="steps">
             <li>
-              Click <b>Donate</b>. It copies your Kiwi ID{id && <> (<code className="kiwi-id">{id}</code>)</>} and opens Ko-fi.
+              Click <b>Donate</b>. It copies your Kiwiti ID{id && <> (<code className="kiwi-id">{id}</code>)</>} and opens Ko-fi.
             </li>
             <li>On Ko-fi, type the amount, paste the ID in the message box, and pay.</li>
             <li>Your look unlocks here within a minute. Your code arrives by email.</li>
@@ -152,7 +152,7 @@ export function SupportPage({ say }: { say: Say }) {
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
           <button className="primary" disabled={busy || !email.includes("@") || code.trim().length < 20} onClick={unlock}>Unlock</button>
         </div>
-        <p className="hint small">One computer at a time; it can move every 30 days. Refunds within 7 days: reply to your email. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html#donations" })}>Donation terms</button></p>
+        <p className="hint small">One computer at a time; it can move every 30 days. Refunds within 7 days: reply to your email. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html#donations" })}>Watch how (27 s) and terms</button></p>
       </Card>
     </>
   );

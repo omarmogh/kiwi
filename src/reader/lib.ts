@@ -1,4 +1,4 @@
-/** Kiwi Reader: shared types and small helpers. */
+/** Kiwiti Reader: shared types and small helpers. */
 import { call } from "../tools/shared";
 
 export type Toc = { title: string; page: number; depth: number };

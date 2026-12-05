@@ -5,6 +5,8 @@
 import { bird, paint, PROPS, restPose, type Pose } from "../../src/avatar/sprite";
 import { skinPalette } from "../../src/avatar/skins";
 import { meet, MEET_SOUND, meetReady } from "./meet";
+import { launch, LAUNCH_LEN, LAUNCH_SOUND } from "./launch";
+import "./kit";
 
 export let W = 1080, H = 1920;
 export const FPS = 30;
@@ -502,6 +504,10 @@ export const SCENES = {
   dark: { len: 10.5, draw: dark },
   donate: { len: 27, draw: donate, w: 1920, h: 1080 },
   meet: { len: 46, draw: meet, w: 1920, h: 1080 },
+  launch: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t), w: 1920, h: 1080 },
+  launchv: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t) },
+  launchnow: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t, true), w: 1920, h: 1080 },
+  launchnowv: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t, true) },
 } as const;
 export type SceneId = keyof typeof SCENES;
 
@@ -510,6 +516,10 @@ export type SceneId = keyof typeof SCENES;
 type Ev = { at: number; kind: "chirp" | "trill" | "squeak" | "flap" | "whoosh" | "thud" | "tick" | "scratch"; pan?: number; beats?: number; vol?: number };
 const SOUND: Record<SceneId, Ev[]> = {
   meet: MEET_SOUND,
+  launch: LAUNCH_SOUND,
+  launchv: LAUNCH_SOUND,
+  launchnow: LAUNCH_SOUND,
+  launchnowv: LAUNCH_SOUND,
   peek: [
     { at: 1.25, kind: "whoosh", vol: 0.5 },
     { at: 3.05, kind: "chirp" },

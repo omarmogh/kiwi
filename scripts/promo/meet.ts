@@ -205,6 +205,7 @@ function say(g: CanvasRenderingContext2D, s: string, x: number, y: number, a: nu
 }
 /** Words rise into place one after another, unblurring as they land; `out` fades them. */
 function words(g: CanvasRenderingContext2D, parts: [string, string][], x: number, y: number, size: number, t: number, t0: number, gap = 0.12, align: "left" | "center" = "center", weight = 800, out = 99) {
+  if (quiet) return;
   const fade = 1 - seg(t, out, out + 0.25);
   if (t < t0 || fade <= 0) return;
   g.save();
@@ -780,6 +781,17 @@ function outro(g: CanvasRenderingContext2D, t: number) {
 }
 
 // ------------------------------------------------------------------ the cut
+/** Other cuts (launch.ts) reuse the shots with their own captions: `quiet` hides these. */
+let quiet = false;
+const SHOT_FN = { opener, hello, crash, favs, spot, focus, deadlines, vault, garden, life, looks, outro };
+export type ShotId = keyof typeof SHOT_FN;
+export function shotAt(g: CanvasRenderingContext2D, id: ShotId, t: number, captions = false) {
+  clock = t;
+  quiet = !captions;
+  SHOT_FN[id](g, t);
+  quiet = false;
+}
+export { kiwi, compose, px, burst, floaters, say, cream, finish, F, INK, GREY, GREEN, CREAM, clamp, seg, out3, inOut, mix, spring, blinkAt, type Look };
 const SHOTS: [number, number, (g: CanvasRenderingContext2D, t: number) => void][] = [
   [0, 3.05, opener], [3.05, 7.0, hello], [7.0, 13.0, crash], [13.0, 16.0, favs], [16.0, 19.0, spot], [19.0, 22.8, focus],
   [22.8, 25.6, deadlines], [25.6, 27.8, vault], [27.8, 30.8, garden], [30.8, 37.75, life], [37.75, 41.0, looks], [41.0, 46.0, outro],

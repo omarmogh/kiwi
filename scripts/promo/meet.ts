@@ -791,7 +791,8 @@ export function shotAt(g: CanvasRenderingContext2D, id: ShotId, t: number, capti
   SHOT_FN[id](g, t);
   quiet = false;
 }
-export { kiwi, compose, px, burst, floaters, say, cream, finish, F, INK, GREY, GREEN, CREAM, clamp, seg, out3, inOut, mix, spring, blinkAt, type Look };
+export function tick(t: number) { clock = t; }
+export { kiwi, compose, px, burst, floaters, say, cream, finish, F, INK, GREY, GREEN, CREAM, clamp, seg, out3, inOut, mix, spring, blinkAt, island, card, icon, txt, pointer, ring, cursorAt, PAL, BX, BY, FEET, IMG, load, type Look, type Key };
 const SHOTS: [number, number, (g: CanvasRenderingContext2D, t: number) => void][] = [
   [0, 3.05, opener], [3.05, 7.0, hello], [7.0, 13.0, crash], [13.0, 16.0, favs], [16.0, 19.0, spot], [19.0, 22.8, focus],
   [22.8, 25.6, deadlines], [25.6, 27.8, vault], [27.8, 30.8, garden], [30.8, 37.75, life], [37.75, 41.0, looks], [41.0, 46.0, outro],

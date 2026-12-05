@@ -6,6 +6,7 @@ import { bird, paint, PROPS, restPose, type Pose } from "../../src/avatar/sprite
 import { skinPalette } from "../../src/avatar/skins";
 import { meet, MEET_SOUND, meetReady } from "./meet";
 import { launch, LAUNCH_LEN, LAUNCH_SOUND } from "./launch";
+import { intro, INTRO_LEN, INTRO_SOUND, introMusic, introReady } from "./intro";
 import "./kit";
 
 export let W = 1080, H = 1920;
@@ -508,6 +509,10 @@ export const SCENES = {
   launchv: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t) },
   launchnow: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t, true), w: 1920, h: 1080 },
   launchnowv: { len: LAUNCH_LEN, draw: (g: CanvasRenderingContext2D, t: number) => launch(g, t, true) },
+  intro: { len: INTRO_LEN, draw: (g: CanvasRenderingContext2D, t: number) => intro(g, t), w: 1920, h: 1080 },
+  introv: { len: INTRO_LEN, draw: (g: CanvasRenderingContext2D, t: number) => intro(g, t) },
+  intronow: { len: INTRO_LEN, draw: (g: CanvasRenderingContext2D, t: number) => intro(g, t, true), w: 1920, h: 1080 },
+  intronowv: { len: INTRO_LEN, draw: (g: CanvasRenderingContext2D, t: number) => intro(g, t, true) },
 } as const;
 export type SceneId = keyof typeof SCENES;
 
@@ -520,6 +525,10 @@ const SOUND: Record<SceneId, Ev[]> = {
   launchv: LAUNCH_SOUND,
   launchnow: LAUNCH_SOUND,
   launchnowv: LAUNCH_SOUND,
+  intro: INTRO_SOUND,
+  introv: INTRO_SOUND,
+  intronow: INTRO_SOUND,
+  intronowv: INTRO_SOUND,
   peek: [
     { at: 1.25, kind: "whoosh", vol: 0.5 },
     { at: 3.05, kind: "chirp" },
@@ -632,6 +641,7 @@ export async function render(id: SceneId, every = 1, from = 0, upTo = 0) {
   await document.fonts.load(`700 64px ${PX}`);
   await shotsReady;
   await meetReady;
+  await introReady;
   size(id);
   const cv = document.querySelector("canvas")!;
   cv.width = W;
@@ -658,4 +668,8 @@ export function still(id: SceneId, t: number) {
   cv.height = H;
   SCENES[id].draw(cv.getContext("2d")!, t);
 }
-Object.assign(window, { render, still, sound });
+/** The intro's music stem, posted as promo/frames/intromusic/sound.wav. */
+export async function music() {
+  await fetch(`${RECV}/intromusic/sound.wav`, { method: "POST", body: await introMusic() });
+}
+Object.assign(window, { render, still, sound, music });

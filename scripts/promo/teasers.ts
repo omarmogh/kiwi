@@ -4,7 +4,7 @@
 // sound go to the receiver in scripts/promo/recv.mjs, then ffmpeg joins them.
 import { bird, paint, PROPS, restPose, type Pose } from "../../src/avatar/sprite";
 import { skinPalette } from "../../src/avatar/skins";
-import { meet, MEET_SOUND } from "./meet";
+import { meet, MEET_SOUND, meetReady } from "./meet";
 
 export let W = 1080, H = 1920;
 export const FPS = 30;
@@ -501,13 +501,13 @@ export const SCENES = {
   desktop: { len: 10.5, draw: desktop },
   dark: { len: 10.5, draw: dark },
   donate: { len: 27, draw: donate, w: 1920, h: 1080 },
-  meet: { len: 44, draw: meet, w: 1920, h: 1080 },
+  meet: { len: 46, draw: meet, w: 1920, h: 1080 },
 } as const;
 export type SceneId = keyof typeof SCENES;
 
 // ------------------------------------------------------------------ sound
 // The same recipes as src/avatar/sfx.ts, rendered offline to a WAV.
-type Ev = { at: number; kind: "chirp" | "trill" | "squeak" | "flap" | "whoosh"; pan?: number; beats?: number; vol?: number };
+type Ev = { at: number; kind: "chirp" | "trill" | "squeak" | "flap" | "whoosh" | "thud" | "tick" | "scratch"; pan?: number; beats?: number; vol?: number };
 const SOUND: Record<SceneId, Ev[]> = {
   meet: MEET_SOUND,
   peek: [
@@ -591,6 +591,9 @@ export async function sound(id: SceneId): Promise<Blob> {
     } else if (e.kind === "trill") for (let i = 0; i < 4; i++) tone(dst, 2400 + (i % 2) * 500, undefined, e.at + i * 0.055, 0.05, 0.22 * v);
     else if (e.kind === "squeak") tone(dst, 2200, 3400, e.at, 0.09, 0.3 * v);
     else if (e.kind === "flap") for (let i = 0; i < (e.beats ?? 3); i++) noise(dst, e.at + i * 0.14, 0.08, 900, 0.9 * v, 0.7);
+    else if (e.kind === "thud") (tone(dst, 150, 55, e.at, 0.22, 0.6 * v, "sine"), noise(dst, e.at, 0.12, 300, 0.8 * v, 0.8));
+    else if (e.kind === "tick") noise(dst, e.at, 0.025, 3200, 0.7 * v, 2);
+    else if (e.kind === "scratch") (noise(dst, e.at, 0.12, 2400, 0.9 * v, 1.5), noise(dst, e.at + 0.13, 0.16, 1500, 0.8 * v, 1.5), tone(dst, 900, 250, e.at, 0.28, 0.12 * v, "sawtooth"));
     else noise(dst, e.at, 0.3, 1400, 0.5 * v, 0.6, true);
   }
   const buf = await c.startRendering();
@@ -614,9 +617,10 @@ const size = (id: SceneId) => {
   W = sc.w ?? 1080;
   H = sc.h ?? 1920;
 };
-export async function render(id: SceneId, every = 1) {
+export async function render(id: SceneId, every = 1, from = 0, upTo = 0) {
   await document.fonts.load(`700 64px ${PX}`);
   await shotsReady;
+  await meetReady;
   size(id);
   const cv = document.querySelector("canvas")!;
   cv.width = W;
@@ -624,13 +628,14 @@ export async function render(id: SceneId, every = 1) {
   const g = cv.getContext("2d")!;
   const n = Math.round(SCENES[id].len * FPS);
   const jobs: Promise<unknown>[] = [];
-  for (let i = 0; i < n; i += every) {
+  for (let i = from; i < (upTo || n); i += every) {
     SCENES[id].draw(g, i / FPS);
     const blob = await new Promise<Blob>((r) => cv.toBlob((b) => r(b!), "image/png"));
     jobs.push(fetch(`${RECV}/${id}/${String(i).padStart(4, "0")}.png`, { method: "POST", body: blob }));
     if (jobs.length > 6) await jobs.shift();
   }
   await Promise.all(jobs);
+  if (upTo) return n;
   await fetch(`${RECV}/${id}/sound.wav`, { method: "POST", body: await sound(id) });
   return n;
 }

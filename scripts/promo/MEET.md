@@ -1,43 +1,34 @@
-# "Meet Kiwiti": promo v1 storyboard
+# "Meet Kiwiti": promo v2 storyboard
 
-1920x1080, 30 fps, 44 s. Rendered by `meet` in `scripts/promo/meet.ts`. Bird sound effects are included; music is added by hand.
-The look combines three styles:
-- **Apple:** warm white space, one idea per shot, big word-by-word type.
-- **Duolingo:** the character leads, with squash, stretch and comic timing.
-- **ChatGPT:** calm neutral cards and a gliding cursor.
+The promo is 1920x1080 at 30 fps and runs 46 s. It is rendered by `meet` in `scripts/promo/meet.ts`.
 
-Every shot opens on motion within 0.3 s, and there are no static holds before the end card. Each line of type is under 8 words, so it can be read in time.
+**Audio**
+- The voiceover is the offline Kokoro voice af_bella. The line text is in `promo/vo/lines.json`, and the start times are in `MEET_VO`.
+- Bird sound effects are included. The music is added by hand.
 
-| Time | Shot | On screen | Why it's there |
+**Look**
+- A flat cream background (#f4ecdc) with a fine drifting paper grain, slow dust motes, a soft vignette, a 1.8% push-in per shot and 0.25 s dissolves.
+- Colours: Kiwiti green plus the supporter looks (silver, golden, diamond). No other skins.
+- Only features everyone uses. Nothing niche.
+
+| Time | Shot | On screen | VO |
 |---|---|---|---|
-| 0.0–0.6 | Drop | Empty warm white. Kiwiti falls in from the top, squashes on landing, and chirps. | Motion and a face in the first half-second stop the scroll. |
-| 0.6–2.4 | Hello | He settles, blinks, tilts his head, then a "Hi!" bubble appears. | Eye contact: the viewer is greeted, not sold to. |
-| 2.4–5.0 | Title | He glides left. **Meet / Kiwiti.** rises word by word, then the line "The tiny desk buddy who lives on your screen." | Answers "what is this?" by 3.5 s. |
-| 5.0–6.2 | Desktop | A soft wallpaper, a notes window, and Kiwiti on its edge. The cursor glides in on a curve and slows as it reaches him. | Shows where he lives: on top of your real work. |
-| 6.2–7.6 | Pet | The cursor pats his head three times. Hearts rise, his eyes go happy and his feathers fluff. "Hehe!" | The cute payoff: you can touch him. |
-| 7.6–9.3 | Pick up | Press and drag: he dangles, flaps and swings with the motion, says "Wheee!", is dropped on the window corner and bounces. | Shows he's physical and alive. Caption: **Pet him. Pick him up.** |
-| 9.3–10.0 | Beat | He looks at the camera, pleased. The cursor leaves. | A breath before the fast section. |
-| 10.0–12.7 | Outfits | Center stage on his perch. A new look every 0.55 s, each with a pop and a sparkle: grad cap, headphones, glasses, straw hat, nightcap. A name chip changes under him. **Dress him up.** | The fastest-cutting part, so retention peaks here. |
-| 12.7–14.9 | Colours | Blue, Lutino, Violet, Turquoise, each faster than the last. | The speed-up builds to the reveal. |
-| 14.9–16.5 | Supporter looks | **Golden** (gold glow and perch), then **Diamond** (prism glow and crown). The headline becomes **Go golden. Go diamond.** | Desire: the looks you can unlock. |
-| 16.5–20.4 | Focus | He reads, turning pages. A 25:00 timer runs down, and the sunflower in the pot grows one stage at a time. **Study with him.** | The core use, in one image. |
-| 20.4–22.5 | Bloom | "Done!" The flower opens, he dances with sparkles, and the headline becomes **Focus grows a flower.** | A reward loop the viewer can feel. |
-| 22.5–28.0 | Toolbox | Six calm cards rise in a grid: Tasks and focus timer, Flashcards, Reader and library, Dictionary, Medical calculators, Prayer times and weather. The cursor hovers each in turn, and each lifts. Kiwiti sits on a card and hops when the cursor reaches him. **Everything for study. On your desk.** | Breadth without a wall of text. |
-| 28.0–33.0 | Moods | Three stages, played one after another. *Snack*: he eats an apple and goes round ("So full..."). *Gym*: he gets buff and flexes. *Nap*: he fluffs up and Z's float off. **He has a life too.** | The comedy beat, and the reason to share it. |
-| 33.0–37.0 | Promise | Black, white type line by line: **No accounts. No ads. No AI.**, then in green **Your stuff stays on your computer.** | The trust close, Apple style. |
-| 37.0–44.0 | End card | White, Kiwiti on his perch waving, "See you on your desk!", the **Kiwiti** wordmark, "Free for Windows" and omarmogh.github.io/kiwi. | The call to action, held for the music to land. |
+| 0.0–3.05 | Real Kiwi | The photo of the real Kiwi in a white frame, tilted and pushing in, with **Meet Kiwi.** At 1.6 s a record scratch: a zoom punch, the photo goes grey, **Hold up. Wrong Kiwi.** Then the photo flies out. | "Meet Kiwi." / "Hold up. Wrong Kiwi." |
+| 3.05–7.0 | Kiwiti | He drops in, squashes on landing and says "Hi!". **Meet Kiwiti.** and "The tiny buddy who lives on your desk." | "Meet Kiwi tee. The tiny buddy…" |
+| 7.0–13.0 | Wheee | The cursor grabs him and swings him ("Wheee!" with a motion trail), then lets go. He lands on his head with a thud and dust. Upside down, he kicks and stars circle him. He pops up dizzy, shakes himself and says "Nothing happened." | none (comic timing) |
+| 13.0–16.0 | Favourites | A click, and five favourites spring into an arc over his head. **Your favourites, one click away.** | "Your favourite tools, right above his head." |
+| 16.0–19.0 | Spotlight | The search panel; "pomo" is typed with key ticks. Results: Start a Pomodoro, a PDF, a web search. He perches on the panel. **Search anything, faster than ever.** | same |
+| 19.0–22.8 | Focus | Glasses and a book, turning pages. The island pill springs open into the Pomodoro timer. | "Focus with a Pomodoro…" |
+| 22.8–25.6 | Deadlines | Three countdown cards; each number ticks down and pops. He cheers. | "Deadlines that count down…" |
+| 25.6–27.8 | Vault | Three snips fly into the Vault, which bumps as each lands, and each gets a tag. | "Snip anything into your Vault." |
+| 27.8–30.8 | Garden | Straw hat and watering can. The sunflower grows through its stages and bursts into bloom. | "And every focus session grows his garden." |
+| 30.8–37.75 | Desk life | Headphones and a bop, with "Now playing" on the island. He nudges the ball. He eats an apple bite by bite, then he's round: "So full…" **He loves food. Just don't feed him too much.** Then the nightcap and Z's. | "He has a whole desk life." / "He loves food…" |
+| 37.75–41.0 | Looks | Green, then silver, golden and diamond on a perch, with bursts and name chips. | "Make him silver, golden, or even diamond." |
+| 41.0–46.0 | End card | He waves: "See you on your desk!" The **Kiwiti** wordmark, "Free for Windows. No accounts. No ads." and the site. | "Kiwi tee. Free for Windows." |
 
-**Cursor rules**
-- Every move is an eased curve: cubic in-out, with a slight arc.
-- It never moves while nothing is happening.
-- It stops on its target before acting.
-- A green ring marks each click.
-
-**Music cues (for you to add)**
-- Soft build: 0–10 s.
-- Beat drop: 10.0 s, when the outfits start. A cut every 0.55 s matches about 109 BPM in eighths, or 218 BPM.
-- Bigger lift: 14.9 s, Golden.
-- Pull back: 33 s, the promise.
-- Resolve: 37 s.
-
-**Voiceover:** none in v1. Offline voices sound robotic and would cheapen it; the on-screen type carries the story. If you want one, record about 6 lines over the headlines.
+**Music cues (for you)**
+- Soft intro, then a stop at the record scratch (1.6 s).
+- The beat starts as he lands (3.45 s).
+- Duck under the thud (9.6 s).
+- Lift at the golden look (39.2 s).
+- Resolve at 41 s.

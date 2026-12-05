@@ -4,6 +4,7 @@
 // sound go to the receiver in scripts/promo/recv.mjs, then ffmpeg joins them.
 import { bird, paint, PROPS, restPose, type Pose } from "../../src/avatar/sprite";
 import { skinPalette } from "../../src/avatar/skins";
+import { meet, MEET_SOUND } from "./meet";
 
 export let W = 1080, H = 1920;
 export const FPS = 30;
@@ -500,6 +501,7 @@ export const SCENES = {
   desktop: { len: 10.5, draw: desktop },
   dark: { len: 10.5, draw: dark },
   donate: { len: 27, draw: donate, w: 1920, h: 1080 },
+  meet: { len: 44, draw: meet, w: 1920, h: 1080 },
 } as const;
 export type SceneId = keyof typeof SCENES;
 
@@ -507,6 +509,7 @@ export type SceneId = keyof typeof SCENES;
 // The same recipes as src/avatar/sfx.ts, rendered offline to a WAV.
 type Ev = { at: number; kind: "chirp" | "trill" | "squeak" | "flap" | "whoosh"; pan?: number; beats?: number; vol?: number };
 const SOUND: Record<SceneId, Ev[]> = {
+  meet: MEET_SOUND,
   peek: [
     { at: 1.25, kind: "whoosh", vol: 0.5 },
     { at: 3.05, kind: "chirp" },

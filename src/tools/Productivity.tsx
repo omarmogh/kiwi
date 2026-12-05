@@ -5,6 +5,9 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs } from "./shared";
 import { Px } from "../shared/Px";
+import { emitTo } from "@tauri-apps/api/event";
+import { paint } from "../avatar/sprite";
+import { FLOWERS, flowerPalette, flowerRows, LAST_STAGE, readFlower } from "../avatar/garden";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
 export type Mode = "pomo" | "watch" | "stats";
@@ -243,6 +246,8 @@ function Pomodoro({ f, set }: P) {
         )}
       </div>
 
+      <FlowerPick />
+
       {ask && (
         <div className="reflect">
           <b>Sprint done{ask.label ? `: ${ask.label}` : ""}. How did it go?</b>
@@ -357,4 +362,42 @@ function Stopwatch({ f, set }: P) {
       {!w && <p className="ref">Counts up from zero. Time over a minute counts toward today's focus.</p>}
     </div>
   );
+}
+
+/** Which flower Kiwi grows beside him while a focus timer runs. */
+function FlowerPick() {
+  const [pick, setPick] = useState(readFlower);
+  const choose = (id: string) => {
+    setPick(id);
+    try {
+      localStorage.setItem("kiwi.flower", id);
+    } catch {}
+    if (inTauri) void emitTo("main", "kiwi://flower", id).catch(() => {});
+  };
+  return (
+    <>
+      <h4>Kiwi's garden</h4>
+      <p className="ref">While a timer runs, Kiwi plants this beside him, then waters and feeds it before each growth stage. It blooms as the focus block ends (the Count up timer takes 25 minutes).</p>
+      <div className="flowers">
+        {FLOWERS.map((f) => (
+          <button key={f.id} className={pick === f.id ? "on" : ""} onClick={() => choose(f.id)} title={`Grow a ${f.name.toLowerCase()}`}>
+            <FlowerArt id={f.id} />
+            <span>{f.name}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function FlowerArt({ id }: { id: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const rows = flowerRows(id, LAST_STAGE);
+  useEffect(() => {
+    const g = ref.current?.getContext("2d");
+    if (!g) return;
+    g.clearRect(0, 0, 13, 32);
+    paint(g, rows, 0, 32 - rows.length, false, flowerPalette(id));
+  }, [id]);
+  return <canvas ref={ref} width={13} height={32} />;
 }

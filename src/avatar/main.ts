@@ -6,10 +6,11 @@ import { pxImg } from "../shared/pxicons";
 import {
   bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
-  FEET_ROW, PALETTE, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
+  FEET_ROW, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
-import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
+import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
+import { BAG, BAG_AT, CAN, CAN_AT, flowerPalette, flowerRows, LAST_STAGE, POT_H, readFlower, stageAt, STRAW_HAT, STRAW_HAT_AT } from "./garden";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { wearSkin } from "./skins";
@@ -234,7 +235,7 @@ function paintScene() {
   if (onFire) paintFire(false);
   const lamp = atHome && deskLife ? lampState() : null;
   if (lamp) paintLamp(lamp === "on");
-  if (atHome && deskLife && !phoenix && focusing) paintPlant();
+  if (atHome && !phoenix && garden.on) paintGarden();
   if (atHome && props.book) paint(ctx, props.book.page ? PROPS.book2 : PROPS.book, props.book.x, SH - 5);
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
@@ -250,9 +251,23 @@ function paintScene() {
     paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
   } else if (!kiwi.hidden && fat) paintFat();
   else if (!kiwi.hidden && splat) {
-    // Face down on the ground, beak first.
-    const rows = trim(rot90(bird(shownPose()).map((r) => r.join(""))));
-    paint(ctx, rows, Math.round(kiwi.x), Math.round(kiwi.y) + FEET_ROW + 1 - rows.length, flip);
+    // Cartoon crash: upside down, head in the floor, feet kicking the air, stars round his head.
+    const flipped = bird(shownPose()).map((r) => r.join("")).reverse();
+    let top = 0;
+    while (top < flipped.length - 1 && !/[^.]/.test(flipped[top])) top++;
+    let end = flipped.length - 1;
+    while (end > top && !/[^.]/.test(flipped[end])) end--;
+    const rows = flipped.slice(top, end + 1);
+    const bx = Math.round(kiwi.x);
+    const base = Math.round(kiwi.y) + FEET_ROW + 1;
+    paint(ctx, rows, bx, base - rows.length + splatDrop, flip);
+    if (splatStars) {
+      const hx = flip ? bx + SIZE - 13 : bx + 12;
+      for (let k = 0; k < 3; k++) {
+        const a = splatT * 0.45 + (k * Math.PI * 2) / 3;
+        paint(ctx, STAR3, Math.round(hx + Math.cos(a) * 8) - 1, Math.round(base - 5 + Math.sin(a) * 2) - 1);
+      }
+    }
   } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
   if (onFire) paintFire(true);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
@@ -356,11 +371,32 @@ function paintWear() {
   if (wear.glasses || teaching) paintOn(glasses(p.eyes), GLASSES_AT.x + p.hx, GLASSES_AT.y + p.hy);
   if (listening && !teaching) paintOn(HEADPHONES, HEADPHONES_AT.x + p.hx, HEADPHONES_AT.y + p.hy);
   if (teaching) paintOn(GRADCAP, GRADCAP_AT.x + p.hx, GRADCAP_AT.y + p.hy);
+  else if (garden.hat) paintOn(STRAW_HAT, STRAW_HAT_AT.x + p.hx, STRAW_HAT_AT.y + p.hy);
   else if (isNight() && !listening) paintOn(PROPS.cap, NIGHTCAP_AT.x + p.hx, NIGHTCAP_AT.y + p.hy);
   // The stick points up at the card, or out at you while he waits for you to try something.
   if (teaching) {
     const at = tourWaits() ? "out" : "up";
     paintOn(at === "up" ? POINTER_UP : POINTER_OUT, POINTER_AT[at].x, POINTER_AT[at].y);
+  }
+  if (garden.tool === "can") paintOn(CAN, CAN_AT.x, CAN_AT.y + (garden.pour ? 1 : 0));
+  if (garden.tool === "bag") paintOn(BAG, BAG_AT.x, BAG_AT.y);
+  if (garden.pour) paintStream();
+}
+
+/** Water (or compost) arcing from what he holds down into the pot. */
+function paintStream() {
+  const flip = kiwi.face < 0;
+  const can = garden.pour === 1;
+  const [art, at, tip] = can ? [CAN, CAN_AT, { c: 9, r: 1 }] : [BAG, BAG_AT, { c: 5, r: 1 }];
+  const w = art[0].length;
+  const sx = flip ? kiwi.x + SIZE - at.x - w + (w - 1 - tip.c) : kiwi.x + at.x + tip.c;
+  const sy = kiwi.y + at.y + tip.r + (can ? 1 : 0);
+  const tx = POT_X + 6;
+  const ty = SH - POT_H + 1;
+  ctx.fillStyle = can ? "#7fd3ff" : "#7a4a24";
+  for (let i = 0; i < 7; i++) {
+    const u = (garden.t * 0.18 + i / 7) % 1;
+    ctx.fillRect(Math.round(sx + (tx - sx) * u), Math.round(sy + (ty - sy) * u * u), 1, can ? 2 : 1);
   }
 }
 
@@ -429,6 +465,7 @@ function wait(ms: number): Promise<void> {
 
 function cancel() {
   token++;
+  splat = false;
   for (const [id, reject] of pending) {
     clearTimeout(id);
     reject(CANCEL);
@@ -656,8 +693,8 @@ async function thisIsFine() {
     setPose({ eyes: "happy" });
     sfx.rumble();
     await wait(900);
-    say(fresh("fire", ON_FIRE), 4);
-    const end = Date.now() + 14000;
+    say(fresh("fire", ON_FIRE), 3.5);
+    const end = Date.now() + 5000;
     while (Date.now() < end) {
       wear.cup = { tea: false, sip: true };
       sfx.sip();
@@ -665,7 +702,7 @@ async function thisIsFine() {
       await wait(1400);
       wear.cup = { tea: false, sip: false };
       setPose({ eyes: "happy" });
-      await wait(rand(1800, 2800));
+      await wait(1200);
     }
   } finally {
     clearInterval(ticker);
@@ -675,6 +712,12 @@ async function thisIsFine() {
   }
   if (Math.random() < 0.5) say(fresh("fireout", FIRE_OUT), 2.5);
   await sit(rand(6000, 12000));
+}
+
+/** While his menu is open he stays put (no flying off with it). */
+async function holdStill() {
+  setPose({ wings: "fold", feet: "stand" });
+  while (menuOpen) await wait(250);
 }
 
 let chattedAt = Date.now();
@@ -1313,53 +1356,154 @@ function paintLamp(on: boolean) {
 
 // ---- the desk plant: a leaf per active day (tasks, cards, focus), see shared/reward.ts
 const PLANT_X = 1;
-/** A focus sprint is on (Pomodoro focus phase or the stopwatch): the plant is out on the desk. */
-let focusing = false;
-function onFocusView(v: { pomo?: { phase: string; paused?: number | null } | null; watch?: unknown } | undefined) {
-  const now = !!v && ((v.pomo?.phase === "focus" && !v.pomo.paused) || !!v.watch);
-  if (now !== focusing) {
-    focusing = now;
-    dirty();
+// ---------------------------------------------------------------- focus garden
+
+/** Left of the desk: the pot. He tends it from the left end of his walk. */
+const POT_X = 1;
+const GARDEN_X = MIN_X;
+type FocusV = {
+  pomo?: { phase: string; ends: number; length: number; paused?: number | null } | null;
+  watch?: { start: number; paused?: number | null } | null;
+};
+let focusView: FocusV | null = null;
+/** While a focus timer runs: the pot is out, and grows a stage at a time as the timer goes. */
+const garden = {
+  on: false,
+  flower: readFlower(),
+  /** -1 empty pot, 0 seed ... 5 bloom: what's grown so far. */
+  stage: -1,
+  /** What the timer has reached: he catches the plant up to it, a stage at a time. */
+  due: -1,
+  synced: false,
+  hat: false,
+  tool: null as null | "can" | "bag",
+  /** 1 water, 2 compost. */
+  pour: 0,
+  t: 0,
+  /** Sitting by the pot, free to get up and tend it. */
+  staying: false,
+};
+const potInk = new Map<string, Record<string, string>>();
+
+/** How far the timer is (0..1): a Pomodoro's focus phase, or the stopwatch over 25 min. Breaks: fully grown. */
+function gardenProgress(v: FocusV | null): number | null {
+  if (v?.pomo) {
+    if (v.pomo.phase !== "focus") return 1;
+    const left = v.pomo.paused ?? v.pomo.ends - Date.now();
+    return clamp(1 - left / Math.max(1, v.pomo.length), 0, 1);
   }
-}
-let plant = growth();
-const plantCache = new Map<string, string[]>();
-/** A terracotta pot, a stem, and a three-pixel leaf a side at a time (two rows
- * apart); drooping leaves hang down. Full (8): a pink flower on top. */
-function plantRows(leaves: number, droop: boolean): string[] {
-  const key = `${leaves}${droop}`;
-  const hit = plantCache.get(key);
-  if (hit) return hit;
-  const n = Math.max(1, leaves);
-  const bloom = leaves >= 8 && !droop;
-  const h = n * 2 + (bloom ? 4 : 2);
-  const g = Array.from({ length: h }, () => ".........".split(""));
-  const set = (x: number, y: number, c: string) => y >= 0 && y < h && (g[y][x] = c);
-  const top = bloom ? 3 : 1;
-  for (let r = top; r < h; r++) set(4, r, "D");
-  if (bloom) {
-    set(4, 0, "h"), set(3, 1, "h"), set(5, 1, "h"), set(4, 2, "h"), set(4, 1, "y");
-  } else set(4, 0, "l");
-  for (let k = 0; k < n; k++) {
-    const r = h - 2 - k * 2;
-    const dir = k % 2 === 0 ? 1 : -1;
-    const dy = droop ? 1 : -1;
-    set(4 + dir, r, "S");
-    set(4 + dir * 2, r + dy, "l");
-    set(4 + dir * 3, r + dy, "G");
-    if (!droop) set(4 + dir * 2, r + dy * 2, "H");
-  }
-  const pot = ["ooooooooo", "oOJOOOOmo", "ooooooooo", ".oJOOOmo.", ".oOOOOmo.", "..oOOmo..", "..ooooo.."];
-  const rows = [...g.map((r) => r.join("")), ...pot];
-  plantCache.set(key, rows);
-  return rows;
-}
-function paintPlant() {
-  const rows = plantRows(plant.leaves, plant.droop);
-  // Its own greens, whatever skin he wears.
-  paint(ctx, rows, PLANT_X, SH - rows.length, false, PALETTE);
+  if (v?.watch) return clamp((v.watch.paused ?? Date.now() - v.watch.start) / (25 * 60000), 0, 1);
+  return null;
 }
 
+function gardenTick() {
+  const p = gardenProgress(focusView);
+  if (p === null) {
+    if (garden.on) {
+      garden.on = false;
+      garden.synced = false;
+      garden.stage = garden.due = -1;
+      dirty();
+    }
+    return;
+  }
+  const due = stageAt(p);
+  const started = !garden.on;
+  if (started) (garden.on = true), dirty();
+  // Opened mid-sprint: show it as far as it got. A fresh one starts with planting.
+  if (!garden.synced) (garden.synced = true), (garden.stage = p < 0.05 ? -1 : due);
+  else if (due < garden.stage - 1) garden.stage = -1; // the next round, after a bloom
+  garden.due = due;
+  if (garden.stage < due && (garden.staying || started) && visible && !carried && !menuOpen && !onFire) run(gardenCare);
+}
+
+function paintGarden() {
+  let ink = potInk.get(garden.flower);
+  if (!ink) potInk.set(garden.flower, (ink = flowerPalette(garden.flower)));
+  const rows = flowerRows(garden.flower, garden.stage);
+  paint(ctx, rows, POT_X, SH - rows.length, false, ink);
+}
+
+async function toGarden() {
+  if (home) await returnHome();
+  if (kiwi.where !== "ground") await flyDown(GARDEN_X);
+  await walkTo(GARDEN_X);
+  faceTo(0);
+}
+
+/** By the pot while you focus. */
+async function gardenStay() {
+  await toGarden();
+  garden.staying = true;
+  try {
+    await sit(rand(8000, 16000));
+  } finally {
+    garden.staying = false;
+  }
+}
+
+/** Straw hat on; plant the seed, or water and feed it, and it grows a stage. */
+async function gardenCare() {
+  await toGarden();
+  try {
+    garden.hat = true;
+    setPose({ eyes: "happy" });
+    await wait(600);
+    while (garden.stage < garden.due) {
+      if (garden.stage < 0) {
+        say(fresh("garden.plant", GARDEN_PLANT), 2.6);
+        for (let i = 0; i < 4; i++) {
+          setPose({ hy: 2, eyes: "closed" });
+          await wait(180);
+          setPose({ hy: 0, eyes: "open" });
+          await wait(180);
+        }
+        garden.stage = 0;
+        sfx.tap();
+        dirty();
+        await wait(700);
+        continue;
+      }
+      garden.tool = "can";
+      setPose({ eyes: "open" });
+      await wait(450);
+      garden.pour = 1;
+      for (let i = 0; i < 16; i++) {
+        garden.t++;
+        dirty();
+        await wait(110);
+      }
+      garden.pour = 0;
+      garden.tool = null;
+      await wait(350);
+      garden.tool = "bag";
+      await wait(400);
+      garden.pour = 2;
+      for (let i = 0; i < 10; i++) {
+        garden.t++;
+        dirty();
+        await wait(110);
+      }
+      garden.pour = 0;
+      garden.tool = null;
+      garden.stage++;
+      sfx.tap();
+      addFx("heart", POT_X + 4, SH - POT_H - 8, -0.4, 8);
+      setPose({ eyes: "happy" });
+      if (garden.stage >= LAST_STAGE) say(fresh("garden.bloom", GARDEN_BLOOM), 3);
+      else if (Math.random() < 0.6) say(fresh("garden.grow", GARDEN_GROW), 2.4);
+      await wait(1000);
+    }
+  } finally {
+    garden.hat = false;
+    garden.tool = null;
+    garden.pour = 0;
+    dirty();
+  }
+  await sit(rand(3000, 6000));
+}
+
+let plant = growth();
 /** A finished focus round: a golden apple drops on the desk and he hurries over. */
 function treat() {
   if (props.apple || phoenix || chubby) return;
@@ -1560,6 +1704,7 @@ function chooseActivity(): () => Promise<void> {
   if (forced) return forced;
   // Teaching: he stands still by the card.
   if (tourActive()) return () => sit(6000);
+  if (garden.on && !props.apple) return garden.stage < garden.due ? gardenCare : gardenStay;
   const hour = new Date().getHours();
   const night = hour >= 23 || hour < 6;
   const morning = hour >= 6 && hour < 11;
@@ -3056,8 +3201,13 @@ addEventListener("contextmenu", (e) => {
 let settleTimer = 0;
 /** Picked up: his desk things stay put, and he drops whatever he was doing. */
 let carried = false;
-/** Lying face down after a throw. */
+/** Upside down in the floor after a throw (drawn flipped, with stars). */
 let splat = false;
+let splatT = 0;
+let splatStars = false;
+/** How far into the floor he's sunk on impact (art px; bounces back to 0). */
+let splatDrop = 0;
+const STAR3 = [".y.", "yyy", ".y."];
 /** What he was up to when you grabbed him, for the complaint. */
 function interrupted(): string {
   if (wear.book || props.book || props.pad) return fresh("pick.reading", PICKUP.reading);
@@ -3150,7 +3300,7 @@ async function carry() {
           turned = turned * 0.97 + Math.abs(d);
         }
         heading = h;
-        if (!dizzy && turned > Math.PI * 3) {
+        if (!dizzy && turned > Math.PI * 2) {
           dizzy = true;
           say(fresh("dizzy", DIZZY), 2);
         }
@@ -3211,15 +3361,49 @@ async function toss(trail: { x: number; y: number; t: number }[], land: (thrown?
   land(true);
 }
 
-/** Thrown: face first into the floor, then up, a long stare at you, and a grumpy stomp back. */
+/** Thrown: a cartoon crash (legs up, kicking, stars), a pop back onto his feet,
+ * a long stare at you, and a grumpy stomp home. */
 async function getUpAngry() {
-  splat = true;
-  setPose({ eyes: "closed", wings: "down", feet: "tuck" });
-  sfx.thud();
-  await wait(1100);
-  setPose({ eyes: "swirl", wings: "down", feet: "tuck" });
-  await wait(700);
-  splat = false;
+  try {
+    splat = true;
+    splatStars = false;
+    splatDrop = 3;
+    setPose({ eyes: "closed", wings: "up", feet: "tuck" });
+    sfx.thud();
+    for (const d of [2, 1, 0]) {
+      splatDrop = d;
+      dirty();
+      await wait(60);
+    }
+    splatStars = true;
+    // Feet kicking in the air, wings flopping.
+    for (let i = 0; i < 18; i++) {
+      splatT++;
+      setPose({ eyes: i < 9 ? "closed" : "swirl", wings: i % 3 ? "down" : "up", feet: i % 2 ? "stepA" : "stepB" });
+      await wait(110);
+    }
+    for (let i = 0; i < 6; i++) {
+      splatT++;
+      setPose({ eyes: "swirl", wings: "down", feet: "tuck" });
+      await wait(110);
+    }
+  } finally {
+    splat = false;
+    splatStars = false;
+    splatDrop = 0;
+  }
+  // Pop back up onto his feet.
+  kiwi.y = GROUND_Y - 4;
+  setPose({ eyes: "swirl", wings: "up", feet: "tuck" });
+  await wait(90);
+  kiwi.y = GROUND_Y - 2;
+  await wait(70);
+  kiwi.y = GROUND_Y;
+  setPose({ eyes: "swirl", wings: "fold" });
+  for (let i = 0; i < 4; i++) {
+    setPose({ eyes: "swirl", hx: i % 2 ? 2 : -2 });
+    await wait(150);
+  }
   setPose({ eyes: "glare", wings: "fold" });
   faceTo(look ? look.x : kiwi.x + 20);
   say(fresh("thrown", THROWN), 2.6);
@@ -3235,15 +3419,25 @@ async function getUpAngry() {
   await sit(rand(3000, 6000));
 }
 
-/** Swung round too much: a wobbly few seconds before he finds his feet. */
+/** Swung round too much: swirly eyes, a big stagger side to side, a sit-down, a head shake. */
 async function wobble() {
-  for (let i = 0; i < 6; i++) {
-    setPose({ eyes: "swirl", hx: i % 2 ? 1 : -1, feet: i % 2 ? "stepA" : "stepB" });
-    await wait(260);
+  const x0 = kiwi.x;
+  say(fresh("dizzy2", DIZZY_AFTER), 3);
+  for (let i = 0; i < 16; i++) {
+    const side = Math.sin(i * 0.9);
+    kiwi.x = x0 + Math.round(side * 3);
+    faceTo(kiwi.x + (side > 0 ? 10 : -10));
+    setPose({ eyes: "swirl", hx: Math.round(side * 2), hy: i % 4 === 0 ? 1 : 0, wings: i % 2 ? "up" : "fold", feet: i % 2 ? "stepA" : "stepB" });
+    await wait(200);
   }
-  setPose({ eyes: "closed" });
-  await wait(400);
-  if (Math.random() < 0.7) say(fresh("dizzy2", DIZZY_AFTER), 2.2);
+  kiwi.x = x0;
+  setPose({ eyes: "swirl", fluff: true, feet: "tuck" });
+  await wait(900);
+  for (let i = 0; i < 4; i++) {
+    setPose({ eyes: "closed", hx: i % 2 ? 1 : -1 });
+    await wait(120);
+  }
+  setPose({ eyes: "open" });
   await sit(rand(4000, 9000));
 }
 
@@ -3433,6 +3627,7 @@ function showMenu() {
   if (room < 1) buildMenu(Math.max(8, Math.floor(fontPx * room * 0.97)));
   const b = border;
   menuOpen = true;
+  if (!carried && !onFire) run(holdStill);
   tourSaw("menu");
   if (inTauri) void invoke("kiwi_menu_open", { on: true });
   // Just above his head, kept inside the window.
@@ -3720,8 +3915,11 @@ async function connectTauri() {
     treat();
   });
   await listen<{ first?: boolean; record?: boolean }>("kiwi://grow", (e) => onGrow(e.payload ?? {}));
-  await listen<Parameters<typeof onFocusView>[0]>("kiwi://focus", (e) => onFocusView(e.payload));
-  onFocusView(await invoke("focus_state"));
+  await listen<FocusV>("kiwi://focus", (e) => ((focusView = e.payload), gardenTick()));
+  await listen<string>("kiwi://flower", (e) => ((garden.flower = e.payload), dirty()));
+  if (inTauri) focusView = (await invoke<FocusV>("focus_state")) ?? null;
+  gardenTick();
+  window.setInterval(gardenTick, 3000);
   await listen("kiwi://fire", () => {
     if (visible && !onPhone && !phoenix && !chubby && !onFire && !carried) run(thisIsFine);
   });

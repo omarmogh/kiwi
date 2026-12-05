@@ -255,3 +255,32 @@ export function idleLine(hour = new Date().getHours()): string {
   }
   return fresh("idle", IDLE);
 }
+
+/** Planting the seed at the start of a focus timer. */
+export const GARDEN_PLANT = [
+  "A seed for this session.",
+  "In you go, little seed.",
+  "Let's grow something while you work.",
+  "Plant now, flowers later.",
+  "Tucked in. Now we both get to work.",
+];
+
+/** Watered and fed, and it grows a stage. */
+export const GARDEN_GROW = [
+  "Water first, then snacks.",
+  "A bit of compost for you.",
+  "Look, it's growing!",
+  "Good plant. Very good plant.",
+  "You focus, it grows. Teamwork.",
+  "Drink up, little one.",
+  "Taller already!",
+  "Nutrients delivered.",
+];
+
+/** Full bloom. */
+export const GARDEN_BLOOM = [
+  "It bloomed! Look what you grew!",
+  "Ta-da! That's your focus, in flower form.",
+  "Fully grown. So are you, a little.",
+  "Bloom! Worth every minute.",
+];

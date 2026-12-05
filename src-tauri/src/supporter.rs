@@ -45,7 +45,7 @@ const PUBLIC: [u8; 32] = [
 fn tier_of(email: &str, code: &str) -> Option<u8> {
     let body = code.trim().strip_prefix("KIWI-").unwrap_or(code.trim());
     let bytes = URL_SAFE_NO_PAD.decode(body.chars().filter(|c| !c.is_whitespace()).collect::<String>()).ok()?;
-    if bytes.len() != 12 + 64 || bytes[0] != 2 || !(1..=3).contains(&bytes[1]) {
+    if bytes.len() != 12 + 64 || bytes[0] != 2 || !(1..=4).contains(&bytes[1]) {
         return None;
     }
     let mail = digest(&SHA256, email.trim().to_lowercase().as_bytes());
@@ -260,7 +260,7 @@ mod tests {
         let Ok(code) = std::env::var("KIWI_CODE") else { return };
         let email = std::env::var("KIWI_EMAIL").unwrap_or("a@b.c".into());
         let tier = super::tier_of(&format!(" {} ", email.to_uppercase()), &code).expect("valid");
-        assert!((1..=3).contains(&tier));
+        assert!((1..=4).contains(&tier));
         assert_eq!(super::tier_of("x@b.c", &code), None, "other email");
         let mut bad = code.clone().into_bytes();
         let i = bad.len() - 3;

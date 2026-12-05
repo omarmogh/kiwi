@@ -12,6 +12,7 @@
 //   node scripts/supporter-code.mjs 1 them@example.com   ($1+  : the thank-you flower)
 //   node scripts/supporter-code.mjs 2 them@example.com   ($10+ : + silver Kiwi)
 //   node scripts/supporter-code.mjs 3 them@example.com   ($50+ : + golden Kiwi and his fancy moves)
+//   node scripts/supporter-code.mjs 4 them@example.com   ($100+: + diamond Kiwi, crown, scepter and all)
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -19,8 +20,8 @@ import { join } from "node:path";
 
 const tier = Number(process.argv[2]);
 const email = (process.argv[3] ?? "").trim().toLowerCase();
-if (![1, 2, 3].includes(tier) || !email.includes("@")) {
-  console.error("Usage: node scripts/supporter-code.mjs <1|2|3> <their email>");
+if (![1, 2, 3, 4].includes(tier) || !email.includes("@")) {
+  console.error("Usage: node scripts/supporter-code.mjs <1|2|3|4> <their email>");
   process.exit(1);
 }
 const key = createPrivateKey(readFileSync(join(homedir(), ".kiwi-release", "supporter.key")));

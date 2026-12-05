@@ -343,7 +343,7 @@
 .tb .cfg .kiwi-id { font: 600 15px/1 ui-monospace, Consolas, monospace; letter-spacing: 0.08em; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); user-select: all; }
 .tb .cfg .redeem input { padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
 .tb .cfg .redeem button { justify-self: end; }
-.tb .cfg .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tb .cfg .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .tb .cfg .looks button { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 8px; border: 2px solid var(--line); border-radius: var(--r, 12px); background: var(--card); color: var(--text); box-shadow: var(--box-sm); cursor: pointer; }
 .tb .cfg .looks button.on { border-color: var(--accent); }
 .tb .cfg .looks button:disabled { cursor: default; opacity: .55; filter: grayscale(.6); }

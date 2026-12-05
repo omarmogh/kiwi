@@ -14,13 +14,13 @@ import { PALETTE, useInk } from "./sprite";
 /** The letters that are Kiwi himself (see PALETTE in sprite.ts). */
 export type BodyLetter = "o" | "G" | "H" | "S" | "D" | "Y" | "N" | "T" | "U";
 
-export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "silver" | "golden";
+export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "silver" | "golden" | "diamond";
 
 export type Skin = {
   id: SkinId;
   name: string;
   ink: Partial<Record<BodyLetter, string>>;
-  /** Supporter tier that unlocks it (2 = $10+, 3 = $50+). */
+  /** Supporter tier that unlocks it (2 = $10+, 3 = $50+, 4 = $100+). */
   need?: number;
   shimmer?: boolean;
 };
@@ -71,6 +71,13 @@ export const SKINS: Record<SkinId, Skin> = {
     shimmer: true,
     ink: { o: "#4a3206", G: "#f2c230", H: "#fff0a0", S: "#d9a21a", D: "#a8760c", Y: "#ffe27a", N: "#ffd84a", T: "#e0ab1f", U: "#b8860b" },
   },
+  diamond: {
+    id: "diamond",
+    name: "Diamond",
+    need: 4,
+    shimmer: true,
+    ink: { o: "#1b3550", G: "#c8f1ff", H: "#ffffff", S: "#93dcf5", D: "#5aaedc", Y: "#e8fbff", N: "#b9e6ff", T: "#9fd8f5", U: "#7f8ff0" },
+  },
 };
 
 export const isSkin = (id: unknown): id is SkinId => typeof id === "string" && Object.prototype.hasOwnProperty.call(SKINS, id);
@@ -88,7 +95,7 @@ export function skinPalette(id: SkinId): Record<string, string> {
 }
 
 const KEY = "kiwi.skin";
-/** The supporter tier (0 none, 1 flower, 2 silver, 3 golden), mirrored from Rust for every window. */
+/** The supporter tier (0 none, 1 flower, 2 silver, 3 golden, 4 diamond), mirrored from Rust for every window. */
 export const SUPPORTER_KEY = "kiwi.supporter";
 
 export function supporterTier(): number {

@@ -1,4 +1,4 @@
-// "Play with Kiwi" on the website: the app's own sprites, live. Pet him, feed
+// "Play with Kiwiti" on the website: the app's own sprites, live. Pet him, feed
 // him, dress him up and try every colour. Built into docs/play.js by
 // `npm run site` (esbuild); the page works without it, just without this stage.
 import {
@@ -155,7 +155,7 @@ export function mount(root: HTMLElement) {
       (b.onclick = () => {
         skin = b.dataset.skin as SkinId;
         root.querySelectorAll("[data-skin]").forEach((o) => o.classList.toggle("on", o === b));
-        say(SKINS[skin].need ? `${SKINS[skin].name} Kiwi. Fancy!` : `${SKINS[skin].name}. Free for everyone.`);
+        say(SKINS[skin].need ? `${SKINS[skin].name} Kiwiti. Fancy!` : `${SKINS[skin].name}. Free for everyone.`);
       }),
   );
   cv.onclick = () => void act("pet");

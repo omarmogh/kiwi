@@ -1,4 +1,4 @@
-// Kiwi's sounds, made on the spot with WebAudio (no sound files).
+// Kiwiti's sounds, made on the spot with WebAudio (no sound files).
 //
 // Two groups, each with its own volume in Settings:
 // - alerts: alarms, timers, reminders (things you're meant to hear);

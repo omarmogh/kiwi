@@ -1,4 +1,4 @@
-/* Settings, inside the Kiwi window (scoped under .tb .cfg so it can't touch the tools). */
+/* Settings, inside the Kiwiti window (scoped under .tb .cfg so it can't touch the tools). */
 .tb .cfg {
   --bg: #f3f6f1;
   --side: #e8efe4;
@@ -202,7 +202,7 @@
 /* ================================================================
    Pixel notebook look, same as the toolbox: cream paper with dots,
    2px ink outlines, hard offset shadows that press down, Pixelify
-   headings, square switches. Kiwi explains each page in a bubble.
+   headings, square switches. Kiwiti explains each page in a bubble.
    ================================================================ */
 .tb .cfg {
   --bg: #f6efdf;
@@ -299,7 +299,7 @@
 .tb .cfg .swatches button.on { border-color: var(--ink); }
 .tb .cfg .cheat dt { border: 2px solid var(--line); }
 
-/* inside the Kiwi window */
+/* inside the Kiwiti window */
 .tb .cfg .local { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); font-size: 11px; }
 .tb .cfg .cheat.now { display: flex; flex-direction: column; gap: 6px; }
 .tb .cfg .cheat.now > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

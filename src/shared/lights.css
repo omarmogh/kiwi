@@ -1,4 +1,4 @@
-/* Kiwi's take on the three window dots: chunky pixel squares with an ink
+/* Kiwiti's take on the three window dots: chunky pixel squares with an ink
    outline, glyphs on hover. Red closes, yellow minimizes, green fills the screen. */
 .lights { display: flex; gap: 6px; align-items: center; flex: none; }
 .lights button {

@@ -1,5 +1,5 @@
 /**
- * Kiwi's settings, shown in the Kiwi window's Settings tab: a row of page
+ * Kiwiti's settings, shown in the Kiwiti window's Settings tab: a row of page
  * chips over one page at a time. Every change saves on its own (see useSettings).
  */
 import { useEffect, useState } from "react";
@@ -19,19 +19,19 @@ import { Avatar, call, Card, inTauri, Minutes, Row, Slider, Switch, ToastView, u
 type Book = { id: number; title: string; path: string; pages: number; passages: number; status: string };
 
 export const PAGES = [
-  ["kiwi", "feather", "Kiwi", "How he looks, sounds and behaves on your desk."],
+  ["kiwi", "feather", "Kiwiti", "How he looks, sounds and behaves on your desk."],
   ["care", "drop", "Wellbeing", "Gentle reminders, and the city used for weather and sunset."],
   ["keys", "keys", "Shortcuts", "What's on right now, and how to change it."],
-  ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
+  ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwiti.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
-  ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
+  ["phone", "phone", "Phone", "Your phone as Kiwiti's stand on the home Wi-Fi."],
   ["support", "sparkle", "Support", "Keep Kiwiti free, and unlock silver, golden and diamond me."],
   ["about", "info", "About", "Version, updates, privacy and terms."],
 ] as const;
 export type Page = (typeof PAGES)[number][0];
 export const isPage = (p: string): p is Page => PAGES.some((x) => x[0] === p);
 
-/** How Kiwi looks while he explains each page (Duolingo-style guide). */
+/** How Kiwiti looks while he explains each page (Duolingo-style guide). */
 const MOODS: Record<string, Partial<Pose>> = {
   kiwi: { eyes: "happy", wings: "up" },
   care: { eyes: "happy" },
@@ -137,7 +137,7 @@ function KiwiPage({ st, set }: P) {
   );
 }
 
-/** Cozy, Minimal or Mute: kept in local storage so every Kiwi window hears it at once. */
+/** Cozy, Minimal or Mute: kept in local storage so every Kiwiti window hears it at once. */
 function SoundStyleRow() {
   const [style, setStyle] = useState<SoundStyle>(soundStyle);
   const pick = (v: SoundStyle) => {
@@ -248,9 +248,9 @@ export function Prayers() {
 
 function KeysPage({ st, set }: P) {
   const keys: [keyof Settings, string, string][] = [
-    ["showHotkey", "Show / hide Kiwi", ""],
+    ["showHotkey", "Show / hide Kiwiti", ""],
     ["spotlightHotkey", "Spotlight", "Apps, files, books, definitions, the web"],
-    ["toolsHotkey", "Kiwi window", "Your tools and these settings"],
+    ["toolsHotkey", "Kiwiti window", "Your tools and these settings"],
     ["snipHotkey", "Snip the screen", "Copy text, Google Lens, vault, pin or edit"],
     ["nightHotkey", "Night light", "Warm tint over bright pages"],
     ["cardHotkey", "Selection to Cards", "Copies the text you selected into your Inbox deck"],
@@ -258,12 +258,12 @@ function KeysPage({ st, set }: P) {
   const mod = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", off: "" }[st.clickModifier];
   const now: [string[], string][] = [
     ...keys.filter(([k]) => st[k]).map(([k, t]): [string[], string] => [String(st[k]).split("+"), t]),
-    [["Right-click Kiwi"], "His menu"],
+    [["Right-click Kiwiti"], "His menu"],
     ...(mod
       ? ([
-          [[mod, "click Kiwi"], "Spotlight"],
-          [[mod, "hold Kiwi"], "Kiwi window"],
-          [[mod, "point at Kiwi"], "Favourite tools"],
+          [[mod, "click Kiwiti"], "Spotlight"],
+          [[mod, "hold Kiwiti"], "Kiwiti window"],
+          [[mod, "point at Kiwiti"], "Favourite tools"],
         ] as [string[], string][])
       : []),
   ];
@@ -287,7 +287,7 @@ function KeysPage({ st, set }: P) {
         ))}
         {st.snipHotkey === "PrintScreen" && <PrtScNote />}
       </Card>
-      <Card title="Clicking Kiwi">
+      <Card title="Clicking Kiwiti">
         <Row title="Held key" desc="Hold it: hover for tools, click for Spotlight, long-press for the toolbox.">
           <select value={st.clickModifier} onChange={(e) => set("clickModifier", e.target.value as Settings["clickModifier"])}>
             <option value="ctrl">Ctrl</option>
@@ -317,9 +317,9 @@ function PrtScNote() {
   return (
     <Row
       title="Windows has Print Screen"
-      desc={err || "Its Snipping Tool opens on top of Kiwi's snip. This turns off Windows' “Use the Print screen key to open screen capture” (Settings, Accessibility, Keyboard), so the key is Kiwi's."}
+      desc={err || "Its Snipping Tool opens on top of Kiwiti's snip. This turns off Windows' “Use the Print screen key to open screen capture” (Settings, Accessibility, Keyboard), so the key is Kiwiti's."}
     >
-      <button className="btn" onClick={free}>Give it to Kiwi</button>
+      <button className="btn" onClick={free}>Give it to Kiwiti</button>
     </Row>
   );
 }
@@ -460,7 +460,7 @@ function AboutPage() {
         <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, Google Lens when you ask, the dictionary download, and a supporter code check.</p>
       </Card>
       <Card title="Legal">
-        <p className="hint">© 2025–2026 Kiwiti. All rights reserved. Kiwiti, Kiwi the bird and his artwork are protected by copyright and may not be copied or resold. The medical tools are for learning only, not medical advice.</p>
+        <p className="hint">© 2025–2026 Kiwiti. All rights reserved. Kiwiti, Kiwiti the bird and his artwork are protected by copyright and may not be copied or resold. The medical tools are for learning only, not medical advice.</p>
         <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
           {([["Terms of use", "terms"], ["Privacy policy", "privacy"], ["Donations and refunds", "donations"], ["Copyright", "copyright"]] as const).map(([t, h]) => (
             <button key={h} className="btn ghost" onClick={() => void call("reader_open_url", { url: `https://omarmogh.github.io/kiwi/legal.html#${h}` })}>{t}</button>

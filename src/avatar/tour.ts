@@ -1,4 +1,4 @@
-// "Show me around": Kiwi puts on his teacher's cap and walks you through what
+// "Show me around": Kiwiti puts on his teacher's cap and walks you through what
 // he can do, one thing at a time, easiest first. Each step either waits for
 // you to try it (and moves on by itself) or has a Next button; Skip ends it.
 // The avatar owns placement and drawing; this file owns the steps and the card.
@@ -27,7 +27,7 @@ type Step = {
 // Four quick wins in about 20 seconds. Everything else (snips, favourites,
 // the phone) is found later in his menu, not quizzed on minute one.
 const STEPS: Step[] = [
-  { say: () => "Hi, I'm Kiwi! Poke me. Go on.", wait: "poke" },
+  { say: () => "Hi, I'm Kiwiti! Poke me. Go on.", wait: "poke" },
   { say: () => "Hehe. Now right-click me: my menu.", wait: "menu" },
   { say: () => "All your tools live in one window.", wait: "toolbox", button: ["Open it", "toolbox"] },
   { say: (m) => `Last one: ${m}+click me to find any app or file.`, wait: "spotlight", mod: true },

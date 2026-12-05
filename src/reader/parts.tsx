@@ -284,7 +284,7 @@ export function Thumbs({ doc, page, go, eye }: { doc: Doc; page: number; go: (i:
   );
 }
 
-/** Draw your signature once; Kiwi keeps it for next time. */
+/** Draw your signature once; Kiwiti keeps it for next time. */
 export function SignPad({ done, close }: { done: (s: Sign) => void; close: () => void }) {
   const [paths, setPaths] = useState<Pt[][]>([]);
   const W = 460,

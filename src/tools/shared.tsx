@@ -59,7 +59,7 @@ export function useAgenda() {
   return items;
 }
 
-/** A value saved to a JSON file in Kiwi's folder (debounced writes). */
+/** A value saved to a JSON file in Kiwiti's folder (debounced writes). */
 export function useStore<T>(name: string, initial: T) {
   const [v, setV] = useState<T>(initial);
   const [ready, setReady] = useState(false);
@@ -71,7 +71,7 @@ export function useStore<T>(name: string, initial: T) {
         setReady(true);
       });
     load();
-    // Kiwi itself changed the file (a card added with the shortcut).
+    // Kiwiti itself changed the file (a card added with the shortcut).
     let off: (() => void) | undefined;
     listen<string>("store://changed", (e) => e.payload === name && !timer.current && load()).then((u) => (off = u));
     return () => off?.();

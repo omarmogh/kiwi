@@ -1,7 +1,7 @@
 import type { Place } from "./places";
 // Mirrors `Settings` in src-tauri/src/lib.rs (camelCase over the wire).
 export interface Settings {
-  /** Show / hide Kiwi on the desktop. */
+  /** Show / hide Kiwiti on the desktop. */
   showHotkey: string;
   /** Potters about on the desk. */
   deskLife: boolean;
@@ -19,7 +19,7 @@ export interface Settings {
   spotlightHotkey: string;
   /** Google suggestions in Spotlight (sends what you type to Google). */
   spotlightWeb: boolean;
-  /** The web panel beside Spotlight: Kiwi's light results, or the real Google / Bing page. */
+  /** The web panel beside Spotlight: Kiwiti's light results, or the real Google / Bing page. */
   webEngine: "kiwi" | "google" | "bing";
   /** The live island next to him. */
   island: boolean;
@@ -42,7 +42,7 @@ export interface Settings {
   fxVolume: number;
   /** City for the weather chip; empty hides it. */
   weatherCity: string;
-  /** The city picked from Kiwi's list (weather, sunset and prayer times use it). */
+  /** The city picked from Kiwiti's list (weather, sunset and prayer times use it). */
   place: Place | null;
   /** Prayer-time reminders in his bubble. */
   prayer: boolean;
@@ -50,7 +50,7 @@ export interface Settings {
   prayerMethod: string;
   /** Hanafi Asr (shadow twice the length). */
   prayerHanafi: boolean;
-  /** Toolbox tabs that pop out around Kiwi on a click (at most 5). */
+  /** Toolbox tabs that pop out around Kiwiti on a click (at most 5). */
   favourites: string[];
   /** Night light: colour temperature (K), warmth (5-80 %), dimming (0-70 %), schedule, fade (min). */
   nightKelvin: number;

@@ -141,7 +141,7 @@ fn show_bar(app: &AppHandle) {
     let _ = win.set_focus();
 }
 
-/// Something pasted onto Kiwi (Ctrl+V right after clicking him). A picture
+/// Something pasted onto Kiwiti (Ctrl+V right after clicking him). A picture
 /// opens the snip bar (copy its text, Lens, vault, pin) and gives back "";
 /// copied files give back the first one's path; text is saved as a small
 /// file (a link as a .url) and its path given back. None: nothing to paste.
@@ -152,7 +152,7 @@ pub fn paste_take(app: AppHandle) -> Option<String> {
     Some(path)
 }
 
-/// What's on the clipboard, as a file Kiwi treats exactly like one dropped on
+/// What's on the clipboard, as a file Kiwiti treats exactly like one dropped on
 /// him (so a PDF gets the reader whether it was dragged or pasted).
 fn pasted(app: &AppHandle) -> Option<(&'static str, String)> {
     if let Some(p) = clipboard::files().into_iter().next() {
@@ -192,7 +192,7 @@ fn file_path(t: &str) -> Option<String> {
     (p.is_absolute() && p.is_file()).then(|| first.to_string())
 }
 
-/// A picture file dropped or pasted on Kiwi, into the snip bar (copy its text, Lens, vault, pin).
+/// A picture file dropped or pasted on Kiwiti, into the snip bar (copy its text, Lens, vault, pin).
 #[tauri::command]
 pub fn snip_file(app: AppHandle, path: String) -> Result<(), String> {
     let img = image::open(&path).map_err(|_| "Couldn't open that picture.".to_string())?.to_rgb8();

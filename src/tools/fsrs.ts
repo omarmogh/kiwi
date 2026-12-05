@@ -30,7 +30,7 @@ export type Memory = {
   /** Last review, ms. */
   last?: number;
   state?: State;
-  /** SM-2 ease from older Kiwi versions; only read when migrating. */
+  /** SM-2 ease from older Kiwiti versions; only read when migrating. */
   ease?: number;
 };
 
@@ -69,7 +69,7 @@ function shortS(s: number, g: Grade) {
   return s * inc;
 }
 
-/** Cards scheduled by Kiwi's old SM-2 code get an estimated S and D. */
+/** Cards scheduled by Kiwiti's old SM-2 code get an estimated S and D. */
 export function migrate<T extends Memory>(c: T): T {
   if (c.state) return c;
   if (c.reps === 0 && c.lapses === 0) return { ...c, state: "new" };

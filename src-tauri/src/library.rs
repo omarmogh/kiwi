@@ -79,7 +79,7 @@ fn with_conn<T>(f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T,
 }
 
 /// Opens the library and starts the background indexer. Files left half
-/// indexed when Kiwi last closed are indexed again.
+/// indexed when Kiwiti last closed are indexed again.
 pub fn start(app: AppHandle, db: PathBuf, pdfium_dir: PathBuf) {
     if let Some(dir) = db.parent() {
         let _ = std::fs::create_dir_all(dir);
@@ -419,7 +419,7 @@ const STOP: &[&str] = &[
     "who", "did", "get", "got", "let", "say", "she", "too", "use", "that", "this", "with", "have",
     "from", "they", "will", "would", "there", "their", "what", "about", "which", "when", "make",
     "like", "time", "just", "know", "take", "into", "your", "some", "could", "them", "than", "then",
-    "also", "does", "isn't", "it's", "i'm", "don't", "doesn't", "yeah", "okay", "kiwi", "think",
+    "also", "does", "isn't", "it's", "i'm", "don't", "doesn't", "yeah", "okay", "kiwi", "kiwiti", "think",
     "mean", "right", "wrong", "memorized", "tell", "explain", "thing", "things", "really", "very",
     "much", "should", "because", "here", "where", "why", "were", "been", "being", "important",
     "function", "something", "actually", "different", "question", "remember", "basically", "called",
@@ -605,7 +605,7 @@ pub fn open_pdf_at(path: &str, page: i64) -> bool {
     let args: Option<Vec<String>> = if name.contains("acrobat") || name.contains("acrord") {
         Some(vec!["/A".into(), format!("page={page}"), path.into()])
     } else if name.contains("kiwi") {
-        // Kiwi's own reader: the running Kiwi picks this up (single instance).
+        // Kiwiti's own reader: the running Kiwiti picks this up (single instance).
         Some(vec!["--page".into(), page.to_string(), path.into()])
     } else if name.contains("sumatra") {
         Some(vec!["-page".into(), page.to_string(), path.into()])
@@ -674,7 +674,7 @@ mod tests {
 
     #[test]
     fn picks_topic_words() {
-        assert_eq!(keywords("Isn't that the job of the lens, Kiwi?"), vec!["job", "lens"]);
+        assert_eq!(keywords("Isn't that the job of the lens, Kiwiti?"), vec!["job", "lens"]);
         assert_eq!(keywords("The conjunctiva is important for refraction"), vec!["conjunctiva", "refraction"]);
     }
 

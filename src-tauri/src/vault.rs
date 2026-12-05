@@ -104,7 +104,7 @@ pub fn file(app: &AppHandle, id: &str) -> Result<(Vec<u8>, &'static str, String)
     }
 }
 
-/// Opens a vault PDF in Kiwi's reader.
+/// Opens a vault PDF in Kiwiti's reader.
 #[tauri::command]
 pub fn vault_open(app: AppHandle, id: String) -> Result<(), String> {
     let id = clean_id(&id).ok_or("bad id")?;

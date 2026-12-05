@@ -1,7 +1,7 @@
-// Kiwi's helper in the Kiwi Google account: a free Apps Script web app.
+// Kiwiti's helper in the Kiwiti Google account: a free Apps Script web app.
 //  1. Emails a donor their supporter code (up to 100 a day) when a Ko-fi
 //     donation raises their tier.
-//  2. Keeps the "Kiwi donors" Google Sheet in that account up to date: the
+//  2. Keeps the "Kiwiti donors" Google Sheet in that account up to date: the
 //     Worker sends everything after each donation, refund or note, and hourly.
 // Setup is in README.md.
 //
@@ -20,16 +20,16 @@ function doPost(e) {
   var name = String(d.name).replace(/[<>&]/g, "");
   MailApp.sendEmail({
     to: d.to,
-    name: "Kiwi",
-    subject: "Your " + name + " code for Kiwi",
+    name: "Kiwiti",
+    subject: "Your " + name + " code for Kiwiti",
     htmlBody:
       '<div style="font-family:Segoe UI,Arial,sans-serif;max-width:480px;color:#23301f">' +
-      "<h2 style=\"margin:0 0 8px\">Thank you for supporting Kiwi!</h2>" +
-      "<p>You unlocked <b>" + name + "</b>. If you put your Kiwi ID in your donation, it's already on.</p>" +
+      "<h2 style=\"margin:0 0 8px\">Thank you for supporting Kiwiti!</h2>" +
+      "<p>You unlocked <b>" + name + "</b>. If you put your Kiwiti ID in your donation, it's already on.</p>" +
       "<p>Keep this email. Here's your code:</p>" +
       '<p style="font:16px Consolas,monospace;background:#f3f7ea;border:1px solid #cfe3a8;border-radius:8px;padding:12px;word-break:break-all">' +
       d.code + "</p>" +
-      "<p><b>To use it on any computer:</b> open Kiwi, go to Settings, then Support, then <i>Have a code?</i> " +
+      "<p><b>To use it on any computer:</b> open Kiwiti, go to Settings, then Support, then <i>Have a code?</i> " +
       "Enter this email address and the code, and click Unlock.</p>" +
       '<p style="color:#6b7562;font-size:13px">The code works on one computer at a time and can move to a new one once every 30 days. ' +
       "Changed your mind? Reply within 7 days for a refund.</p>" +
@@ -51,7 +51,7 @@ function book() {
       return SpreadsheetApp.openById(id);
     } catch (e) {}
   }
-  var ss = SpreadsheetApp.create("Kiwi donors");
+  var ss = SpreadsheetApp.create("Kiwiti donors");
   props.setProperty("SHEET_ID", ss.getId());
   return ss;
 }
@@ -75,7 +75,7 @@ function sync(d) {
 
   // Every donation, newest first.
   table(tab(ss, "Donations"),
-    ["When (UTC)", "Kiwi ID", "Email", "Name", "Amount", "Currency", "Type", "Message", "Tier", "Code email", "Status", "Refunded (UTC)", "Your note", "Ko-fi transaction"],
+    ["When (UTC)", "Kiwiti ID", "Email", "Name", "Amount", "Currency", "Type", "Message", "Tier", "Code email", "Status", "Refunded (UTC)", "Your note", "Ko-fi transaction"],
     list.map(function (r) {
       return [when(r.at), r.kiwi_id || "(none)", r.email || "", r.name || "", r.amount || 0, r.currency || "", r.type || "", r.message || "",
         TIERS[r.tier || 0] || "", r.mailed || "", r.status, when(r.refunded_at), r.note || "", r.tx];
@@ -124,7 +124,7 @@ function sync(d) {
     ["Updated", when(new Date().toISOString()) + " UTC", "Updates after every donation, refund or note, and every hour."],
     ["", "", ""],
     ["USERS", "", ""],
-    ["Kiwi users", s.users || 0, "Computers that have been given a Kiwi ID (each one is unique)."],
+    ["Kiwiti users", s.users || 0, "Computers that have been given a Kiwiti ID (each one is unique)."],
     ["Active in the last 7 days", s.active7 || 0, "Seen online at least once this week."],
     ["New in the last 7 days", s.new7 || 0, ""],
     ["New in the last 24 hours", s.new1 || 0, ""],
@@ -144,11 +144,11 @@ function sync(d) {
     ["Codes switched off (refunds)", s.revoked || 0, ""],
     ["", "", ""],
     ["NEEDS A LOOK", "", ""],
-    ["Donations without a Kiwi ID", noId, noId ? "They still got their code by email. If one asks, run: node scripts/donors.mjs give <email> <ID>" : "None."],
+    ["Donations without a Kiwiti ID", noId, noId ? "They still got their code by email. If one asks, run: node scripts/donors.mjs give <email> <ID>" : "None."],
     ["Still inside the 7-day refund window", open, "Refund the money on Ko-fi, then: node scripts/donors.mjs refund <transaction>"],
     ["", "", ""],
     ["GOOD TO KNOW: FREE LIMITS", "", ""],
-    ["Cloudflare Worker", "100,000 requests a day", "Each running Kiwi asks about 4 to 8 times a day, so roughly 15,000 daily users before it's full."],
+    ["Cloudflare Worker", "100,000 requests a day", "Each running Kiwiti asks about 4 to 8 times a day, so roughly 15,000 daily users before it's full."],
     ["Cloudflare KV", "1,000 writes a day", "Used only for donations and code moves."],
     ["Cloudflare D1 database", "100,000 writes, 5 GB", "Plenty."],
     ["Gmail from this script", "100 emails a day", "One per donor who reaches a new tier."],

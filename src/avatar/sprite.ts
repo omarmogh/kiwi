@@ -1,5 +1,5 @@
 /**
- * Kiwi, an Indian ringneck parakeet, as 24x24 pixel art (facing right).
+ * Kiwiti, an Indian ringneck parakeet, as 24x24 pixel art (facing right).
  *
  * The bird is two layers: the body, then the head drawn on top with an
  * offset, so one drawing covers looking down, bobbing while walking and
@@ -47,14 +47,14 @@ export const PALETTE: Record<string, string> = {
   J: "#ffe27a", // gold shine
   V: "#b05cff", // gem
   I: "#c7d0d9", // dumbbell bar
-  // diamond (Diamond Kiwi's crown, perch and gems)
+  // diamond (Diamond Kiwiti's crown, perch and gems)
   B: "#bff4ff", // diamond light
   C: "#6fd8ff", // diamond
   K: "#3a8fd9", // diamond deep
   Q: "#8c5a08", // dark gold rim
 };
 
-/** Kiwi as a phoenix: the same drawing, re-inked in fire. */
+/** Kiwiti as a phoenix: the same drawing, re-inked in fire. */
 export const PHOENIX: Record<string, string> = {
   ...PALETTE,
   o: "#3b0f12",
@@ -544,10 +544,10 @@ export function bench(w: number): string[] {
 
 /** The palette `paint` uses when given none: PALETTE re-inked by the chosen skin. */
 let skinInk: Record<string, string> = PALETTE;
-/** The ink Kiwi is drawn in right now. */
+/** The ink Kiwiti is drawn in right now. */
 export const inkNow = () => skinInk;
 
-/** Re-inks Kiwi everywhere `paint` draws without its own palette (see skins.ts). */
+/** Re-inks Kiwiti everywhere `paint` draws without its own palette (see skins.ts). */
 export function useInk(pal: Record<string, string>) {
   skinInk = pal;
 }
@@ -574,7 +574,7 @@ export function paint(
   }
 }
 
-// ---- chubby Kiwi: three candies in half an hour turn him into a round,
+// ---- chubby Kiwiti: three candies in half an hour turn him into a round,
 // front-facing ball with no legs to speak of. Then the gym, then a glow-up.
 
 export type FatFace = "open" | "closed" | "mouth" | "flat" | "strain";
@@ -653,7 +653,7 @@ export function fatKiwi(face: FatFace, arms: FatArms = "rest"): string[] {
   return g.map((r) => r.join(""));
 }
 
-/** After the gym, the gym-poster Kiwi: his own head with a smug side-eye,
+/** After the gym, the gym-poster Kiwiti: his own head with a smug side-eye,
  * one arm flexed by his face, the other crossed over a huge chest, a gold
  * chain, abs and red gym shorts. Each part is inked on its own and stacked
  * back to front, so the muscles read. Faces right. */

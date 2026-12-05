@@ -56,7 +56,7 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
         <p className="note">
           <b>
             {info.phones
-              ? `${info.phones} phone${info.phones > 1 ? "s" : ""} connected${info.where === "phone" ? " · Kiwi's on the phone" : ""}`
+              ? `${info.phones} phone${info.phones > 1 ? "s" : ""} connected${info.where === "phone" ? " · Kiwiti's on the phone" : ""}`
               : "No phone connected"}
           </b>
         </p>

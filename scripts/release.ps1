@@ -1,8 +1,8 @@
 <#
-  Publishes a new Kiwi version to GitHub Releases. Installed copies find it
+  Publishes a new Kiwiti version to GitHub Releases. Installed copies find it
   through latest.json and offer "Update and restart" in Settings.
 
-    .\scripts\release.ps1 -Version 0.2.0 -Notes "Say 'Kiwi' to interrupt him."
+    .\scripts\release.ps1 -Version 0.2.0 -Notes "Say 'Kiwiti' to interrupt him."
     .\scripts\release.ps1 -Notes "Fixes the toolbox crash." -Urgent
 
   Without -Version it bumps the last number (0.3.1 -> 0.3.2).
@@ -79,8 +79,8 @@ $latestPath = Join-Path $out "latest.json"
 
 # 4. Commit, tag, publish.
 git add -A
-git commit -m "Kiwi $Version" -m $Notes
+git commit -m "Kiwiti $Version" -m $Notes
 git push
-& $gh release create "v$Version" $exe.FullName $latestPath --title "Kiwi $Version" --notes $Notes
+& $gh release create "v$Version" $exe.FullName $latestPath --title "Kiwiti $Version" --notes $Notes
 if ($LASTEXITCODE) { throw "Publishing the release failed." }
-Write-Host "Published Kiwi $Version. Installed copies will offer it within a day (or at once from Settings, Check for updates)."
+Write-Host "Published Kiwiti $Version. Installed copies will offer it within a day (or at once from Settings, Check for updates)."

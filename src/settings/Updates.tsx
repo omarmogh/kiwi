@@ -69,7 +69,7 @@ export function Updates() {
     <section>
       <h2>Updates</h2>
       <p className="note">
-        You have Kiwi {version || "…"}.{" "}
+        You have Kiwiti {version || "…"}.{" "}
         {state === "checking" && "Checking for a new version…"}
         {state === "none" && "That's the newest version."}
         {state === "found" && found && `Version ${found.version} is ready to install.`}

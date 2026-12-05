@@ -1,5 +1,5 @@
 /** The toolbox's tabs: id, pixel icon id (src/shared/pxicons.ts), name. Shared by the toolbox, Settings and
- *  the favourites that pop up around Kiwi. */
+ *  the favourites that pop up around Kiwiti. */
 export const TOOL_TABS = [
   ["focus", "focus", "Focus"],
   ["timer", "timer", "Timers"],
@@ -109,8 +109,8 @@ export const DEFAULT_TOOLS: readonly ToolId[] = ["focus", "timer", "tasks", "cou
 /** One worked example per tool, before and after, shown at the top of it. */
 export const TOOL_EXAMPLE: Record<ToolId, readonly [before: string, after: string]> = {
   focus: ["Can't get started", "25 minutes of work, then a break"],
-  timer: ["Pasta on, 10 minutes", "Kiwi rings when it's done"],
-  tasks: ["Things to do, in your head", "A list Kiwi reminds you about"],
+  timer: ["Pasta on, 10 minutes", "Kiwiti rings when it's done"],
+  tasks: ["Things to do, in your head", "A list Kiwiti reminds you about"],
   countdown: ["Exam on 14 January, 9:00", "\"12 days left\" by your desk"],
   cards: ["Notes to memorise", "Flashcards that repeat what you miss"],
   notes: ["An idea mid-lecture", "A saved note you can search"],

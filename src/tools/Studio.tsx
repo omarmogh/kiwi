@@ -10,7 +10,7 @@ import { call, inTauri, useStore } from "./shared";
 import { Px } from "../shared/Px";
 
 export const GRADIENTS: [string, string, string][] = [
-  ["Kiwi", "#a8e063", "#56ab2f"],
+  ["Kiwiti", "#a8e063", "#56ab2f"],
   ["Sky", "#89f7fe", "#66a6ff"],
   ["Peach", "#ffd3a5", "#fd6585"],
   ["Lilac", "#e0c3fc", "#8ec5fc"],

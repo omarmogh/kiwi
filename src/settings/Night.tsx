@@ -1,4 +1,4 @@
-// The night light: a click-through tint Kiwi lays over the screen. It lives
+// The night light: a click-through tint Kiwiti lays over the screen. It lives
 // in the Shade tool. A preset sets everything at once (colour, strength and
 // dim); the sliders underneath are only for fine-tuning.
 import { useEffect, useState } from "react";

@@ -1,14 +1,14 @@
-// Kiwi's donor database, from your computer (server/supporter, D1).
+// Kiwiti's donor database, from your computer (server/supporter, D1).
 // The admin key is read from ~/.kiwi-release/admin-key.txt (never commit it).
 //
 //   node scripts/donors.mjs list [text]          every donation, newest first (search email, ID, name, message)
-//   node scripts/donors.mjs give <email> <ID>    forgot their Kiwi ID: send that email's total to this ID
+//   node scripts/donors.mjs give <email> <ID>    forgot their Kiwiti ID: send that email's total to this ID
 //   node scripts/donors.mjs refund <tx> [force]  mark refunded, lower their tier, switch off codes above it
 //   node scripts/donors.mjs note <tx> <text...>  your own note on a donation
 //   node scripts/donors.mjs sync                 refresh the Google Sheet now
 //
 // Refunds: Ko-fi leaves them to you (full refund on Ko-fi up to 180 days).
-// Kiwi's policy is 7 days; "force" goes past it. The money itself you refund on
+// Kiwiti's policy is 7 days; "force" goes past it. The money itself you refund on
 // Ko-fi; this only takes the look back.
 
 import { setDefaultResultOrder } from "node:dns";
@@ -53,7 +53,7 @@ if (cmd === "list") {
     })),
   );
   const paid = rows.filter((d) => d.status === "paid");
-  console.log(`${rows.length} donations, ${paid.reduce((s, d) => s + d.amount, 0).toFixed(2)} paid, ${rows.filter((d) => !d.kiwi_id).length} without a Kiwi ID`);
+  console.log(`${rows.length} donations, ${paid.reduce((s, d) => s + d.amount, 0).toFixed(2)} paid, ${rows.filter((d) => !d.kiwi_id).length} without a Kiwiti ID`);
 } else if (cmd === "sync") {
   console.log(await api("sync", {}));
 } else if (cmd === "give" && a.length === 2) {

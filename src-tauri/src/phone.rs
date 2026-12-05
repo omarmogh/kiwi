@@ -1,6 +1,6 @@
-//! The phone holder: Kiwi serves a small web app to your iPhone over the home
+//! The phone holder: Kiwiti serves a small web app to your iPhone over the home
 //! Wi-Fi. It shows widgets (clock, the song playing, Pomodoro, timers,
-//! stopwatch) that control the laptop, and Kiwi's side, where he can visit.
+//! stopwatch) that control the laptop, and Kiwiti's side, where he can visit.
 //! Photos taken with the phone's camera go to the Snip Vault, tagged "phone".
 //!
 //! Off unless turned on in Settings. Only devices on the local network can
@@ -37,7 +37,7 @@ static ERROR: Mutex<Option<String>> = Mutex::new(None);
 static CLIENTS: Mutex<Vec<(u64, SyncSender<String>)>> = Mutex::new(Vec::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static LAST: Mutex<String> = Mutex::new(String::new());
-/// Where Kiwi is: "laptop" or "phone".
+/// Where Kiwiti is: "laptop" or "phone".
 static WHERE: Mutex<&'static str> = Mutex::new("laptop");
 /// When the last phone went away (ms), to call him home if it doesn't come back.
 static GONE_SINCE: AtomicU64 = AtomicU64::new(0);
@@ -72,7 +72,7 @@ pub fn init(app: &AppHandle, enabled: bool) {
             .unwrap_or_default();
         send_all(&json!({ "t": "alarm", "text": text }).to_string());
     });
-    // A slow heartbeat: brings Kiwi home if his phone went away.
+    // A slow heartbeat: brings Kiwiti home if his phone went away.
     thread::spawn(|| loop {
         thread::sleep(Duration::from_secs(15));
         let gone = GONE_SINCE.load(Ordering::SeqCst);
@@ -212,10 +212,10 @@ fn send_all(msg: &str) {
     });
 }
 
-/// The file last dropped on Kiwi with "Send to my phone": the phone downloads it once.
+/// The file last dropped on Kiwiti with "Send to my phone": the phone downloads it once.
 static SENT: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 
-/// Drop a file on Kiwi, "Send to my phone": the phone shows a download banner.
+/// Drop a file on Kiwiti, "Send to my phone": the phone shows a download banner.
 /// Home Wi-Fi only, same pairing key as everything else.
 #[tauri::command]
 pub fn phone_send(path: String) -> Result<String, String> {
@@ -240,9 +240,9 @@ fn clients() -> usize {
     CLIENTS.lock().unwrap().len()
 }
 
-/// Moves Kiwi. To the phone: the laptop flies him off first and calls
+/// Moves Kiwiti. To the phone: the laptop flies him off first and calls
 /// `phone_arrived`. To the laptop: the phone flew him off already.
-/// Kiwi is on the phone right now.
+/// Kiwiti is on the phone right now.
 pub fn away() -> bool {
     *WHERE.lock().unwrap() == "phone"
 }

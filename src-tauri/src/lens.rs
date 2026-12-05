@@ -92,7 +92,7 @@ pub async fn lens_mode(app: AppHandle, lens: Lens) -> Result<Lens, String> {
             let (x, y, w, h) = screens(&app).ok_or("no screen")?;
             let url = format!("index.html#lens?x={x}&y={y}");
             let win = WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::App(url.into()))
-                .title("Kiwi lens")
+                .title("Kiwiti lens")
                 .transparent(true)
                 .decorations(false)
                 .shadow(false)
@@ -164,7 +164,7 @@ fn follow(app: AppHandle) {
             POLLING.store(false, Ordering::SeqCst);
             return;
         }
-        // The window: 5 times a second. Clicking Kiwi keeps the last one.
+        // The window: 5 times a second. Clicking Kiwiti keeps the last one.
         if l.shade && (!l.strip || tick.is_multiple_of(6)) && !ours() {
             let exe = crate::sys::foreground_exe();
             let title = crate::sys::foreground_title();

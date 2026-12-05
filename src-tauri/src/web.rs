@@ -31,7 +31,7 @@ static CACHE: Mutex<Option<HashMap<String, Peek>>> = Mutex::new(None);
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(6))
-        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Kiwi/1.0")
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Kiwiti/1.0")
         .build()
 }
 

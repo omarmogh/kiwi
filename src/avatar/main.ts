@@ -19,7 +19,7 @@ import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
 /**
- * Kiwi's patch of desk: a small transparent window above the taskbar.
+ * Kiwiti's patch of desk: a small transparent window above the taskbar.
  *
  * He lives quietly here: sits, reads a tiny book, perches on a stick, plays
  * with a ball, preens, naps, now and then floats off in a balloon. Ctrl+click him for
@@ -125,7 +125,7 @@ const props = {
   rope: null as null | { y: number; len: number },
   candy: null as null | { x: number; y: number },
 };
-/** Chubby Kiwi (three candies in half an hour): until when, and the gym reps so far. */
+/** Chubby Kiwiti (three candies in half an hour): until when, and the gym reps so far. */
 let chubby: null | { until: number; reps: number; target: number } = null;
 /** How he looks while chubby or buff; null = his usual self. */
 let fat: null | { face: FatFace; arms: FatArms; rot: number; dx: number; dy: number; buff: number | null } = null;
@@ -206,7 +206,7 @@ function shimmer() {
       if (!visible || kiwi.hidden) return;
       shineAt = shineAt > SIZE + 10 ? -40 : shineAt + 1;
       glints = glints.filter((g) => ++g.t < GLINT_SIZE.length);
-      // Golden and Diamond Kiwi sparkle all over, Diamond's gem circles him.
+      // Golden and Diamond Kiwiti sparkle all over, Diamond's gem circles him.
       if (regal() && Math.random() < (skinNow === "diamond" ? 0.09 : 0.06)) glint(kiwi.x + rand(0, SIZE), kiwi.y + rand(-2, 20));
       if (skinNow === "diamond") gemTurn += 0.09;
       if (glints.length || skinNow === "diamond" || (shineAt > -6 && shineAt < SIZE + 6)) dirty();
@@ -224,14 +224,14 @@ function paintShine(rows: string[][] | string[], x: number, y: number, flip: boo
     for (let c = 0; c < row.length; c++) {
       const d = c + r * 0.5 - shineAt;
       if (!(d >= 0 && d < 3.5 && SHINY.has(row[c]))) continue;
-      // Diamond Kiwi's light splits into a little rainbow.
+      // Diamond Kiwiti's light splits into a little rainbow.
       if (prism) ctx.fillStyle = PRISM[Math.floor(d * 1.4) % PRISM.length];
       ctx.fillRect(x + (flip ? row.length - 1 - c : c), y + r, 1, 1);
     }
   }
 }
 
-// ---- Golden and Diamond Kiwi's extras: a glow, sparkles, gold or crystal perches, the crown and
+// ---- Golden and Diamond Kiwiti's extras: a glow, sparkles, gold or crystal perches, the crown and
 // the diamond that circles him, and the things his moves show off.
 const regal = () => skinNow === "golden" || skinNow === "diamond";
 type Glint = { x: number; y: number; t: number; ink: string };
@@ -483,7 +483,7 @@ function paintScene() {
   }
 }
 
-/** Chubby (or buff) Kiwi: front-facing, sitting on the desk, maybe mid-roll. */
+/** Chubby (or buff) Kiwiti: front-facing, sitting on the desk, maybe mid-roll. */
 function paintFat() {
   const f = fat!;
   const face = kiwi.blink && f.face === "open" ? "closed" : f.face;
@@ -1498,7 +1498,7 @@ function lampState(): "on" | "off" | null {
 
 function paintLamp(on: boolean) {
   const y = SH - PROPS.lamp.length;
-  // Golden and Diamond Kiwi get their own lamp and light colour.
+  // Golden and Diamond Kiwiti get their own lamp and light colour.
   const fancy = regal() ? (skinNow === "diamond" ? DIAMOND_LAMP : GOLD_LAMP) : null;
   const tint = fancy?.glow ?? "255, 214, 120";
   if (on) {
@@ -1972,7 +1972,7 @@ function chooseActivity(): () => Promise<void> {
   return () => sit();
 }
 
-/** Golden Kiwi's own moves: a twirl, a sparkle, a deep bow, then a proud little strut. */
+/** Golden Kiwiti's own moves: a twirl, a sparkle, a deep bow, then a proud little strut. */
 async function flourish() {
   setPose({ eyes: "happy", wings: "up" });
   for (let i = 0; i < 6; i++) {
@@ -2049,7 +2049,7 @@ async function goldStack() {
   await sit(rand(3000, 6000));
 }
 
-/** Diamond Kiwi rises, turns in a ring of sparkles, and settles back down. */
+/** Diamond Kiwiti rises, turns in a ring of sparkles, and settles back down. */
 async function levitate() {
   if (kiwi.where !== "ground") await walkTo(kiwi.x);
   const y0 = kiwi.y;
@@ -2493,7 +2493,7 @@ async function transform() {
   await wait(1200);
 }
 
-/** Half an hour later: smoke, a cough, and Kiwi again. */
+/** Half an hour later: smoke, a cough, and Kiwiti again. */
 async function cooldown() {
   if (!phoenix) return;
   if (kiwi.where === "air") await flyTo(clamp(kiwi.x, MIN_X, MAX_X), GROUND_Y, "ground");
@@ -2514,7 +2514,7 @@ async function cooldown() {
   sfx.huff();
   await wait(1200);
   setPose({ eyes: "happy" });
-  say("...I'm Kiwi again. Sorry about the fire.", 4);
+  say("...I'm Kiwiti again. Sorry about the fire.", 4);
   await wait(2500);
   if (kiwi.where === "perch") await flyDown();
   setPose({});
@@ -2721,7 +2721,7 @@ async function scorch() {
   await wait(1500);
 }
 
-// ---- chubby Kiwi: three candies within half an hour and he's a ball for a
+// ---- chubby Kiwiti: three candies within half an hour and he's a ball for a
 // few minutes. Can't walk, only roll (head under, "uhmm.."), begs for a
 // cookie, spends the last minute curling dumbbells, then a glow-up.
 
@@ -2899,7 +2899,7 @@ async function gym() {
   await glowUp();
 }
 
-/** Done: sparkles, a lean new Kiwi, a flex, and he sits back down as himself. */
+/** Done: sparkles, a lean new Kiwiti, a flex, and he sits back down as himself. */
 async function glowUp() {
   igniting = true;
   try {
@@ -4023,7 +4023,7 @@ function buildMenu(fontPx: number) {
 function showMenu() {
   if (menuOpen) return closeMenu();
   // Built at his usual text size; if that's taller or wider than his window
-  // (a small Kiwi with a long menu), built again smaller so the box fits whole.
+  // (a small Kiwiti with a long menu), built again smaller so the box fits whole.
   buildMenu(fontPx);
   const sa0 = safeArea();
   const room = Math.min((innerHeight - 2 * (Math.ceil(border) + 2)) / pmenu.offsetHeight, (sa0.r - sa0.l) / pmenu.offsetWidth);
@@ -4208,7 +4208,7 @@ function toPhone() {
     await invoke("phone_arrived");
   }, () => {});
 }
-/** Something needs him here (Show Kiwi): call him back from the phone. */
+/** Something needs him here (Show Kiwiti): call him back from the phone. */
 function fromPhone() {
   if (!onPhone) return;
   onPhone = false;
@@ -4308,7 +4308,7 @@ async function connectTauri() {
   await listen("kiwi://hide", () => flyAway());
   await listen("kiwi://hidden", () => vanish());
   await listen("kiwi://feed", () => feed());
-  await listen<string>("kiwi://notice", (e) => console.warn("Kiwi:", e.payload));
+  await listen<string>("kiwi://notice", (e) => console.warn("Kiwiti:", e.payload));
   await listen("kiwi://music", () => onMusic());
   await listen<boolean>("kiwi://playing", (e) => onPlaying(e.payload));
   await listen<boolean>("kiwi://battery", (e) => setSaver(e.payload));
@@ -4382,10 +4382,10 @@ async function connectTauri() {
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {
-    if (visible) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7, false, true);
+    if (visible) say(`Kiwiti ${e.payload} is out! Right-click me, then Settings, to update.`, 7, false, true);
   });
   await listen<string>("kiwi://update-urgent", (e) => {
-    if (visible) say(`An important fix is out (Kiwi ${e.payload}). Press Update in Settings.`, 8);
+    if (visible) say(`An important fix is out (Kiwiti ${e.payload}). Press Update in Settings.`, 8);
   });
   // If the window is already on screen (dev reload), start living.
   const { getCurrentWindow } = await import("@tauri-apps/api/window");

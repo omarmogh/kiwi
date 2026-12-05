@@ -1,4 +1,4 @@
-//! Kiwi desktop shell: tray, global shortcuts, settings, and the parrot window.
+//! Kiwiti desktop shell: tray, global shortcuts, settings, and the parrot window.
 //!
 //! The parrot lives in a small transparent window on the desktop. Two
 //! shortcuts: one shows or hides him, the other starts or ends a
@@ -69,11 +69,11 @@ const DISMISS_FALLBACK: Duration = Duration::from_millis(1200);
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// Show / hide Kiwi on the desktop.
+    /// Show / hide Kiwiti on the desktop.
     pub show_hotkey: String,
     /// Potters about (perch, book, apple, naps) while not in a conversation.
     pub desk_life: bool,
-    /// Whether he was on the desktop when Kiwi last closed.
+    /// Whether he was on the desktop when Kiwiti last closed.
     pub shown: bool,
     pub avatar_scale: f64,
     /// false: he lives in a bottom corner. true: he stays wherever he's dropped
@@ -109,13 +109,13 @@ pub struct Settings {
     pub island: bool,
     /// A 2px glowing progress line along the top edge of the screen.
     pub progress_thread: bool,
-    /// The phone holder: serve Kiwi's phone app on the home Wi-Fi.
+    /// The phone holder: serve Kiwiti's phone app on the home Wi-Fi.
     pub phone: bool,
     /// Minutes of work without a break before a stand-up nudge; 0 = off.
     pub break_minutes: u32,
     /// City for the weather chip; empty hides it (no location lookup).
     pub weather_city: String,
-    /// The city picked from Kiwi's list, with its coordinates (sunset, prayer
+    /// The city picked from Kiwiti's list, with its coordinates (sunset, prayer
     /// times and the weather chip use these instead of looking the name up).
     pub place: Option<Place>,
     /// Prayer-time reminders in his speech bubble.
@@ -145,7 +145,7 @@ pub struct Settings {
     pub night_hotkey: String,
     /// Copies the selected text into the Cards "Inbox" deck ("" = none).
     pub card_hotkey: String,
-    /// "system", "light" or "dark": every Kiwi window follows it.
+    /// "system", "light" or "dark": every Kiwiti window follows it.
     pub theme: String,
     /// Bumped when default shortcuts change, to move old setups over once.
     /// Missing from a settings file means it predates this (0).
@@ -326,7 +326,7 @@ fn apply_shortcuts(app: &AppHandle, s: &Settings) -> Result<(), String> {
 }
 
 /// Startup: register each independently, so one shortcut that another app
-/// holds can't leave Kiwi without the others. Each tries the saved key, then
+/// holds can't leave Kiwiti without the others. Each tries the saved key, then
 /// the default, then a few spares. Returns what actually worked.
 fn register_startup_shortcuts(app: &AppHandle, s: &Settings) -> [Option<String>; KEYS] {
     let gs = app.global_shortcut();
@@ -388,7 +388,7 @@ pub(crate) fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
 }
 
-/// Puts Kiwi on the desktop without taking keyboard focus from your work.
+/// Puts Kiwiti on the desktop without taking keyboard focus from your work.
 pub(crate) fn show(app: &AppHandle) {
     let Some(w) = main_window(app) else { return };
     let state = app.state::<AppState>();
@@ -702,7 +702,7 @@ fn reset_position(app: &AppHandle) {
 pub(crate) fn open_tools(app: &AppHandle, tab: Option<&str>) {
     let Some(w) = app.get_webview_window("tools") else { return };
     if !w.is_visible().unwrap_or(false) {
-        // Next to Kiwi's screen, centred.
+        // Next to Kiwiti's screen, centred.
         if let Some(m) = main_window(app).and_then(|m| m.current_monitor().ok().flatten()) {
             if let Ok(sz) = w.outer_size() {
                 let a = m.work_area();
@@ -927,7 +927,7 @@ fn hide_kiwi(app: AppHandle) {
     hide(&app);
 }
 
-/// Kiwi's right-click menu is showing (clicks outside it should close it).
+/// Kiwiti's right-click menu is showing (clicks outside it should close it).
 static MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[tauri::command]
@@ -961,7 +961,7 @@ fn open_settings(app: AppHandle) {
 }
 
 /// Windows 11 opens its own Snipping Tool on Print Screen ("Use the Print
-/// screen key to open screen capture"), which beats Kiwi to the key.
+/// screen key to open screen capture"), which beats Kiwiti to the key.
 #[tauri::command]
 fn prtsc_taken() -> bool {
     windows_owns_prtsc()
@@ -1129,7 +1129,7 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
         None if mode == "close" => return Ok(()),
         None => {
             let w = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(format!("index.html#{label}:{mode}").into()))
-                .title("Kiwi")
+                .title("Kiwiti")
                 .transparent(true)
                 .decorations(false)
                 .shadow(false)
@@ -1140,7 +1140,7 @@ async fn pop_tool(app: AppHandle, tab: String, mode: String) -> Result<(), Strin
                 .build()
                 .map_err(|e| e.to_string())?;
             // Where you left it last time; else next to the toolbox if it's up,
-            // else centred on Kiwi's screen.
+            // else centred on Kiwiti's screen.
             let saved = popout_spot(&app, &tab).filter(|r| is_on_a_monitor(&w, r[0] + 20, r[1] + 20));
             if let Some(r) = saved {
                 let _ = w.set_size(tauri::PhysicalSize::new(r[2].max(300) as u32, r[3].max(260) as u32));

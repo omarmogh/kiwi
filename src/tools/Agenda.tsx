@@ -113,7 +113,7 @@ export function Tasks({ items }: { items: Item[] }) {
   const open = tasks.filter((t) => !t.done).sort((a, b) => (a.due ?? 9e15) - (b.due ?? 9e15) || a.created - b.created);
   const done = tasks.filter((t) => t.done);
   const now = Date.now();
-  // Looking at a long list: Kiwi sits in the fire, calm as anything.
+  // Looking at a long list: Kiwiti sits in the fire, calm as anything.
   useEffect(() => tasksOnFire(open.length, "view"), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async () => {
@@ -239,7 +239,7 @@ export function Countdown() {
 
   return (
     <>
-      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>{exams.length ? "Nothing coming up" : "Nothing due yet"}</b>Add a deadline and Kiwi counts down with you.</div>}
+      {hero ?? <div className="empty"><Px id="countdown" size={36} /><b>{exams.length ? "Nothing coming up" : "Nothing due yet"}</b>Add a deadline and Kiwiti counts down with you.</div>}
       {next && !examLeft(next, now).today && <StudyPlan exam={next} save={(topics) => setExams((x) => x.map((e) => (e.id === next.id ? { ...e, topics } : e)))} />}
       <h4>Add</h4>
       <div className="row" style={{ flexWrap: "wrap" }}>
@@ -302,7 +302,7 @@ function StudyPlan({ exam, save }: { exam: Exam; save: (topics: string) => void 
       </div>
       {!open && (
         <div className="small muted" style={{ marginTop: 4 }}>
-          {mine.length ? `${mine.length} sessions on your Calendar, spaced out until ${exam.name}.` : "List the topics and Kiwi spreads first passes and spaced reviews over the days left."}
+          {mine.length ? `${mine.length} sessions on your Calendar, spaced out until ${exam.name}.` : "List the topics and Kiwiti spreads first passes and spaced reviews over the days left."}
           {mine.length > 0 && <button className="btn ghost small" onClick={clear}>Remove from Calendar</button>}
         </div>
       )}

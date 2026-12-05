@@ -1,4 +1,4 @@
-//! Small Windows calls Kiwi's agent uses: open things, close app windows
+//! Small Windows calls Kiwiti's agent uses: open things, close app windows
 //! politely, media and volume keys, battery, lock, local time. Plain user32 /
 //! kernel32 / shell32 calls, nothing that needs admin rights.
 

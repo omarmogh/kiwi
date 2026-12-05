@@ -1,6 +1,6 @@
 //! What's playing (Spotify, the Media Player, a music site in the browser...)
 //! through the Windows media controls: the island shows it with the album
-//! art and controls, and Kiwi has a little dance when a new song starts.
+//! art and controls, and Kiwiti has a little dance when a new song starts.
 //! Only songs count: lecture videos and podcasts don't.
 
 use serde::Serialize;
@@ -59,7 +59,7 @@ pub fn now() -> Option<NowPlaying> {
 
 pub fn watch(app: AppHandle) {
     thread::spawn(move || {
-        // A song already playing when Kiwi starts isn't "starting".
+        // A song already playing when Kiwiti starts isn't "starting".
         let mut last_key: Option<String> = None;
         let mut first = true;
         let mut art_tries = 0;
@@ -96,7 +96,7 @@ pub fn watch(app: AppHandle) {
             if worth_telling(prev.as_ref(), np.as_ref()) {
                 let _ = app.emit_to("island", "kiwi://nowplaying", np.clone());
             }
-            // Kiwi wears headphones while a song plays.
+            // Kiwiti wears headphones while a song plays.
             let playing = np.as_ref().is_some_and(|n| n.playing);
             if playing != prev.as_ref().is_some_and(|n| n.playing) {
                 let _ = app.emit_to("main", "kiwi://playing", playing);
@@ -266,7 +266,7 @@ mod win {
             let Ok(info) = s.GetPlaybackInfo() else { return false };
             let playing = info.PlaybackStatus().ok() == Some(Status::Playing);
             // Browsers label every tab as music, so the type can't be trusted:
-            // anything playing that isn't a music player (or Kiwi) counts.
+            // anything playing that isn't a music player (or Kiwiti) counts.
             let id = app_id(s);
             playing && !id.contains("kiwi") && !MUSIC_APPS.iter().any(|a| id.contains(a))
         })

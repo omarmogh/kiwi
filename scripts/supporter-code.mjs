@@ -1,18 +1,18 @@
 // Makes a supporter code for someone who donated. Run it yourself after a
 // donation comes in, then send them the code (they paste it into Settings,
-// Support Kiwi). The code is signed with the private key in
-// ~/.kiwi-release/supporter.key, which never goes in the repo; Kiwi checks it
+// Support Kiwiti). The code is signed with the private key in
+// ~/.kiwi-release/supporter.key, which never goes in the repo; Kiwiti checks it
 // offline with the public key in src-tauri/src/supporter.rs.
 //
-// The code is bound to the donor's email: Kiwi only takes it together with
+// The code is bound to the donor's email: Kiwiti only takes it together with
 // that email (and shows it, masked, in Settings), so passing a code around
 // means passing your email around. It works after a reinstall and on any
 // other computer: email + code from the thank-you email.
 //
 //   node scripts/supporter-code.mjs 1 them@example.com   ($1+  : the thank-you flower)
-//   node scripts/supporter-code.mjs 2 them@example.com   ($10+ : + silver Kiwi)
-//   node scripts/supporter-code.mjs 3 them@example.com   ($50+ : + golden Kiwi and his fancy moves)
-//   node scripts/supporter-code.mjs 4 them@example.com   ($100+: + diamond Kiwi, crown, scepter and all)
+//   node scripts/supporter-code.mjs 2 them@example.com   ($10+ : + silver Kiwiti)
+//   node scripts/supporter-code.mjs 3 them@example.com   ($50+ : + golden Kiwiti and his fancy moves)
+//   node scripts/supporter-code.mjs 4 them@example.com   ($100+: + diamond Kiwiti, crown, scepter and all)
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";

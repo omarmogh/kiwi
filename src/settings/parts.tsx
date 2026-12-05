@@ -1,4 +1,4 @@
-// The building blocks of Kiwi's settings, shared by the Settings tab and the
+// The building blocks of Kiwiti's settings, shared by the Settings tab and the
 // tools that carry a setting of their own (Shade has the night light). They
 // are styled by settings.css under `.cfg`.
 import { useEffect, useRef, useState, type ReactNode } from "react";

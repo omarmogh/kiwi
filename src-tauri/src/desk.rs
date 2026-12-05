@@ -396,7 +396,7 @@ mod imp {
     }
 
     /// Top-level app windows, front to back (the first is the one you were
-    /// last in, other than Kiwi).
+    /// last in, other than Kiwiti).
     pub fn windows() -> Vec<Win> {
         let mut all: Vec<isize> = Vec::new();
         unsafe { EnumWindows(each, &mut all as *mut Vec<isize> as isize) };

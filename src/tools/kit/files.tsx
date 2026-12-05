@@ -528,7 +528,7 @@ export function DataTool() {
         <span className="small muted grow">{parsed.kind ? `Reads as ${parsed.kind}` : "Paste JSON, CSV, TSV or YAML"}</span>
         <button className="btn ghost" onClick={async () => { const [p] = await (await import("./util")).pick("file", ["json", "csv", "tsv", "yaml", "yml", "txt"]); if (p) setSrc(new TextDecoder().decode(await readBytes(p))); }}>Open file</button>
       </div>
-      <textarea className="kit-out" style={{ minHeight: 140 }} value={src} onChange={(e) => setSrc(e.target.value)} placeholder='{"name": "Kiwi"}' />
+      <textarea className="kit-out" style={{ minHeight: 140 }} value={src} onChange={(e) => setSrc(e.target.value)} placeholder='{"name": "Kiwiti"}' />
       {parsed.err && <p className="small" style={{ color: "var(--tomato)" }}>{parsed.err}</p>}
       <div className="row wrap">
         <Seg value={view} set={setView} opts={[["text", "Convert"], ["tree", "Tree"]]} />

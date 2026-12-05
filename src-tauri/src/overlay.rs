@@ -96,7 +96,7 @@ fn screens(app: &AppHandle) -> Option<(i32, i32, i32, i32)> {
     (l < r).then_some((l, t, r - l, b - t))
 }
 
-/// One of Kiwi's own windows is in front (the parrot, toolbox, a pin...).
+/// One of Kiwiti's own windows is in front (the parrot, toolbox, a pin...).
 fn ours() -> bool {
     let me = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
     let fg = crate::sys::foreground_exe().to_lowercase();
@@ -361,7 +361,7 @@ fn poll(app: AppHandle) {
             return;
         }
         if ours() {
-            continue; // clicking Kiwi shouldn't make the note blink away
+            continue; // clicking Kiwiti shouldn't make the note blink away
         }
         let rect = crate::sys::foreground_rect();
 

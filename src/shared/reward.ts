@@ -1,5 +1,5 @@
 // Little wins (a task ticked, a card reviewed, a focus round done) mark the
-// day as active. Active days grow the plant on Kiwi's desk: a leaf per day,
+// day as active. Active days grow the plant on Kiwiti's desk: a leaf per day,
 // a gentle droop after two quiet days, never taken away. Shared by every
 // window through localStorage; the avatar repaints on kiwi://grow.
 import { emitTo } from "@tauri-apps/api/event";
@@ -64,7 +64,7 @@ export function earned(kind: Win) {
   }
 }
 
-/** Three or more tasks still open: Kiwi's room catches fire and he's fine with it.
+/** Three or more tasks still open: Kiwiti's room catches fire and he's fine with it.
  * On opening the list it shows at most every 20 minutes; adding the third task always does. */
 export function tasksOnFire(open: number, why: "view" | "add") {
   if (open < 3) return;

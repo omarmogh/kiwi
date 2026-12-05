@@ -1,5 +1,5 @@
-// Kiwi supporter seats: each supporter code works on one computer at a time.
-// Runs free on Cloudflare Workers + KV (see README.md). Kiwi sends the code
+// Kiwiti supporter seats: each supporter code works on one computer at a time.
+// Runs free on Cloudflare Workers + KV (see README.md). Kiwiti sends the code
 // (its signature is checked here, so junk can't fill the store) and a hash of
 // the computer's id. Nothing else: no email, no name.
 //
@@ -10,13 +10,13 @@
 //   400 { error }                        not a real code
 //
 // Automatic codes after a Ko-fi donation (Ko-fi → Settings → API → webhook URL
-// https://<worker>/kofi). Kiwi shows a "Kiwi ID" made from the computer's hash;
+// https://<worker>/kofi). Kiwiti shows a "Kiwiti ID" made from the computer's hash;
 // the donor puts it in their Ko-fi message. Each donation adds to that ID's
 // total, and the code for the total so far (signed here with the SUPPORTER_KEY
-// secret, bound to the donor's Ko-fi email) waits until Kiwi picks it up:
+// secret, bound to the donor's Ko-fi email) waits until Kiwiti picks it up:
 //
 // Every donation also adds to the donor's email total, so a donor who forgot
-// the Kiwi ID still gets a code. When their code goes up a tier, it is emailed
+// the Kiwiti ID still gets a code. When their code goes up a tier, it is emailed
 // to them (MAIL_URL: a Google Apps Script web app, see mailer.gs; MAIL_SECRET
 // guards it) so they can keep it for a new computer.
 //
@@ -24,13 +24,13 @@
 // POST /claim { device } →
 //   { id, code, email, tier }            a code is waiting for this computer
 //   { id, none: true }                   nothing yet
-// `id` is this computer's Kiwi ID. The DB binding (D1, schema.sql) keeps one
+// `id` is this computer's Kiwiti ID. The DB binding (D1, schema.sql) keeps one
 // per computer and never gives the same one to two computers.
 //
-// The donor database (DB): every donation, every Kiwi ID, every code signed.
+// The donor database (DB): every donation, every Kiwiti ID, every code signed.
 // Admin routes need "authorization: Bearer <ADMIN_KEY>" (scripts/donors.mjs):
 //   GET  /admin/donors?q=text            search donations (email, ID, name, message)
-//   POST /admin/give   { email, id }      move that email's total to a Kiwi ID
+//   POST /admin/give   { email, id }      move that email's total to a Kiwiti ID
 //   POST /admin/refund { tx, force? }    mark refunded, lower their total and
 //                                        switch off codes above it (7 days, or force)
 //   POST /admin/note   { tx, note }      your own note on a donation
@@ -63,7 +63,7 @@ async function realCode(code) {
 const ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const sha = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 
-/** The Kiwi ID for a computer: 8 letters/digits from its hash, shown as XXXX-XXXX. */
+/** The Kiwiti ID for a computer: 8 letters/digits from its hash, shown as XXXX-XXXX. */
 async function kiwiId(device) {
   const b = await sha("kiwi-id:" + device);
   let n = 0n;
@@ -77,7 +77,7 @@ const now = () => new Date().toISOString();
 const REFUND_DAYS = 7;
 
 /**
- * This computer's Kiwi ID. Without the DB it is just the hash; with it, the
+ * This computer's Kiwiti ID. Without the DB it is just the hash; with it, the
  * first computer to ask gets the hash and a later one that happens to share it
  * gets the next free one, so no two computers ever share an ID.
  */
@@ -123,7 +123,7 @@ async function signCode(env, tier, email) {
   return "KIWI-" + btoa(all).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-const TIER_NAMES = ["", "Supporter", "Silver Kiwi", "Golden Kiwi", "Diamond Kiwi"];
+const TIER_NAMES = ["", "Supporter", "Silver Kiwiti", "Golden Kiwiti", "Diamond Kiwiti"];
 
 /** Emails the donor their code (only if the mailer is set up). */
 async function mail(env, to, tier, code) {
@@ -188,7 +188,7 @@ async function kofi(req, env, ctx) {
     ctx.waitUntil(sync(env));
     return json({ ok: true, id: null });
   }
-  // The donor's own total (by email), and this computer's (by Kiwi ID).
+  // The donor's own total (by email), and this computer's (by Kiwiti ID).
   const mine = (await env.SEATS.get("em:" + email, "json")) ?? { usd: 0, tier: 0 };
   mine.usd += amount;
   // A later donation without the ID still counts for the computer they named before.
@@ -245,7 +245,7 @@ async function admin(req, env, path, ctx) {
   if (path === "give") {
     const email = String(b.email ?? "").trim().toLowerCase();
     const id = String(b.id ?? "").toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, "");
-    if (!email.includes("@") || id.length !== 8) return json({ error: "need email and an 8-letter Kiwi ID" }, 400);
+    if (!email.includes("@") || id.length !== 8) return json({ error: "need email and an 8-letter Kiwiti ID" }, 400);
     const mine = await env.SEATS.get("em:" + email, "json");
     if (!mine?.usd) return json({ error: "no donations from that email" }, 404);
     const tier = tierFor(mine.usd);
@@ -263,7 +263,7 @@ async function admin(req, env, path, ctx) {
     await env.DB.prepare("UPDATE donations SET status = 'refunded', refunded_at = ? WHERE tx = ?").bind(now(), row.tx).run();
     const left = row.email ? await lower(env, "em:" + row.email, row.amount, row.email) : null;
     if (row.kiwi_id) await lower(env, "id:" + row.kiwi_id, row.amount, row.email ?? "");
-    // Codes above what they still have stop working at Kiwi's next check.
+    // Codes above what they still have stop working at Kiwiti's next check.
     const { results } = row.email
       ? await env.DB.prepare("SELECT hash FROM codes WHERE email = ? AND tier > ? AND revoked = 0").bind(row.email, left ?? 0).all()
       : { results: [] };

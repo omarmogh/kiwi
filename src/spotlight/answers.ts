@@ -184,7 +184,7 @@ export function action(q: string): Action | null {
     const secs = Math.round(n * (u === "s" ? 1 : u === "h" ? 3600 : 60));
     const span = u === "s" ? `${n} s` : u === "h" ? `${n} h` : `${n} min`;
     const label = tm[3].trim();
-    return { title: `Start a ${span} timer`, sub: label || "Kiwi rings when it's done", cmd: "agenda_start_timer", args: { secs, label: label || null } };
+    return { title: `Start a ${span} timer`, sub: label || "Kiwiti rings when it's done", cmd: "agenda_start_timer", args: { secs, label: label || null } };
   }
   const simple: [RegExp, Action][] = [
     [/^(snip|vault|snip to vault)$/, { title: "Snip to vault", sub: "Drag a box; it's saved with tags in the toolbox", cmd: "vault_snip" }],

@@ -1,7 +1,7 @@
-//! What's going on around Kiwi, checked every 2 s, so he behaves:
+//! What's going on around Kiwiti, checked every 2 s, so he behaves:
 //!
 //! - Fullscreen: a game, a video, or a presentation →
-//!   Kiwi and the island step out of sight, then come back when it ends.
+//!   Kiwiti and the island step out of sight, then come back when it ends.
 //! - Meetings: another app is using the microphone (a call, which is also
 //!   when screens get shared) → the same, so he never pops up mid-call.
 //! - Monitors: one unplugged or the resolution changed → if he's now off
@@ -21,7 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 const TICK: Duration = Duration::from_secs(2);
 
 static BATTERY: AtomicBool = AtomicBool::new(false);
-/// Kiwi stepped out for a fullscreen app (he was showing before).
+/// Kiwiti stepped out for a fullscreen app (he was showing before).
 static QUIET: AtomicBool = AtomicBool::new(false);
 
 /// Running on battery right now.

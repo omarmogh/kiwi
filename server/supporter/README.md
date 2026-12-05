@@ -1,8 +1,8 @@
-# Kiwi supporter seats
+# Kiwiti supporter seats
 
 Makes each supporter code work on **one computer at a time**. Free: a
 Cloudflare Worker plus a KV store, far inside the free plan (100,000 requests
-a day; Kiwi checks each code at most every few hours).
+a day; Kiwiti checks each code at most every few hours).
 
 How it behaves:
 
@@ -12,7 +12,7 @@ How it behaves:
   computer it left drops the code at its next online check.
 - Reinstalling on the same computer keeps the seat (it's keyed to Windows'
   install id, hashed).
-- Offline, a code keeps working until Kiwi can check again.
+- Offline, a code keeps working until Kiwiti can check again.
 - Stored per code: a hash of the code, a hash of the computer, a date. No emails.
 
 ## Set it up (once, about 5 minutes)
@@ -47,10 +47,10 @@ their code: `node -e "console.log(require('crypto').createHash('sha256').update(
 ## Automatic codes from Ko-fi
 
 Live at `https://kiwi-supporter.kiwi-pet.workers.dev`. Settings → Support shows each
-computer's Kiwi ID (XXXX-XXXX). A donor puts it in the Ko-fi message; Ko-fi calls
+computer's Kiwiti ID (XXXX-XXXX). A donor puts it in the Ko-fi message; Ko-fi calls
 `/kofi`, the Worker adds the amount to that ID's total ($1 flower, $10 silver,
-$50 golden, $100 diamond), signs a code bound to the Ko-fi email, and Kiwi picks it up via
-`/claim` (Settings checks every 15 s while open, Kiwi itself 30 s after start and
+$50 golden, $100 diamond), signs a code bound to the Ko-fi email, and Kiwiti picks it up via
+`/claim` (Settings checks every 15 s while open, Kiwiti itself 30 s after start and
 every 6 h).
 
 Secrets (never in the repo):
@@ -59,7 +59,7 @@ Secrets (never in the repo):
     npx wrangler secret put KOFI_TOKEN      # Ko-fi → Settings → API → Verification Token
 
 Ko-fi → Settings → API → Webhook URL: `https://kiwi-supporter.kiwi-pet.workers.dev/kofi`.
-A donation without a Kiwi ID still counts nowhere: make that donor a code by hand
+A donation without a Kiwiti ID still counts nowhere: make that donor a code by hand
 with `node scripts/supporter-code.mjs`.
 
 ## Email donors their code (free, from your Gmail)
@@ -86,8 +86,8 @@ Until `MAIL_URL` is set, nothing is emailed; everything else still works.
 ## Donor database
 
 Every Ko-fi donation lands in the D1 database `kiwi-donors` (tables in
-`schema.sql`): Kiwi ID, email, name, amount, message, tier, refund status and
-your own notes. It also hands out Kiwi IDs, one per computer, never repeated,
+`schema.sql`): Kiwiti ID, email, name, amount, message, tier, refund status and
+your own notes. It also hands out Kiwiti IDs, one per computer, never repeated,
 and records every code it signs so a refund can switch one off.
 
 Admin key, once (kept out of git):
@@ -97,12 +97,12 @@ Admin key, once (kept out of git):
 
 Then `node scripts/donors.mjs` with `list`, `give <email> <ID>`,
 `refund <tx>` or `note <tx> <text>`. Refunds: Ko-fi leaves them to the creator
-(full refund on Ko-fi for up to 180 days). Kiwi's policy is 7 days; refund the
+(full refund on Ko-fi for up to 180 days). Kiwiti's policy is 7 days; refund the
 money on Ko-fi, then run `refund` to take the look back.
 
-## Google Sheet ("Kiwi donors")
+## Google Sheet ("Kiwiti donors")
 
-The mailer script (`mailer.gs`) also keeps a Google Sheet in the Kiwi account:
+The mailer script (`mailer.gs`) also keeps a Google Sheet in the Kiwiti account:
 a Summary tab (users, money in, refunds, costs, emails, what needs a look, free
 limits), every donation, and a Costs tab that is yours to edit. The Worker
 sends it everything after each donation, refund or note, and every hour.

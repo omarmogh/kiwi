@@ -1,5 +1,5 @@
 //! Weather for the city set in Settings, from Open-Meteo (free, no key, no
-//! account). Only the city (its name, or for a city picked from Kiwi's list
+//! account). Only the city (its name, or for a city picked from Kiwiti's list
 //! its map position) leaves the computer; no IP lookup. Results
 //! are kept for 20 minutes; offline it simply returns nothing.
 

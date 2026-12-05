@@ -1,4 +1,4 @@
-// The island: a small black pill next to Kiwi showing what's live (timers,
+// The island: a small black pill next to Kiwiti showing what's live (timers,
 // the Pomodoro, the stopwatch, the song playing). It peeks open for a few
 // seconds when something starts, and opens into a widget with controls
 // when clicked. Clicks pass through the window except over the island.
@@ -90,7 +90,7 @@ const musicPos = (n: Now) => {
 };
 const phaseName = (p: Pomo) => (p.phase === "focus" ? "Focus" : p.phase === "long" ? "Long break" : "Break");
 const phaseCls = (p: Pomo) => (p.phase === "focus" ? "focus" : "break");
-/** Kiwi dances to the song while this is on (the avatar says when he stops). */
+/** Kiwiti dances to the song while this is on (the avatar says when he stops). */
 let dancing = false;
 listen<boolean>("kiwi://dancing", (e) => {
   if (dancing === e.payload) return;
@@ -411,7 +411,7 @@ function musicHTML() {
   const appName = { spotify: "Spotify", chrome: "Chrome", msedge: "Edge", firefox: "Firefox", zune: "Media Player", music: "Media Player" }[n.app] ?? n.app;
   const openable = ["spotify", "zune", "music"].includes(n.app);
   return `<div class="mus ${n.playing ? "playing" : ""}"><div class="blur" ${blurArt}></div><div class="shade"></div><div class="in">
-    <div class="top" style="margin:-4px -6px 6px 0"><span class="k" style="color:rgba(255,255,255,.7)">${n.playing ? "Now playing" : "Paused"}</span>${eq(!n.playing)}<button class="dance ${dancing ? "on" : ""}" data-act="dance" title="${dancing ? "Stop dancing" : "Make Kiwi dance"}">${pxHtml("sparkle", 14)}<span>${dancing ? "Dancing!" : "Dance"}</span></button><button class="x" data-act="close" title="Close">${I.down}</button></div>
+    <div class="top" style="margin:-4px -6px 6px 0"><span class="k" style="color:rgba(255,255,255,.7)">${n.playing ? "Now playing" : "Paused"}</span>${eq(!n.playing)}<button class="dance ${dancing ? "on" : ""}" data-act="dance" title="${dancing ? "Stop dancing" : "Make Kiwiti dance"}">${pxHtml("sparkle", 14)}<span>${dancing ? "Dancing!" : "Dance"}</span></button><button class="x" data-act="close" title="Close">${I.down}</button></div>
     <div class="head"><div class="cover"><div class="vinyl ${n.playing ? "spin" : ""}"></div><div class="sq" ${art}></div></div>
       <div class="meta">${marq(n.title, "t")}<div class="a">${esc(n.artist)}${n.album && n.album !== n.title ? ` · ${esc(n.album)}` : ""}</div>
       <div class="app">${esc(appName)}${openable ? ` · <button data-act="app">Open</button>` : ""}</div></div></div>
@@ -615,7 +615,7 @@ function go(v: View) {
   }
 }
 // The cursor landed on it: it fades nearly away and lets clicks through
-// (hold Ctrl, or come from Kiwi, to keep it solid).
+// (hold Ctrl, or come from Kiwiti, to keep it solid).
 void listen<boolean>("island://ghost", (e) => document.body.classList.toggle("ghost", e.payload));
 
 // A click anywhere outside the island folds a preview or widget back to the pill.
@@ -785,7 +785,7 @@ async function boot() {
   setNow(await invoke<Now | null>("music_now"));
   await loadTimers();
   booted = true;
-  // Which side of Kiwi to sit on (he may have moved to the other corner).
+  // Which side of Kiwiti to sit on (he may have moved to the other corner).
   setInterval(() => {
     if (shownW) invoke<"left" | "right">("island_fit", { w: W, h: H }).then(setSide);
   }, 2500);

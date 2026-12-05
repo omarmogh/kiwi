@@ -8,8 +8,8 @@ import { pxHtml } from "../shared/pxicons";
 import { examLeft, upcoming, type Exam } from "../shared/exams";
 
 /**
- * Kiwi's phone holder: widgets that drive the laptop (clock, music, Pomodoro,
- * timers, stopwatch) and Kiwi's side, where he plays and naps. The camera
+ * Kiwiti's phone holder: widgets that drive the laptop (clock, music, Pomodoro,
+ * timers, stopwatch) and Kiwiti's side, where he plays and naps. The camera
  * button sends a photo to the laptop's Snip Vault, tagged "phone".
  *
  * Battery first: nothing animates for its own sake. Times are recomputed
@@ -193,7 +193,7 @@ document.body.innerHTML = `
       </div>
       <input id="cam" type="file" accept="image/*" capture="environment" hidden />
       <input id="gal" type="file" accept="image/*" multiple hidden />
-      <div id="away"><p class="px">Kiwi's on your laptop</p><button class="btn wide go" data-call>Call Kiwi</button></div>
+      <div id="away"><p class="px">Kiwiti's on your laptop</p><button class="btn wide go" data-call>Call Kiwiti</button></div>
     </section>
   </div>`;
 
@@ -803,7 +803,7 @@ function showPair() {
 function showStart() {
   const o = document.createElement("div");
   o.className = "over";
-  o.innerHTML = `<h1 class="px">Kiwi</h1><p>Tap to start. The screen stays on while Kiwi's open, so pop your phone on its stand (charging is best).</p>
+  o.innerHTML = `<h1 class="px">Kiwiti</h1><p>Tap to start. The screen stays on while Kiwiti's open, so pop your phone on its stand (charging is best).</p>
     <button class="btn wide go">Start</button>
     <small>${(navigator as any).standalone ? "" : "Tip: Share → Add to Home Screen opens Kiwiti full screen. "}If the screen still turns off by itself, set Settings → Display &amp; Brightness → Auto-Lock → Never while it's on the stand.</small>`;
   document.body.append(o);
@@ -1010,7 +1010,7 @@ renderAll();
 showStart();
 connect();
 
-/** A file dropped on Kiwi on the laptop: one tap to download it here. */
+/** A file dropped on Kiwiti on the laptop: one tap to download it here. */
 function onFile(name: string, size: number) {
   document.querySelector(".sent")?.remove();
   const a = document.createElement("a");
@@ -1018,7 +1018,7 @@ function onFile(name: string, size: number) {
   a.href = `/api/sent?k=${encodeURIComponent(key)}`;
   a.download = name;
   const mb = size / 1048576;
-  a.innerHTML = `<b>Kiwi brought you a file</b><span></span><small>${mb >= 1 ? mb.toFixed(1) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB"} · tap to save</small>`;
+  a.innerHTML = `<b>Kiwiti brought you a file</b><span></span><small>${mb >= 1 ? mb.toFixed(1) + " MB" : Math.max(1, Math.round(size / 1024)) + " KB"} · tap to save</small>`;
   a.querySelector("span")!.textContent = name;
   a.addEventListener("click", () => setTimeout(() => a.remove(), 400));
   document.body.append(a);

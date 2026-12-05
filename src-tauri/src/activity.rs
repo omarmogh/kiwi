@@ -2,7 +2,7 @@
 //! mouse move" and which app is in front. No keys are read or logged.
 //!
 //! - `kiwi://scribble` (bool): fast typing in a notes app (Word, Notion,
-//!   Anki...) starts or stops, so Kiwi scribbles along on his notepad.
+//!   Anki...) starts or stops, so Kiwiti scribbles along on his notepad.
 //! - `kiwi://stretch`: you've worked `break_minutes` without a 5-minute
 //!   break. Once per stretch of work, never twice in a row.
 //! - `kiwi://welcome` (minutes away): you came back from that break, or

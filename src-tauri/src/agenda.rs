@@ -1,5 +1,5 @@
 //! Timers, reminders and tasks. Kept in `agenda.json` next to the settings,
-//! checked once a second; when one is due Kiwi pops up and tells you.
+//! checked once a second; when one is due Kiwiti pops up and tells you.
 //! Anything that came due while the app was closed rings on the next start.
 
 use crate::sys;

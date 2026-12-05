@@ -63,3 +63,16 @@ export function earned(kind: Win) {
     /* browser demo: no Tauri */
   }
 }
+
+/** Three or more tasks still open: Kiwi's room catches fire and he's fine with it.
+ * On opening the list it shows at most every 20 minutes; adding the third task always does. */
+export function tasksOnFire(open: number, why: "view" | "add") {
+  if (open < 3) return;
+  const key = "kiwi.fireAt";
+  const last = Number(localStorage.getItem(key) ?? 0);
+  if (why === "view" && Date.now() - last < 20 * 60000) return;
+  localStorage.setItem(key, String(Date.now()));
+  try {
+    void emitTo("main", "kiwi://fire", open).catch(() => {});
+  } catch {}
+}

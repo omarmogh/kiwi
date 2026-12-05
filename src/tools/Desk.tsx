@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { call, inTauri, uid, useStore } from "./shared";
 import { Px } from "../shared/Px";
 import { NightLight } from "../settings/Night";
-import { ToastView, useSettings } from "../settings/parts";
+import { Card, Row, Slider, Switch, ToastView, useSettings } from "../settings/parts";
 
 type Lens = { shade: boolean; dim: number; strip: boolean; stripH: number; guides: [boolean, number][]; measure: string };
 const LENS0: Lens = { shade: false, dim: 55, strip: false, stripH: 90, guides: [], measure: "" };
@@ -109,18 +109,18 @@ export function Shade() {
       <div className="cfg inline">
         <NightLight st={st} set={setSetting} setMany={setMany} />
         <ToastView toast={toast?.kind === "error" ? toast : null} />
+        <Card title="Tunnel vision">
+          <Row title="Dim the rest" desc="Everything except the window you're working in goes dark. Switch windows and the light follows.">
+            <Switch on={lens.shade} set={(v) => set({ shade: v })} />
+          </Row>
+          {lens.shade && (
+            <Row title="Darkness">
+              <Slider value={lens.dim} min={20} max={90} step={5} set={(v) => set({ dim: v })} fmt={(v) => `${v}%`} />
+            </Row>
+          )}
+        </Card>
+        <p className="hint">Both let clicks straight through and cost almost nothing.</p>
       </div>
-      <h3>Tunnel vision</h3>
-      <Toggle on={lens.shade} set={(v) => set({ shade: v })}>Dim everything except the window you're working in. Switch windows and the light follows.</Toggle>
-      {lens.shade && (
-        <label className="row">
-          <span className="small muted">Darkness</span>
-          <input className="grow" type="range" min={20} max={90} step={5} value={lens.dim} onChange={(e) => set({ dim: +e.target.value })} />
-          <span className="small">{lens.dim}%</span>
-        </label>
-      )}
-      <div className="sp" />
-      <p className="small muted">Both are see-through to clicks and cost almost nothing: Kiwi checks the active window five times a second, only while tunnel vision is on.</p>
     </>
   );
 }

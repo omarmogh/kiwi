@@ -571,9 +571,8 @@ fn is_on_a_monitor(w: &WebviewWindow, x: i32, y: i32) -> bool {
         })
 }
 
-/// His spot: the bottom-left or bottom-right corner (whichever is nearer to
-/// `at`, the window's top-left) of the screen `at` is on, standing on the
-/// taskbar. Without `at`: bottom-right of the main screen.
+/// His spot: on the bottom edge of the screen `at` is on, right below where
+/// he was. Without `at`: bottom-right of the main screen.
 fn corner(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>) -> Option<(i32, i32)> {
     spot(w, scale, at, false)
 }
@@ -608,9 +607,13 @@ fn spot(w: &WebviewWindow, scale: f64, at: Option<(i32, i32)>, free: bool) -> Op
         let y = if y + wh > p.y + s.height as i32 * 4 / 5 { ground } else { y.clamp(p.y, ground) };
         return Some((x, y));
     }
-    let left = at.is_some_and(|(x, _)| x + ww / 2 < p.x + s.width as i32 / 2);
-    let x = if left { p.x + gap } else { p.x + s.width as i32 - ww - gap };
-    Some((x, p.y + s.height as i32 - wh))
+    // Anywhere along the bottom edge: he stays where he's dropped, on the
+    // taskbar if it's showing (the work area ends above it) or the screen edge.
+    let x = match at {
+        Some((x, _)) => x.clamp(p.x - ww / 4, p.x + s.width as i32 - ww * 3 / 4),
+        None => p.x + s.width as i32 - ww - gap,
+    };
+    Some((x, ground))
 }
 
 /// Bottom-right of the primary screen, standing on the taskbar.

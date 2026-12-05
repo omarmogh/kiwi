@@ -14,7 +14,7 @@ import { Cards } from "./Cards";
 import { Notes } from "./Notes";
 import { Calc } from "./Calc";
 import { Convert } from "./Convert";
-import { Sounds } from "./Sounds";
+import { Sounds, stopAll as stopSounds } from "./Sounds";
 import { Vault } from "./Vault";
 import { Studio, type Incoming } from "./Studio";
 import { Pdf } from "./Pdf";
@@ -593,7 +593,15 @@ export function ToolsApp() {
         )}
         {view === "tools" && <main>
           {editing ? (
-            <Customize order={order} hidden={layout.hidden} save={(l) => setLayout({ ...layout, ...l })} done={() => setEditing(false)} />
+            <Customize
+              order={order}
+              hidden={layout.hidden}
+              save={(l) => {
+                l.hidden.filter((h) => !layout.hidden.includes(h)).forEach((h) => stopTool(h, items));
+                setLayout({ ...layout, ...l });
+              }}
+              done={() => setEditing(false)}
+            />
           ) : (
             pane
           )}
@@ -604,6 +612,20 @@ export function ToolsApp() {
 }
 
 /** Pick which tools show and in what order. */
+/** Taking a tool out of the toolbox also stops whatever it had running. */
+function stopTool(id: string, items: ReturnType<typeof useAgenda>) {
+  if (!inTauri) return;
+  const quiet = (p: Promise<unknown>) => void p.catch(() => {});
+  if (id === "focus") {
+    quiet(call("focus_pomo", { action: "stop" }));
+    quiet(call("focus_watch", { action: "reset" }));
+  }
+  if (id === "timer") items.filter((i) => i.kind === "timer").forEach((i) => quiet(call("agenda_remove", { id: i.id })));
+  if (id === "sounds") stopSounds();
+  if (id === "clip") quiet(call("clip_watch", { on: false }));
+  if (id === "shade") quiet(call<Record<string, unknown>>("lens_state").then((l) => call("lens_mode", { lens: { ...l, shade: false } })));
+}
+
 function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string[]; save: (l: Layout) => void; done: () => void }) {
   // Ticked tools on top, in your order (drag ⠿ to reorder them). The rest
   // underneath, grouped by shelf. Pointer events rather than HTML5

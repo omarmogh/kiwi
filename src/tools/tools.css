@@ -9,6 +9,8 @@
   --muted: #776d80;
   --line: #e9dfc8;
   --edge: #d9cba8;        /* outline of raised things */
+  --box: 0 1px 2px rgba(43, 35, 53, 0.1), 0 4px 12px rgba(43, 35, 53, 0.1);
+  --box-sm: 0 1px 2px rgba(43, 35, 53, 0.12), 0 2px 5px rgba(43, 35, 53, 0.08);
   --ink: #2b2335;         /* the pixel-art outline colour */
   --soft: #f6efdf;
   --soft2: #ece2cb;
@@ -24,7 +26,7 @@
   --lilac: #9b6be0;
   --err: #c23b3b;
   --r: 8px;               /* one corner radius for everything raised */
-  --lift: 0 2px 0 var(--edge);
+  --lift: var(--box-sm);
   height: 100%;
   padding: 8px;
   box-sizing: border-box;
@@ -40,6 +42,8 @@
     --muted: #a29bb0;
     --line: #2f2b3b;
     --edge: #3c3650;
+    --box: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 16px rgba(0, 0, 0, 0.28);
+    --box-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.22);
     --ink: #0f0d16;
     --soft: #262333;
     --soft2: #312d40;
@@ -102,7 +106,7 @@
 .tb nav button img.px { transition: transform 0.25s cubic-bezier(.3,1.6,.5,1); }
 .tb nav button:hover { background: var(--soft); border-color: var(--edge); }
 .tb nav button:hover img.px { transform: translateY(-2px) rotate(-4deg); }
-.tb nav button.on { background: var(--accent-soft); border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); transform: translateY(-1px); }
+.tb nav button.on { background: var(--accent-soft); border-color: var(--ink); box-shadow: var(--box-sm); transform: translateY(-1px); }
 .tb nav button.more { border-style: dashed; border-color: var(--edge); background: none; color: var(--muted); }
 .tb nav button.more:hover { color: var(--text); border-color: var(--accent); }
 .tb nav button .plus { width: 24px; text-align: center; font: 600 20px/1 "Pixelify Sans", sans-serif; color: var(--accent); }
@@ -143,7 +147,7 @@
 }
 .tb .btn:hover { border-color: var(--accent); }
 .tb .btn:active { transform: translateY(2px); box-shadow: none; }
-.tb .btn.pri { background: var(--accent); border-color: var(--accent-edge); color: var(--accent-ink); box-shadow: 0 2px 0 var(--accent-edge); }
+.tb .btn.pri { background: var(--accent); border-color: var(--accent-edge); color: var(--accent-ink); box-shadow: var(--box-sm); }
 .tb .btn.pri:hover { filter: brightness(1.06); }
 .tb .btn.big { padding: 9px 22px; font: 600 15px "Pixelify Sans", sans-serif; border-radius: 10px; }
 .tb .btn.round { width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 18px; }
@@ -198,7 +202,7 @@
 .tb .bars div span { font-size: 10.5px; color: var(--muted); }
 .tb .stepper { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 0; }
 .tb .stepper .ctl { display: flex; align-items: center; gap: 4px; }
-.tb .stepper .ctl button { width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--edge); background: var(--card); box-shadow: 0 2px 0 var(--edge); }
+.tb .stepper .ctl button { width: 26px; height: 26px; border-radius: 7px; border: 2px solid var(--edge); background: var(--card); box-shadow: var(--box-sm); }
 .tb .stepper .ctl button:active { transform: translateY(2px); box-shadow: none; }
 .tb .stepper .ctl b { min-width: 52px; text-align: center; }
 
@@ -234,7 +238,7 @@
 .tb .flip .face {
   position: absolute; inset: 0; backface-visibility: hidden; border-radius: 12px; border: 2px solid var(--ink); background: var(--card);
   display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px; text-align: center; font-size: 16px; overflow: auto; white-space: pre-wrap;
-  box-shadow: 0 4px 0 var(--edge);
+  box-shadow: var(--box);
 }
 .tb .flip .face small { position: absolute; top: 10px; left: 14px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
 .tb .flip .face.b { transform: rotateY(180deg); background: var(--accent-soft); }
@@ -274,7 +278,7 @@
 .tb .conv input { font-size: 16px; font-weight: 600; }
 
 /* countdown */
-.tb .hero { text-align: center; padding: 16px 12px; border-radius: 12px; background: linear-gradient(140deg, var(--accent-soft), var(--soft)); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.tb .hero { text-align: center; padding: 16px 12px; border-radius: 12px; background: linear-gradient(140deg, var(--accent-soft), var(--soft)); border: 2px solid var(--ink); box-shadow: var(--box); }
 .tb .hero .d { font: 600 56px "Pixelify Sans", sans-serif; line-height: 1; color: var(--accent); }
 .tb .hero .u { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
 .tb .hero .n { font: 500 17px "Pixelify Sans", sans-serif; margin-top: 8px; }
@@ -316,7 +320,7 @@
 .tb .seg { display: flex; background: var(--soft2); border-radius: 10px; padding: 3px; gap: 3px; }
 .tb .seg button { flex: 1; border: 2px solid transparent; background: none; border-radius: 7px; padding: 4px 8px; font: 600 12.5px "Pixelify Sans", sans-serif; color: var(--muted); position: relative; }
 .tb .seg button:hover { color: var(--text); }
-.tb .seg button.on { background: var(--card); color: var(--text); border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.tb .seg button.on { background: var(--card); color: var(--text); border-color: var(--ink); box-shadow: var(--box-sm); }
 .tb .seg.mini { display: inline-flex; padding: 2px; }
 .tb .seg.mini button { padding: 1px 8px; font-size: 11px; border-width: 1px; }
 .tb .seg button i { position: absolute; top: 5px; right: 10px; width: 6px; height: 6px; border-radius: 50%; background: var(--tomato); }
@@ -403,7 +407,7 @@
 .tb .cal .d { position: relative; height: 46px; border: 2px solid transparent; border-radius: var(--r); background: var(--soft); color: var(--text); font-size: 12.5px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
 .tb .cal .d:hover { border-color: var(--line); }
 .tb .cal .d.today { color: var(--accent); font-weight: 800; }
-.tb .cal .d.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent-edge); box-shadow: 0 2px 0 var(--accent-edge); }
+.tb .cal .d.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent-edge); box-shadow: var(--box-sm); }
 .tb .cal .dots { display: flex; gap: 2px; height: 5px; }
 .tb .cal .dots i, .tb .calitem > i { width: 5px; height: 5px; border-radius: 1px; background: var(--accent); }
 .tb .cal i.exam, .tb .calitem.exam > i { background: #ef4444; }
@@ -429,7 +433,7 @@
 .tb .goal .chips { justify-content: center; }
 .tb .intent { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 3px 10px; border: 2px dashed var(--edge); border-radius: var(--r); font: 500 13px "Pixelify Sans", sans-serif; max-width: 100%; }
 .tb .intent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tb .reflect { margin-top: 14px; padding: 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: 0 3px 0 var(--ink); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; animation: paneIn .3s ease both; }
+.tb .reflect { margin-top: 14px; padding: 12px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: var(--box); display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; animation: paneIn .3s ease both; }
 .tb .reflect b { font: 600 14px "Pixelify Sans", sans-serif; }
 .tb .reflect .row { flex-wrap: wrap; justify-content: center; }
 .tb .plan { margin-top: 12px; }
@@ -527,12 +531,12 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .tb .views { display: flex; padding: 2px; gap: 2px; background: var(--soft); border: 2px solid var(--ink); border-radius: var(--r); }
 .tb .views button { border: 0; background: none; padding: 2px 10px; border-radius: 5px; font: 500 14px "Pixelify Sans", sans-serif; color: var(--muted); }
 .tb .views button:hover { color: var(--text); }
-.tb .views button.on { background: var(--card); color: var(--text); box-shadow: 0 2px 0 var(--edge); }
+.tb .views button.on { background: var(--card); color: var(--text); box-shadow: var(--box-sm); }
 
 /* each tool opens with a worked example: before → after */
 .tb .example { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 12px; }
 .tb .example span { flex: 1; min-width: 0; padding: 6px 9px; border-radius: var(--r); border: 2px dashed var(--edge); background: var(--soft); color: var(--muted); }
-.tb .example span.after { border: 2px solid var(--ink); background: var(--accent-soft); color: var(--text); box-shadow: 0 2px 0 var(--accent-edge); }
+.tb .example span.after { border: 2px solid var(--ink); background: var(--accent-soft); color: var(--text); box-shadow: var(--box-sm); }
 .tb .example b { font: 600 16px "Pixelify Sans", sans-serif; color: var(--accent); }
 .tb .example .beta { margin: 0; align-self: flex-start; }
 
@@ -575,7 +579,7 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 /* Morning check-in: one cozy card over the toolbox. */
 .tb .card { position: relative; }
 .tb .checkin { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(20, 24, 18, 0.35); border-radius: inherit; animation: ci-in 0.25s ease-out; }
-.tb .ci-card { width: min(340px, 88%); padding: 14px 16px; border: 2px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: 0 4px 0 var(--ink); }
+.tb .ci-card { width: min(340px, 88%); padding: 14px 16px; border: 2px solid var(--ink); border-radius: 14px; background: var(--card); box-shadow: var(--box); }
 .tb .ci-top { display: flex; align-items: center; gap: 8px; font: 600 16px "Pixelify Sans", sans-serif; }
 .tb .ci-card p { margin: 10px 0 14px; font-size: 14px; }
 .tb .ci-row { display: flex; justify-content: flex-end; gap: 8px; }

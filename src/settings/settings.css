@@ -212,13 +212,15 @@
   --muted: #776d80;
   --line: #e9dfc8;
   --edge: #d9cba8;
+  --box: 0 1px 2px rgba(43, 35, 53, 0.1), 0 4px 12px rgba(43, 35, 53, 0.1);
+  --box-sm: 0 1px 2px rgba(43, 35, 53, 0.12), 0 2px 5px rgba(43, 35, 53, 0.08);
   --ink: #2b2335;
   --accent: #3f9a36;
   --accent-edge: #2a6e24;
   --accent-soft: #e3f3d6;
   --danger: #c23b3b;
   --dot: rgba(120, 96, 60, 0.08);
-  --shadow: 0 3px 0 rgba(43, 35, 53, 0.28);
+  --shadow: var(--box);
 }
 @media (prefers-color-scheme: dark) {
   .tb .cfg {
@@ -229,13 +231,15 @@
     --muted: #a29bb0;
     --line: #2f2b3b;
     --edge: #3c3650;
+    --box: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 16px rgba(0, 0, 0, 0.28);
+    --box-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.22);
     --ink: #0f0d16;
     --accent: #6fd05f;
     --accent-edge: #3f8a33;
     --accent-soft: #24331f;
     --danger: #f08a8a;
     --dot: rgba(255, 255, 255, 0.035);
-    --shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+    --shadow: var(--box);
   }
 }
 .tb .cfg { background: var(--bg) radial-gradient(var(--dot) 1px, transparent 1.2px) 0 0 / 12px 12px; }
@@ -260,29 +264,29 @@
 .tb .cfg .srow { border-top: 2px dashed var(--line); }
 .tb .cfg .srow .t { display: flex; align-items: center; gap: 8px; }
 
-.tb .cfg .switch { width: 44px; height: 24px; border-radius: 6px; border: 2px solid var(--ink); background: var(--line); box-shadow: 0 2px 0 var(--edge); }
+.tb .cfg .switch { width: 44px; height: 24px; border-radius: 6px; border: 2px solid var(--ink); background: var(--line); box-shadow: var(--box-sm); }
 .tb .cfg .switch i { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 3px; background: #fff; border: 2px solid var(--ink); box-shadow: none; box-sizing: border-box; transition: transform .12s steps(3); }
 .tb .cfg .switch.on { background: var(--accent); }
 .tb .cfg .switch.on i { transform: translateX(20px); }
 .tb .cfg input[type="range"] { height: 8px; border-radius: 2px; border: 2px solid var(--ink); box-sizing: content-box; }
-.tb .cfg input[type="range"]::-webkit-slider-thumb { width: 14px; height: 18px; border-radius: 3px; background: #fff; border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--edge); }
+.tb .cfg input[type="range"]::-webkit-slider-thumb { width: 14px; height: 18px; border-radius: 3px; background: #fff; border: 2px solid var(--ink); box-shadow: var(--box-sm); }
 
 .tb .cfg select, .tb .cfg input[type="text"], .tb .cfg textarea, .tb .cfg .keys { border: 2px solid var(--line); border-radius: 8px; background: var(--card); }
 .tb .cfg select:hover, .tb .cfg input[type="text"]:hover, .tb .cfg .keys:hover { border-color: var(--edge); }
 .tb .cfg select:focus, .tb .cfg input[type="text"]:focus, .tb .cfg textarea:focus { border-color: var(--accent); outline: none; }
 
 .tb .cfg .btn, .tb .cfg .primary, .tb .cfg .secondary {
-  border: 2px solid var(--ink); border-radius: 8px; background: var(--card); box-shadow: 0 3px 0 var(--edge);
+  border: 2px solid var(--ink); border-radius: 8px; background: var(--card); box-shadow: var(--box);
   font: 500 13px "Pixelify Sans", "Segoe UI", sans-serif; transition: transform .06s, box-shadow .06s;
 }
 .tb .cfg .btn:hover:not(:disabled), .tb .cfg .primary:hover, .tb .cfg .secondary:hover { border-color: var(--ink); }
 .tb .cfg .btn:active:not(:disabled), .tb .cfg .primary:active, .tb .cfg .secondary:active { transform: translateY(3px); box-shadow: 0 0 0 var(--edge); }
-.tb .cfg .btn.pri, .tb .cfg .primary { background: var(--accent); color: #fff; border-color: var(--ink); box-shadow: 0 3px 0 var(--accent-edge); }
+.tb .cfg .btn.pri, .tb .cfg .primary { background: var(--accent); color: #fff; border-color: var(--ink); box-shadow: var(--box); }
 .tb .cfg kbd { border: 2px solid var(--ink); border-bottom-width: 3px; border-radius: 4px; font-family: "Pixelify Sans", "Segoe UI", sans-serif; }
 
-.tb .cfg .tile { border: 2px solid var(--edge); border-radius: 10px; background: var(--card); box-shadow: 0 3px 0 var(--edge); }
+.tb .cfg .tile { border: 2px solid var(--edge); border-radius: 10px; background: var(--card); box-shadow: var(--box); }
 .tb .cfg .tile:hover { border-color: var(--ink); transform: translateY(-1px); }
-.tb .cfg .tile.on { border-color: var(--ink); background: var(--accent-soft); box-shadow: 0 3px 0 var(--accent-edge); }
+.tb .cfg .tile.on { border-color: var(--ink); background: var(--accent-soft); box-shadow: var(--box); }
 .tb .cfg .tile span:last-child { font: 500 13px "Pixelify Sans", "Segoe UI", sans-serif; }
 .tb .cfg .tile i { top: 6px; right: 6px; }
 .tb .cfg .slot { border-radius: 10px; }
@@ -303,12 +307,12 @@
 .tb .cfg .cheat.now dd { color: var(--text); }
 .tb .cfg .guide .bubble { margin-bottom: 8px; }
 /* the night light, as it sits in the Shade tool */
-.tb .cfg.inline { display: block; overflow: visible; background: none; margin-bottom: 16px; }
+.tb .cfg.inline { display: flex; flex-direction: column; gap: 12px; overflow: visible; background: none; margin-bottom: 16px; }
 .tb .cfg .presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 6px 0 12px; }
 .tb .cfg .presets button { display: grid; grid-template-columns: 46px 1fr; grid-template-rows: auto auto; column-gap: 8px; text-align: left;
-  padding: 6px; border: 2px solid var(--edge); border-radius: 10px; background: var(--card); box-shadow: 0 3px 0 var(--edge); }
+  padding: 6px; border: 2px solid var(--edge); border-radius: 10px; background: var(--card); box-shadow: var(--box); }
 .tb .cfg .presets button:hover { border-color: var(--ink); }
-.tb .cfg .presets button.on { border-color: var(--ink); background: var(--accent-soft); box-shadow: 0 3px 0 var(--accent-edge); }
+.tb .cfg .presets button.on { border-color: var(--ink); background: var(--accent-soft); box-shadow: var(--box); }
 .tb .cfg .presets b { font: 500 13px "Pixelify Sans", "Segoe UI", sans-serif; align-self: end; }
 .tb .cfg .presets small { color: var(--muted); font-size: 11px; grid-column: 2; }
 .tb .cfg .nl-mini { grid-row: span 2; position: relative; height: 36px; border-radius: 5px; overflow: hidden; background: #fff; border: 1px solid var(--line);
@@ -330,5 +334,5 @@
 
 /* The Prayers tool reuses the settings cards inside a toolbox pane. */
 .tb .cfg.in-tool { background: none; flex: none; display: block; }
-.tb .next-prayer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: 0 2px 0 var(--ink); font-size: 14px; }
+.tb .next-prayer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: var(--box-sm); font-size: 14px; }
 .tb .next-prayer .at { margin-left: auto; font: 600 16px/1 "Pixelify Sans", sans-serif; }

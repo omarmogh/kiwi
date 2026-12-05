@@ -132,6 +132,7 @@ export function SupportPage({ say }: { say: Say }) {
             <li>On Ko-fi, type the amount, paste the ID in the message box, and pay.</li>
             <li>Your look unlocks here within a minute. Your code arrives by email.</li>
           </ol>
+          <video className="howto" src="/donate-howto.mp4" controls muted playsInline preload="metadata" />
           <div className="cta">
             <button className="primary big" onClick={() => donate()}>Donate on Ko-fi</button>
           </div>
@@ -152,7 +153,7 @@ export function SupportPage({ say }: { say: Say }) {
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
           <button className="primary" disabled={busy || !email.includes("@") || code.trim().length < 20} onClick={unlock}>Unlock</button>
         </div>
-        <p className="hint small">One computer at a time; it can move every 30 days. Refunds within 7 days: reply to your email. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html#donations" })}>Watch how (27 s) and terms</button></p>
+        <p className="hint small">One computer at a time; it can move every 30 days. Refunds within 7 days: reply to your email. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html#donations" })}>Terms of use</button></p>
       </Card>
     </>
   );

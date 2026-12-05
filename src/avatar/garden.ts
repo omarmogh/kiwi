@@ -99,9 +99,19 @@ export const LAST_STAGE = 5;
 
 const cache = new Map<string, string[]>();
 
-/** The pot and plant at a stage, outlined like Kiwi, bottom-aligned (13 wide). */
-export function flowerRows(id: string, stage: number): string[] {
-  const key = `${id}:${stage}`;
+/** A flower that didn't make it: the same shapes in dry browns and greys. */
+export function deadPalette(id: string): Record<string, string> {
+  return {
+    ...flowerPalette(id),
+    "1": "#8a7a5c", "2": "#5e4e36", "3": "#3a2c1e", "4": "#a39270",
+    D: "#6e5a3a", S: "#7d6a45", G: "#8c7a52", l: "#6a5636", H: "#9a8660",
+  };
+}
+
+/** The pot and plant at a stage, outlined like Kiwi, bottom-aligned (13 wide).
+ * `pot = false`: just the plant, for the garden in Stats. `wilt`: the head hangs. */
+export function flowerRows(id: string, stage: number, pot = true, wilt = false): string[] {
+  const key = `${id}:${stage}:${pot}:${wilt}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const f = flowerOf(id);
@@ -141,9 +151,9 @@ export function flowerRows(id: string, stage: number): string[] {
     }
   }
   // The bloom (or bud) sits on the stem top.
-  const top = H - stem - head.length;
+  const top = H - stem - head.length + (wilt ? 3 : 0);
   head.forEach((row, y) => {
-    const x0 = Math.round(mid - (row.length - 1) / 2);
+    const x0 = Math.round(mid - (row.length - 1) / 2) + (wilt ? 2 : 0);
     [...row].forEach((c, x) => c !== "." && set(x0 + x, top + y, c));
   });
   // Outline everything, like Kiwi.
@@ -152,7 +162,9 @@ export function flowerRows(id: string, stage: number): string[] {
     for (let x = 0; x < W; x++)
       if (g[y][x] === "." && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => g[y + dy]?.[x + dx] && g[y + dy][x + dx] !== "."))
         out[y][x] = "o";
-  const rows = [...out.map((r) => r.join("")).filter((r, i) => i > 0 || /[^.]/.test(r)), ...POT];
+  const plant = out.map((r) => r.join(""));
+  while (plant.length && !/[^.]/.test(plant[0])) plant.shift();
+  const rows = [...plant, ...(pot ? POT : [])];
   cache.set(key, rows);
   return rows;
 }
@@ -185,4 +197,23 @@ export function readFlower(): string {
   } catch {
     return FLOWERS[0].id;
   }
+}
+
+/** Every sprint's flower, bloomed or withered, newest last. Written by the avatar. */
+export type Grown = { t: number; flower: string; min: number; dead: boolean };
+export const GARDEN_LOG = "kiwi.garden.log";
+
+export function readGarden(): Grown[] {
+  try {
+    const a = JSON.parse(localStorage.getItem(GARDEN_LOG) ?? "[]");
+    return Array.isArray(a) ? a.filter((g) => g && typeof g.t === "number" && typeof g.flower === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addGrown(g: Grown) {
+  try {
+    localStorage.setItem(GARDEN_LOG, JSON.stringify([...readGarden(), g].slice(-3000)));
+  } catch {}
 }

@@ -57,7 +57,7 @@ async function kiwiId(device) {
   return s;
 }
 
-const tierFor = (usd) => (usd >= 50 ? 3 : usd >= 10 ? 2 : usd >= 1 ? 1 : 0);
+const tierFor = (usd) => (usd >= 100 ? 4 : usd >= 50 ? 3 : usd >= 10 ? 2 : usd >= 1 ? 1 : 0);
 
 async function signCode(env, tier, email) {
   const pem = env.SUPPORTER_KEY.replace(/-----[^-]+-----|\s/g, "");

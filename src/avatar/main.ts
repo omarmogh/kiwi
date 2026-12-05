@@ -9,11 +9,12 @@ import {
   FEET_ROW, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
-import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_DEAD, GOLD_LINES, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
+import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_DEAD, GOLD_LINES, COIN_LINES, INGOT_LINES, DIAMOND_LINES, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
 import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerRows, LAST_STAGE, POT_H, POT_W, readFlower, stageAt, STRAW_HAT, STRAW_HAT_AT } from "./garden";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { savedSkin, skinPalette, SKINS, SUPPORTER_KEY, wearSkin } from "./skins";
+import { CANE, COIN, COIN_EDGE, CROWN, CROWN_AT, GEM, INGOT, PRISM, SCEPTER, STICK_AT } from "./regal";
 import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
@@ -204,9 +205,11 @@ function shimmer() {
     shineTimer = window.setInterval(() => {
       if (!visible || kiwi.hidden) return;
       shineAt = shineAt > SIZE + 10 ? -40 : shineAt + 1;
-      if (shineAt > -6 && shineAt < SIZE + 6) dirty();
-      // Golden Kiwi twinkles now and then.
-      if (skinNow === "golden" && Math.random() < 0.012) addFx("dot", kiwi.x + rand(4, SIZE - 4), kiwi.y + rand(2, 14), -0.25, 5);
+      glints = glints.filter((g) => ++g.t < GLINT_SIZE.length);
+      // Golden and Diamond Kiwi sparkle all over, Diamond's gem circles him.
+      if (regal() && Math.random() < (skinNow === "diamond" ? 0.09 : 0.06)) glint(kiwi.x + rand(0, SIZE), kiwi.y + rand(-2, 20));
+      if (skinNow === "diamond") gemTurn += 0.09;
+      if (glints.length || skinNow === "diamond" || (shineAt > -6 && shineAt < SIZE + 6)) dirty();
     }, 70);
   else if (!on && shineTimer) (window.clearInterval(shineTimer), (shineTimer = 0));
 }
@@ -215,13 +218,110 @@ shimmer();
 function paintShine(rows: string[][] | string[], x: number, y: number, flip: boolean) {
   if (!shineTimer || shineAt < -6 || shineAt > SIZE + 6) return;
   ctx.fillStyle = skinNow === "golden" ? "rgba(255, 252, 220, 0.75)" : "rgba(255, 255, 255, 0.7)";
+  const prism = skinNow === "diamond";
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r];
     for (let c = 0; c < row.length; c++) {
       const d = c + r * 0.5 - shineAt;
-      if (d >= 0 && d < 2.5 && SHINY.has(row[c])) ctx.fillRect(x + (flip ? row.length - 1 - c : c), y + r, 1, 1);
+      if (!(d >= 0 && d < 3.5 && SHINY.has(row[c]))) continue;
+      // Diamond Kiwi's light splits into a little rainbow.
+      if (prism) ctx.fillStyle = PRISM[Math.floor(d * 1.4) % PRISM.length];
+      ctx.fillRect(x + (flip ? row.length - 1 - c : c), y + r, 1, 1);
     }
   }
+}
+
+// ---- Golden and Diamond Kiwi's extras: a glow, sparkles, the cane or crown and
+// sceptre, the diamond that circles him, and the things his moves show off.
+const regal = () => skinNow === "golden" || skinNow === "diamond";
+type Glint = { x: number; y: number; t: number; ink: string };
+let glints: Glint[] = [];
+/** Arm length of a twinkle as it ages: a speck, a four-point star, a speck. */
+const GLINT_SIZE = [0, 1, 2, 2, 1, 0];
+function glint(x: number, y: number) {
+  const ink = skinNow === "diamond" ? pick(PRISM) : Math.random() < 0.5 ? "#ffe27a" : "#fff6c8";
+  glints.push({ x: Math.round(x), y: Math.round(y), t: 0, ink });
+  dirty();
+}
+function paintGlints() {
+  for (const g of glints) {
+    const s = GLINT_SIZE[g.t] ?? 0;
+    ctx.fillStyle = g.ink;
+    for (let i = 1; i <= s; i++) {
+      ctx.fillRect(g.x + i, g.y, 1, 1);
+      ctx.fillRect(g.x - i, g.y, 1, 1);
+      ctx.fillRect(g.x, g.y + i, 1, 1);
+      ctx.fillRect(g.x, g.y - i, 1, 1);
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(g.x, g.y, 1, 1);
+  }
+}
+let gemTurn = 0;
+/** The cane or sceptre mid-twirl (radians), the crown mid-toss, a flipped coin, gold bars on the desk. */
+let stickTurn: number | null = null;
+let crownUp: { dy: number; turn: number } | null = null;
+let coin: { x: number; y: number; edge: boolean } | null = null;
+let ingots = 0;
+let ingotX = 0;
+
+const rgba = (hex: string, a: number) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
+
+/** Behind him: a soft glow (gold, or slowly cycling prism) and the far half of the gem's orbit. In front: the near half. */
+function paintAura(front: boolean) {
+  if (!regal()) return;
+  const cx = Math.round(kiwi.x) + SIZE / 2;
+  const cy = Math.round(kiwi.y) + 12;
+  if (!front) {
+    const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 700);
+    const c = skinNow === "diamond" ? PRISM[Math.floor(Date.now() / 1500) % PRISM.length] : "#ffd84a";
+    const g = ctx.createRadialGradient(cx, cy, 3, cx, cy, 17);
+    g.addColorStop(0, rgba(c, 0.2 + 0.12 * pulse));
+    g.addColorStop(1, rgba(c, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - 17, cy - 17, 34, 34);
+  }
+  if (skinNow === "diamond") {
+    const s = Math.sin(gemTurn);
+    if (s >= 0 === front) paint(ctx, GEM, Math.round(cx + Math.cos(gemTurn) * 15) - 1, Math.round(cy - 3 + s * 4) - 1);
+  }
+}
+
+/** Art turned by `ang` about its (pc, pr), placed at (ox, oy) on him (art faces right). */
+function paintTurned(rows: string[], pc: number, pr: number, ox: number, oy: number, ang: number) {
+  const flip = kiwi.face < 0;
+  const pal = skinPalette(skinNow);
+  const cos = Math.cos(ang);
+  const sin = Math.sin(ang);
+  const bx = Math.round(kiwi.x);
+  const by = Math.round(kiwi.y);
+  for (let r = 0; r < rows.length; r++)
+    for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c];
+      if (ch === ".") continue;
+      let x = ox + Math.round((c - pc) * cos - (r - pr) * sin);
+      const y = oy + Math.round((c - pc) * sin + (r - pr) * cos);
+      if (flip) x = SIZE - 1 - x;
+      ctx.fillStyle = pal[ch];
+      ctx.fillRect(bx + x, by + y, 1, 1);
+    }
+}
+
+const crownOn = () => skinNow === "diamond" && !tourActive() && !garden.hat && !listening && !isNight();
+
+/** The cane (Golden) or sceptre (Diamond) when his wings are free, and Diamond's crown. */
+function paintRegal(p: Pose) {
+  const dia = skinNow === "diamond";
+  if (crownOn()) {
+    if (crownUp) paintTurned(CROWN, 3, 2, CROWN_AT.x + 3 + p.hx, CROWN_AT.y + 2 + p.hy - crownUp.dy, crownUp.turn);
+    else paintOn(CROWN, CROWN_AT.x + p.hx, CROWN_AT.y + p.hy);
+  }
+  if (wear.book || wear.cup || tourActive() || garden.tool || props.phone !== null) return;
+  const art = dia ? SCEPTER : CANE;
+  const at = dia ? STICK_AT.scepter : STICK_AT.cane;
+  if (stickTurn !== null) paintTurned(art, at.col, 7, at.x + at.col, at.y + 7, stickTurn);
+  else paintOn(art, at.x, at.y);
+  paintOn(WING_GRIP, at.x + at.col - 1, at.y + 6);
 }
 
 function dirty() {
@@ -304,8 +404,10 @@ function paintScene() {
     }
   } else if (!kiwi.hidden) {
     const rows = bird(shownPose());
+    paintAura(false);
     paint(ctx, rows, Math.round(kiwi.x), Math.round(kiwi.y), flip);
     paintShine(rows, Math.round(kiwi.x), Math.round(kiwi.y), flip);
+    paintAura(true);
   }
   if (onFire) paintFire(true);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
@@ -327,6 +429,13 @@ function paintScene() {
     paint(ctx, art, Math.round(a.x), Math.round(a.y) + 7 - art.length);
   }
   for (const f of fx) paint(ctx, PROPS[f.kind], Math.round(f.x), Math.round(f.y));
+  if (coin) paint(ctx, coin.edge ? COIN_EDGE : COIN, coin.x, coin.y);
+  if (ingots) {
+    paint(ctx, INGOT, ingotX, SH - 4);
+    if (ingots > 1) paint(ctx, INGOT, ingotX + 6, SH - 4);
+    if (ingots > 2) paint(ctx, INGOT, ingotX + 3, SH - 7);
+  }
+  paintGlints();
   for (const f of feathers) paint(ctx, PROPS.feather, Math.round(f.x), Math.round(f.y), f.flip);
   if (ring) {
     ctx.fillStyle = ring.r < 10 ? "#fff6c8" : ring.r < 20 ? "#ffd23f" : "#ff8a1a";
@@ -418,6 +527,7 @@ function paintWear() {
     const at = tourWaits() ? "out" : "up";
     paintOn(at === "up" ? POINTER_UP : POINTER_OUT, POINTER_AT[at].x, POINTER_AT[at].y);
   }
+  if (regal() && !teaching) paintRegal(p);
   if (garden.tool === "can") paintOn(CAN, CAN_AT.x, CAN_AT.y + (garden.pour ? 1 : 0));
   if (garden.tool === "bag") paintOn(BAG, BAG_AT.x, BAG_AT.y);
   if (garden.pour) paintStream();
@@ -506,6 +616,8 @@ function wait(ms: number): Promise<void> {
 function cancel() {
   token++;
   splat = false;
+  stickTurn = crownUp = coin = null;
+  ingots = 0;
   for (const [id, reject] of pending) {
     clearTimeout(id);
     reject(CANCEL);
@@ -1837,7 +1949,13 @@ function chooseActivity(): () => Promise<void> {
     [preen, 10],
     [peekaboo, 3],
     [nap, night ? 40 : 9],
-    [flourish, skinNow === "golden" && !night ? 9 : 0],
+    [flourish, regal() && !night ? 6 : 0],
+    [caneTwirl, regal() && !night ? 5 : 0],
+    [coinFlip, regal() && !night ? 4 : 0],
+    [goldStack, regal() && !night ? 3 : 0],
+    [levitate, skinNow === "diamond" && !night ? 4 : 0],
+    [diamondRain, skinNow === "diamond" && !night ? 4 : 0],
+    [crownToss, crownOn() ? 4 : 0],
   ];
   const total = options.reduce((t, o) => t + o[1], 0);
   let r = Math.random() * total;
@@ -1858,7 +1976,7 @@ async function flourish() {
   for (let i = 0; i < 4; i++) addFx("dot", kiwi.x + rand(0, SIZE), kiwi.y + rand(-4, 12), -0.35, 7);
   sfx.tap();
   await wait(400);
-  say(fresh("gold", GOLD_LINES), 2.6);
+  say(skinNow === "diamond" ? fresh("diamond", DIAMOND_LINES) : fresh("gold", GOLD_LINES), 2.6);
   // A slow, deep bow.
   for (const hy of [1, 2, 3, 3, 3]) {
     setPose({ hy, hx: 1, eyes: "closed" });
@@ -1873,6 +1991,138 @@ async function flourish() {
   await walkTo(to);
   setPose({ wings: "fold", eyes: "open" });
   await sit(rand(4000, 8000));
+}
+
+const regalLine = () => (skinNow === "diamond" ? fresh("diamond", DIAMOND_LINES) : fresh("gold", GOLD_LINES));
+/** Where his front wing is, on screen. */
+const frontX = () => Math.round(kiwi.x) + (kiwi.face < 0 ? 3 : SIZE - 4);
+
+/** Two full twirls of the cane (or sceptre), sparks flying, then two smart taps on the desk. */
+async function caneTwirl() {
+  setPose({ eyes: "happy" });
+  await wait(300);
+  for (let i = 0; i <= 26; i++) {
+    stickTurn = (i / 26) * Math.PI * 4;
+    if (i % 5 === 0) glint(frontX() + rand(-5, 5), kiwi.y + rand(2, 18));
+    setPose({ eyes: "happy", hy: i % 8 < 4 ? 0 : -1 });
+    await wait(55);
+  }
+  stickTurn = null;
+  for (let i = 0; i < 2; i++) {
+    setPose({ eyes: "happy", hy: -1 });
+    await wait(160);
+    setPose({ eyes: "happy" });
+    sfx.tap();
+    glint(frontX(), Math.round(kiwi.y) + 21);
+    await wait(240);
+  }
+  say(regalLine(), 2.4);
+  await sit(rand(3000, 6000));
+}
+
+/** Flips a gold coin high, watches it spin, catches it. */
+async function coinFlip() {
+  const y0 = Math.round(kiwi.y) + 9;
+  for (let i = 0; i <= 22; i++) {
+    const t = i / 22;
+    coin = { x: frontX() - 1, y: Math.round(y0 - Math.sin(t * Math.PI) * 20), edge: i % 2 === 1 };
+    setPose({ wings: i < 3 || i > 19 ? "up" : "fold", eyes: t < 0.5 ? "up" : "open" });
+    await wait(60);
+  }
+  coin = null;
+  setPose({ wings: "fold", eyes: "happy" });
+  sfx.tap();
+  glint(frontX(), y0);
+  say(fresh("coin", COIN_LINES), 2.2);
+  await sit(rand(3000, 6000));
+}
+
+/** Stacks three gold bars on the desk, polishes them, and they vanish in a twinkle. */
+async function goldStack() {
+  if (kiwi.where !== "ground") await walkTo(kiwi.x);
+  const right = kiwi.face > 0 ? Math.round(kiwi.x) + SIZE - 2 : -1;
+  ingotX = right >= 0 && right + 13 <= SW ? right : clamp(Math.round(kiwi.x) - 12, 0, SW - 13);
+  faceTo(ingotX + 6);
+  setPose({ wings: "up", eyes: "happy" });
+  for (let n = 1; n <= 3; n++) {
+    ingots = n;
+    sfx.tap();
+    glint(ingotX + rand(1, 12), SH - rand(3, 8));
+    await wait(450);
+  }
+  for (let i = 0; i < 8; i++) {
+    setPose({ wings: i % 2 ? "up" : "down", eyes: "happy", hy: i % 2 });
+    if (i % 2) glint(ingotX + rand(1, 12), SH - rand(2, 8));
+    await wait(170);
+  }
+  setPose({ eyes: "happy" });
+  say(fresh("ingot", INGOT_LINES), 2.4);
+  await wait(2600);
+  for (let i = 0; i < 6; i++) glint(ingotX + rand(0, 13), SH - rand(1, 8));
+  ingots = 0;
+  await sit(rand(3000, 6000));
+}
+
+/** Diamond Kiwi rises, turns in a ring of sparkles, and settles back down. */
+async function levitate() {
+  if (kiwi.where !== "ground") await walkTo(kiwi.x);
+  const y0 = kiwi.y;
+  setPose({ wings: "up", eyes: "closed" });
+  for (let i = 1; i <= 8; i++) {
+    kiwi.y = y0 - i;
+    dirty();
+    await wait(90);
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    glint(kiwi.x + SIZE / 2 + Math.cos(a) * 15, kiwi.y + 12 + Math.sin(a) * 6);
+    if (i % 5 === 4) kiwi.face = kiwi.face > 0 ? -1 : 1;
+    setPose({ wings: i % 2 ? "up" : "down", eyes: "happy" });
+    await wait(110);
+  }
+  say(fresh("diamond", DIAMOND_LINES), 2.6);
+  for (let i = 7; i >= 0; i--) {
+    kiwi.y = y0 - i;
+    setPose({ wings: "up", eyes: "happy" });
+    await wait(120);
+  }
+  setPose({ eyes: "happy" });
+  await sit(rand(3000, 6000));
+}
+
+/** Diamonds rain down around him. */
+async function diamondRain() {
+  setPose({ wings: "up", eyes: "up" });
+  for (let i = 0; i < 10; i++) {
+    addFx("gem", kiwi.x + rand(-6, SIZE + 3), kiwi.y - 10 + rand(-3, 3), 1.4, 20);
+    if (i % 2) glint(kiwi.x + rand(-4, SIZE + 4), kiwi.y + rand(0, 20));
+    await wait(170);
+  }
+  setPose({ wings: "up", eyes: "happy" });
+  say(fresh("diamond", DIAMOND_LINES), 2.6);
+  await wait(1200);
+  setPose({ eyes: "happy" });
+  await sit(rand(3000, 6000));
+}
+
+/** Tosses his crown, spinning, and catches it on his head. */
+async function crownToss() {
+  setPose({ eyes: "up" });
+  await wait(250);
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24;
+    crownUp = { dy: Math.round(Math.sin(t * Math.PI) * 16), turn: t * Math.PI * 4 };
+    setPose({ eyes: "up", wings: i < 3 ? "up" : "fold" });
+    await wait(55);
+  }
+  crownUp = null;
+  setPose({ eyes: "happy", hy: 1 });
+  sfx.tap();
+  glint(Math.round(kiwi.x) + SIZE / 2, Math.round(kiwi.y) - 3);
+  await wait(250);
+  setPose({ eyes: "happy" });
+  say(fresh("diamond", DIAMOND_LINES), 2.4);
+  await sit(rand(3000, 6000));
 }
 
 /** Someone just donated: hearts, a happy hop, and a thank-you. */

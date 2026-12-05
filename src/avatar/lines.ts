@@ -301,4 +301,17 @@ export const GOLD_LINES = [
   "Elegance is effortless.",
   "One must shine responsibly.",
   "A bow, for my favourite human.",
+  "Old money, new feathers.",
+  "Gold suits me. Everything does.",
+  "Allow me.",
+];
+export const COIN_LINES = ["Heads. Naturally.", "Tails? Never.", "Lucky? I'm golden."];
+export const INGOT_LINES = ["A modest fortune.", "Polished. Like me.", "Don't tell the bank."];
+export const DIAMOND_LINES = [
+  "Brilliance is a choice.",
+  "Cut, clarity, charisma.",
+  "Forever, darling.",
+  "The crown fits. Obviously.",
+  "Shine bright, little human.",
+  "Royalty never rushes.",
 ];

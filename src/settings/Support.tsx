@@ -6,7 +6,8 @@
  * on one computer at a time; a reinstall on the same computer keeps it.
  *   $1+  Heartbloom flower in Focus, and Kiwi's thank-you
  *   $10+ Silver Kiwi (shimmers)
- *   $50+ Golden Kiwi (shimmers, with his own elegant moves)
+ *   $50+ Golden Kiwi (and Silver): sparkles, a cane, his own elegant moves
+ *   $100+ Diamond Kiwi (and every look before): crown, scepter, prism aura, the grandest moves
  */
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
@@ -19,11 +20,12 @@ export const DONATE_URL = "";
 const POLL = 15_000;
 
 type Supporter = { tier: number; email: string; code?: string; lostDays?: number | null };
-const TIERS = ["", "Supporter", "Silver supporter", "Golden supporter"];
+const TIERS = ["", "Supporter", "Silver supporter", "Golden supporter", "Diamond supporter"];
 const LOOKS: [SkinId, number, string][] = [
   ["green", 0, "Classic"],
   ["silver", 2, "$10+"],
   ["golden", 3, "$50+"],
+  ["diamond", 4, "$100+"],
 ];
 
 /** Mirror the tier for every window, and tell Kiwi to say thank you on a new one. */
@@ -52,7 +54,7 @@ export function SupportPage({ say }: { say: Say }) {
     call<string>("supporter_id").then(setId).catch(() => {});
     // A donation with this computer's ID unlocks by itself: look now and then while open.
     const look = () =>
-      tier.current < 3 &&
+      tier.current < 4 &&
       call<Supporter>("supporter_claim")
         .then((s) => {
           if (s.tier <= tier.current) return;
@@ -89,11 +91,12 @@ export function SupportPage({ say }: { say: Say }) {
   return (
     <>
       <Card title="Keep Kiwi running">
-        <p className="hint">Kiwi is free, has no ads and never will. If he's made your days a little better, a donation keeps the project going. Donors get a thank-you that stays with them:</p>
+        <p className="hint">Kiwi is free and has no ads. If he's made your days a little better, a donation keeps the project going. Donors get a thank-you that stays with them:</p>
         <ul className="perks">
           <li><b>$1+</b> the Heartbloom flower in Focus, and a thank-you from Kiwi</li>
           <li><b>$10+</b> Silver Kiwi, shimmery</li>
-          <li><b>$50+</b> Golden Kiwi, shimmery, with his own elegant moves</li>
+          <li><b>$50+</b> Golden Kiwi with a golden glow, sparkles, an ebony cane and his own elegant moves, plus Silver Kiwi</li>
+          <li><b>$100+</b> Diamond Kiwi: a crown, a diamond scepter, a prism aura, a diamond that orbits him and the grandest moves of all, plus every look before</li>
         </ul>
         {id && (
           <Row title="Your Kiwi ID" desc="Put it in your donation message. Your thanks then unlocks here by itself, usually within a minute, and adds up over donations.">

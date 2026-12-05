@@ -49,7 +49,7 @@ their code: `node -e "console.log(require('crypto').createHash('sha256').update(
 Live at `https://kiwi-supporter.kiwi-pet.workers.dev`. Settings → Support shows each
 computer's Kiwi ID (XXXX-XXXX). A donor puts it in the Ko-fi message; Ko-fi calls
 `/kofi`, the Worker adds the amount to that ID's total ($1 flower, $10 silver,
-$50 golden), signs a code bound to the Ko-fi email, and Kiwi picks it up via
+$50 golden, $100 diamond), signs a code bound to the Ko-fi email, and Kiwi picks it up via
 `/claim` (Settings checks every 15 s while open, Kiwi itself 30 s after start and
 every 6 h).
 

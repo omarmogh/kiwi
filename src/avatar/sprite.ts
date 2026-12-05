@@ -47,6 +47,10 @@ export const PALETTE: Record<string, string> = {
   J: "#ffe27a", // gold shine
   V: "#b05cff", // gem
   I: "#c7d0d9", // dumbbell bar
+  // diamond (Diamond Kiwi's crown, sceptre and gems)
+  B: "#bff4ff", // diamond light
+  C: "#6fd8ff", // diamond
+  K: "#3a8fd9", // diamond deep
 };
 
 /** Kiwi as a phoenix: the same drawing, re-inked in fire. */
@@ -341,6 +345,8 @@ export const PROPS: Record<string, string[]> = {
   fire: [".e.", "efe", "fxf", ".x."],
   feather: ["...J", "..Jj", ".Jjf", "Jjf.", "jf..", "m..."],
   dot: ["y"],
+  gem: [".B.", "BEC", ".K."],
+  coin: [".jj.", "jJJj", "jJjj", ".jj."],
   huff: ["z.z", ".z."],
   drop: [".q.", "qzq", ".q."],
   // His mini phone, screen lit (two frames while he types).

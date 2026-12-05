@@ -91,11 +91,38 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
 .hop { animation: hop .5s steps(3) 2; }
 @keyframes hop { 50% { transform: translateY(-14%); } }
 
+/* ---------- play with Kiwi ---------- */
+.play .wrap { display: grid; grid-template-columns: 1.05fr 1fr; gap: clamp(28px, 5vw, 64px); align-items: center; }
+@media (max-width: 880px) { .play .wrap { grid-template-columns: 1fr; } }
+.play .head { grid-column: 1 / -1; text-align: center; margin-bottom: 8px; }
+.play .head .lede { margin: 16px auto 0; }
+.room { position: relative; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: linear-gradient(#cfe8f4, #eef7fb 72%, #e7d6b4 72%, #d9c39a); aspect-ratio: 64 / 56; width: 100%; max-width: calc(76vh * 64 / 56); margin: 0 auto; }
+@media (max-width: 880px) { .play .room { position: sticky; top: 74px; z-index: 3; width: min(100%, 320px); } }
+.room canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; image-rendering: pixelated; }
+.room .say { position: absolute; left: 50%; top: 3%; transform: translate(-50%, 6px); padding: 8px 14px; background: #fff; border: 3px solid var(--ink); font: 500 clamp(14px, 1.8vw, 18px)/1.2 var(--px); white-space: nowrap; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+.room .say.on { opacity: 1; transform: translate(-50%, 0); }
+.room .hint { position: absolute; right: 10px; bottom: 8px; font: 500 13px var(--px); color: var(--ink-2); opacity: .8; }
+.ctrl h3 { font-size: 18px; margin: 0 0 10px; }
+.ctrl .set { margin-bottom: 22px; }
+.ctrl .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ctrl button { font: 500 16px var(--px); padding: 8px 14px; border: 2px solid var(--ink); background: #fff; color: var(--ink); box-shadow: 3px 3px 0 var(--ink); cursor: pointer; transition: transform .08s, box-shadow .08s, background .15s; }
+.ctrl button:hover { background: #f0f8e8; }
+.ctrl button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.ctrl button.on { background: var(--leaf); }
+.ctrl .acts button { background: var(--green); color: #fff; }
+.ctrl .acts button:hover { background: #5cc047; }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 8px; }
+.skins button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; font-size: 12px; }
+.skins canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+.skins i { position: absolute; top: -9px; right: -6px; font: 500 11px var(--px); font-style: normal; padding: 1px 5px; background: var(--sun); border: 2px solid var(--ink); }
+
 /* ---------- story: a letter on the desk ---------- */
 .story { background: var(--paper-2); border-block: 3px solid var(--ink); }
 .story .wrap { display: grid; grid-template-columns: 300px 1fr; gap: clamp(32px, 6vw, 80px); align-items: start; }
 @media (max-width: 880px) { .story .wrap { grid-template-columns: 1fr; } }
-.polaroid { background: #fff; padding: 14px 14px 18px; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-3deg); position: sticky; top: 100px; }
+.polaroid { background: #fff; padding: 14px 14px 18px; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-3deg); width: 100%; max-width: 300px; justify-self: center; margin-top: 8px; }
+.polaroid.r.in { transform: rotate(-3deg); }
+@media (max-width: 880px) { .polaroid { max-width: 230px; margin: 0 auto 8px; } }
 .polaroid .pic { aspect-ratio: 1; background: radial-gradient(circle at 50% 70%, #c9e8a8, #9fd17c 60%, #78b85a); display: grid; place-items: center; }
 .polaroid .pic img { width: 70%; }
 .polaroid p { margin: 12px 0 0; font: italic 20px var(--serif); text-align: center; color: var(--ink-2); }
@@ -208,6 +235,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
   <div class="wrap">
     <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwi</a>
     <div class="links">
+      <a href="#play">Play</a>
       <a href="#story">Story</a>
       <a href="#why">Why Kiwi</a>
       <a href="#garden">Garden</a>
@@ -226,7 +254,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
       <p class="lede">A little green bird who lives in the corner of your screen. He keeps you company, keeps you focused, and never gets in your way.</p>
       <div class="row">
         <a class="btn" href="#download"><img class="px" src="img/happy.png" alt=""> Download Kiwi</a>
-        <a class="btn ghost" href="#story">His story</a>
+        <a class="btn ghost" href="#play">Play with him</a>
       </div>
       <p class="small">Windows 10 and 11 · Free · Works offline · No account</p>
     </div>
@@ -241,10 +269,39 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
   </div>
 </header>
 
+<!-- ============ Play ============ -->
+<section class="play" id="play">
+  <div class="wrap">
+    <div class="head">
+      <div class="kick r">Go on, try him</div>
+      <h2 class="r d1">Play with Kiwi.</h2>
+      <p class="lede r d2">This is the real Kiwi, running right here on the page. Click him, feed him, dress him up. He does all of this on your desktop too, and plenty more you'll find on your own.</p>
+    </div>
+    <div class="room r">
+      <canvas aria-label="Kiwi. Click to pet him."></canvas>
+      <div class="say"></div>
+      <span class="hint">Click him</span>
+    </div>
+    <div class="ctrl r d1">
+      <div class="set"><h3>Moves</h3><div class="btns acts">
+        <button data-act="pet">Pet</button><button data-act="snack">Apple</button><button data-act="dance">Dance</button><button data-act="nap">Nap</button>
+        <button data-act="read">Study</button><button data-act="coffee">Coffee</button><button data-act="gym">Gym</button><button data-act="fly">Fly</button>
+      </div></div>
+      <div class="set"><h3>Outfits</h3><div class="btns">
+        <button data-hat="none" class="on">None</button><button data-hat="grad">Grad cap</button><button data-hat="night">Nightcap</button><button data-hat="straw">Straw hat</button><button data-hat="phones">Headphones</button><button data-specs>Glasses</button>
+      </div></div>
+      <div class="set"><h3>Colours</h3><div class="skins">
+        <button data-skin="green" class="on"><canvas></canvas>Green</button><button data-skin="blue"><canvas></canvas>Blue</button><button data-skin="lutino"><canvas></canvas>Lutino</button><button data-skin="albino"><canvas></canvas>Albino</button><button data-skin="turquoise"><canvas></canvas>Turquoise</button><button data-skin="grey"><canvas></canvas>Grey</button><button data-skin="violet"><canvas></canvas>Violet</button>
+        <button data-skin="silver"><i>$10</i><canvas></canvas>Silver</button><button data-skin="golden"><i>$50</i><canvas></canvas>Golden</button><button data-skin="diamond"><i>$100</i><canvas></canvas>Diamond</button>
+      </div></div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ Story ============ -->
 <section class="story" id="story">
   <div class="wrap">
-    <div class="polaroid r"><div class="pic px"><img src="img/look-green.png" alt="Kiwi"></div><p>The real Kiwi, more or less</p></div>
+    <div class="polaroid r"><div class="pic px"><img src="img/look-green.png" alt="Kiwi"></div><p>Kiwi, who started it all</p></div>
     <div class="letter">
       <div class="kick r">Where he came from</div>
       <h2 class="r d1">A med student and his green bird.</h2>
@@ -437,5 +494,6 @@ const grow = [...$("grow").children];
 let g = 0;
 if (!reduce) setInterval(() => { grow.forEach((im, i) => im.classList.toggle("now", i === g)); g = (g + 1) % grow.length; }, 900);
 </script>
+<script src="play.js" defer></script>
 </body>
 </html>

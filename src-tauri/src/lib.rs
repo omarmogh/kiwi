@@ -740,7 +740,7 @@ pub(crate) fn open_settings_window(app: &AppHandle, page: Option<&str>) {
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id("kiwi")
-        .tooltip("Kiwi")
+        .tooltip("Kiwiti")
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, position, .. } = event {
                 match button {
@@ -822,7 +822,18 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Settings, String>
 
     if (new.avatar_scale - old.avatar_scale).abs() > f64::EPSILON {
         if let Some(w) = main_window(&app) {
+            // Grow from his feet: keep the bottom centre where it was, then
+            // settle him back inside the screen so he never sinks below it.
+            let old_pos = w.outer_position().ok();
+            let old_size = w.outer_size().ok();
             let _ = w.set_size(window_size(new.avatar_scale));
+            if let (Some(p), Some(sz), Ok(sf)) = (old_pos, old_size, w.scale_factor()) {
+                let (nw, nh) = ((BASE_W * new.avatar_scale * sf) as i32, (BASE_H * new.avatar_scale * sf) as i32);
+                let x = p.x + sz.width as i32 / 2 - nw / 2;
+                let y = p.y + sz.height as i32 - nh;
+                let at = spot(&w, new.avatar_scale, Some((x, y)), new.spot_free).unwrap_or((x, y));
+                let _ = w.set_position(PhysicalPosition::new(at.0, at.1));
+            }
         }
     }
 

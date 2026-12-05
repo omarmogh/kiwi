@@ -69,7 +69,7 @@ function Stickies() {
   const edit = (id: string, p: Partial<Sticky>) => put(notes.map((n) => (n.id === id ? { ...n, ...p } : n)));
   return (
     <>
-      <p className="small muted" style={{ margin: "0 0 8px" }}>An app note appears on the window whose title or app name contains its words (say “Guyton.pdf” or “Anki”) and fades when you switch away. A desktop note sits on your desktop behind your windows; drag it where you like.</p>
+      <p className="small muted" style={{ margin: "0 0 8px" }}>App notes show on a matching window (say “Anki”). Desktop notes sit behind your windows.</p>
       {notes.length === 0 && <div className="empty"><b>No pinned notes yet</b>Pin a reminder to a book, a site, an app or your desktop.</div>}
       <div className="list">
         {notes.map((n) => (

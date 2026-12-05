@@ -14,7 +14,7 @@ import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerR
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { savedSkin, skinPalette, SKINS, SUPPORTER_KEY, wearSkin } from "./skins";
-import { COIN, COIN_EDGE, CROWN, CROWN_AT, CROWN_PIVOT, DIAMOND_WOOD, GEM, GOLD_WOOD, INGOT, PRISM, diamondPerch, goldPerch } from "./regal";
+import { COIN, COIN_EDGE, CROWN, CROWN_AT, CROWN_PIVOT, DIAMOND_LAMP, DIAMOND_WOOD, GEM, GOLD_LAMP, GOLD_WOOD, INGOT, PRISM, diamondPerch, goldPerch } from "./regal";
 import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
@@ -1498,19 +1498,22 @@ function lampState(): "on" | "off" | null {
 
 function paintLamp(on: boolean) {
   const y = SH - PROPS.lamp.length;
+  // Golden and Diamond Kiwi get their own lamp and light colour.
+  const fancy = regal() ? (skinNow === "diamond" ? DIAMOND_LAMP : GOLD_LAMP) : null;
+  const tint = fancy?.glow ?? "255, 214, 120";
   if (on) {
     // A warm pool of light that fades out before the window's edge (no hard cut).
     const cx = LAMP_X + 4.5;
     const cy = y + 4;
     const r = Math.max(4, Math.min(16, cx - 0.5, SW - cx - 0.5, cy - 0.5));
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    glow.addColorStop(0, "rgba(255, 214, 120, 0.26)");
-    glow.addColorStop(0.5, "rgba(255, 214, 120, 0.1)");
-    glow.addColorStop(1, "rgba(255, 214, 120, 0)");
+    glow.addColorStop(0, `rgba(${tint}, ${fancy ? 0.32 : 0.26})`);
+    glow.addColorStop(0.5, `rgba(${tint}, ${fancy ? 0.13 : 0.1})`);
+    glow.addColorStop(1, `rgba(${tint}, 0)`);
     ctx.fillStyle = glow;
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
-  paint(ctx, on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
+  paint(ctx, fancy ? (on ? fancy.on : fancy.off) : on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
   deskKeep.push([LAMP_X, y, PROPS.lamp[0].length, PROPS.lamp.length]);
 }
 

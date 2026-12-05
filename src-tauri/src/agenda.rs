@@ -67,8 +67,12 @@ fn save(items: &[Item]) {
         if let Some(dir) = p.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
+        // Write a copy, then swap it in: a crash mid-write never loses your tasks.
         if let Ok(text) = serde_json::to_string_pretty(items) {
-            let _ = std::fs::write(p, text);
+            let tmp = p.with_extension("json.tmp");
+            if std::fs::write(&tmp, text).is_ok() {
+                let _ = std::fs::rename(&tmp, p);
+            }
         }
     }
 }

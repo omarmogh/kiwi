@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Kiwi",
+        "title": "Kiwiti",
         "url": "index.html",
         "width": 216,
         "height": 180,
@@ -31,7 +31,7 @@
       },
       {
         "label": "spotlight",
-        "title": "Kiwi Spotlight",
+        "title": "Kiwiti Spotlight",
         "url": "index.html#spotlight",
         "width": 680,
         "height": 72,
@@ -63,7 +63,7 @@
       },
       {
         "label": "tools",
-        "title": "Kiwi",
+        "title": "Kiwiti",
         "url": "index.html#tools",
         "width": 480,
         "height": 700,

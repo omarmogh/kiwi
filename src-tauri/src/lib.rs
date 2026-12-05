@@ -482,6 +482,11 @@ fn watch_cursor(app: AppHandle) {
                     geometry[i] = None;
                     continue;
                 }
+                // Show Desktop (Win+D) or a lock can minimize him; he comes straight back.
+                if i == 0 && tick.is_multiple_of(10) && w.is_minimized().unwrap_or(false) {
+                    let _ = w.unminimize();
+                    geometry[i] = None;
+                }
                 // The island moves with him, so it's re-read more often.
                 if geometry[i].is_none() || tick.is_multiple_of(if i == 0 { 10 } else { 4 }) {
                     if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.outer_size(), w.scale_factor()) {

@@ -11,12 +11,16 @@ import { supporterTier } from "../avatar/skins";
 import { deadPalette, flowerOf, FLOWERS, flowerPalette, flowerRows, GARDEN_LOG, LAST_STAGE, readFlower, readGarden } from "../avatar/garden";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
-export type Mode = "pomo" | "watch" | "stats";
+export type Mode = "pomo" | "watch" | "garden" | "stats";
 const MODES: [Mode, string][] = [
   ["pomo", "Pomodoro"],
   ["watch", "Count up"],
+  ["garden", "Garden"],
   ["stats", "Stats"],
 ];
+/** Count up blooms after this long; a Pomodoro blooms when its focus block ends. */
+const WATCH_BLOOM = 25 * 60000;
+const STAGES = ["Seed", "Sprout", "Leaves", "Bud", "Opening", "In bloom"];
 
 export function Productivity({ mode, setMode, ...p }: P & { mode: Mode; setMode: (m: Mode) => void }) {
   const pomoLive = !!p.f?.pomo && p.f.pomo.paused == null;
@@ -34,6 +38,8 @@ export function Productivity({ mode, setMode, ...p }: P & { mode: Mode; setMode:
       <div className="sp" />
       {mode === "pomo" && <Pomodoro {...p} />}
       {mode === "watch" && <Stopwatch {...p} />}
+      {(mode === "pomo" || mode === "watch") && <SeedChip f={p.f} go={() => setMode("garden")} />}
+      {mode === "garden" && <GardenTab f={p.f} />}
       {mode === "stats" && <Stats f={p.f} />}
     </>
   );
@@ -51,7 +57,6 @@ function Stats({ f }: { f: FocusView | null }) {
         <div className="stat"><b className="num">{f.today.pomodoros}</b><span>pomodoros</span></div>
         <div className="stat"><b className="num">{f.streak}<Px id="flame" size={18} /></b><span>day streak</span></div>
       </div>
-      <Garden f={f} />
       <h4>This week · {minutes(week)}</h4>
       <div className="bars">
         {f.week.map(([d, m], i) => (
@@ -70,7 +75,7 @@ function Stats({ f }: { f: FocusView | null }) {
 const RANGES = [["7 days", 7], ["28 days", 28], ["3 months", 91], ["All time", 0]] as const;
 
 /** Every flower Kiwi grew with you, bloomed or withered (like a forest of focus). */
-function Garden({ f }: { f: FocusView }) {
+function Garden({ f }: { f: FocusView | null }) {
   const [range, setRange] = useState(7);
   const [log, setLog] = useState(readGarden);
   useEffect(() => setLog(readGarden()), [f]);
@@ -87,7 +92,7 @@ function Garden({ f }: { f: FocusView }) {
   const when = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return (
     <>
-      <h4>Garden</h4>
+      <h4>Your garden</h4>
       <div className="seg">
         {RANGES.map(([name, d]) => (
           <button key={d} className={range === d ? "on" : ""} onClick={() => setRange(d)}>
@@ -96,7 +101,7 @@ function Garden({ f }: { f: FocusView }) {
         ))}
       </div>
       <div className="garden">
-        {shown.length === 0 && <p>Nothing here yet. Finish a focus timer and Kiwi plants its flower here.</p>}
+        {shown.length === 0 && <p>Nothing here yet. Every timer you finish plants a flower here.</p>}
         {shown.map((g) => (
           <span key={g.t} title={g.dead ? `Withered after ${minutes(g.min)} · ${when(g.t)}` : `${flowerOf(g.flower).name} · ${minutes(g.min)} focused · ${when(g.t)}`}>
             <FlowerArt id={g.flower} dead={g.dead} pot={false} />
@@ -338,7 +343,6 @@ function Pomodoro({ f, set }: P) {
         <input type="checkbox" checked={prefs.auto_start} onChange={(e) => setPrefs({ auto_start: e.target.checked })} />
       </label>
       <p className="ref">Tip: type "&gt; pomodoro" in Spotlight to start one. Changes apply from the next phase.</p>
-      <FlowerPick />
     </>
   );
 }
@@ -410,6 +414,103 @@ function Stopwatch({ f, set }: P) {
   );
 }
 
+/** How far the flower is (0..1) and how it blooms, or null while no focus timer runs. */
+function growing(f: FocusView | null): { p: number; pomo: boolean; live: boolean } | null {
+  const now = Date.now();
+  if (f?.pomo) {
+    if (f.pomo.phase !== "focus") return null;
+    const left = f.pomo.paused ?? f.pomo.ends - now;
+    return { p: Math.min(1, Math.max(0, 1 - left / Math.max(1, f.pomo.length))), pomo: true, live: f.pomo.paused == null };
+  }
+  if (f?.watch) return { p: Math.min(1, (f.watch.paused ?? now - f.watch.start) / WATCH_BLOOM), pomo: false, live: f.watch.paused == null };
+  return null;
+}
+
+/** What the last finished timer grew, if it was in the last few minutes. */
+function lastGrown(f: FocusView | null) {
+  const log = readGarden();
+  const g = log[log.length - 1];
+  return g && !growing(f) && Date.now() - g.t < 10 * 60000 ? g : null;
+}
+
+/** The one line the timers show about the garden: what's planted, how far, and a way in. */
+function SeedChip({ f, go }: { f: FocusView | null; go: () => void }) {
+  const now = growing(f);
+  useTick(1000, !!now?.live);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const on = (e: StorageEvent) => (e.key === GARDEN_LOG || e.key === "kiwi.flower") && bump((n) => n + 1);
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
+  const flower = flowerOf(readFlower());
+  const last = lastGrown(f);
+  const text = now
+    ? now.p >= 1
+      ? `Your ${flower.name.toLowerCase()} bloomed`
+      : `Growing a ${flower.name.toLowerCase()} · ${Math.floor(now.p * 100)}%`
+    : last
+      ? last.dead
+        ? `Your ${flowerOf(last.flower).name.toLowerCase()} withered`
+        : `Your ${flowerOf(last.flower).name.toLowerCase()} bloomed`
+      : `Start and Kiwi plants a ${flower.name.toLowerCase()}`;
+  return (
+    <button className={`seedchip ${last?.dead && !now ? "dead" : ""}`} onClick={go} title="Open the garden">
+      <FlowerArt id={last && !now ? last.flower : flower.id} dead={!now && !!last?.dead} stage={now ? stageOf(now.p) : last ? undefined : 0} pot={false} />
+      <span>{text}</span>
+      {now && now.p < 1 && <i style={{ width: `${now.p * 100}%` }} />}
+      <b>Garden ›</b>
+    </button>
+  );
+}
+
+const stageOf = (p: number) => [0.1, 0.3, 0.55, 0.8, 0.97].filter((t) => p >= t).length;
+
+/** The garden: the pot growing now, which flower to grow next, and everything grown so far. */
+function GardenTab({ f }: { f: FocusView | null }) {
+  const now = growing(f);
+  useTick(1000, !!now?.live);
+  const flower = flowerOf(readFlower());
+  const last = lastGrown(f);
+  const stage = now ? stageOf(now.p) : 0;
+  return (
+    <>
+      <div className={`potcard ${!now && last?.dead ? "dead" : ""}`}>
+        <div className="pot">
+          {now ? <FlowerArt id={flower.id} stage={stage} /> : last ? <FlowerArt id={last.flower} dead={last.dead} /> : <FlowerArt id={flower.id} stage={-1} />}
+        </div>
+        <div className="potinfo">
+          {now ? (
+            <>
+              <b>{now.p >= 1 ? `Your ${flower.name.toLowerCase()} bloomed` : `${flower.name} · ${STAGES[stage]}`}</b>
+              <div className="grow"><i style={{ width: `${now.p * 100}%` }} /></div>
+              <span>
+                {now.p >= 1
+                  ? "It's in your garden. Keep going if you like."
+                  : now.pomo
+                    ? "Blooms when this focus block ends. Stop early and it withers."
+                    : `Blooms at 25 min (${Math.ceil(((1 - now.p) * WATCH_BLOOM) / 60000)} to go). Stop before that and it withers.`}
+              </span>
+            </>
+          ) : last ? (
+            <>
+              <b>{last.dead ? `Your ${flowerOf(last.flower).name.toLowerCase()} withered` : `Your ${flowerOf(last.flower).name.toLowerCase()} bloomed`}</b>
+              <span>{last.dead ? `The timer stopped after ${minutes(last.min)}. Kiwi kept it in the garden. Try again?` : `${minutes(last.min)} of focus, now in your garden below.`}</span>
+            </>
+          ) : (
+            <>
+              <b>An empty pot</b>
+              <span>Start a Pomodoro or Count up and Kiwi plants your {flower.name.toLowerCase()} beside him. Finish to see it bloom. Stop early and it withers.</span>
+            </>
+          )}
+        </div>
+      </div>
+      <FlowerPick />
+      <Garden f={f} />
+    </>
+  );
+}
+
 /** Which flower Kiwi grows beside him while a focus timer runs. */
 function FlowerPick() {
   const [pick, setPick] = useState(readFlower);
@@ -422,8 +523,7 @@ function FlowerPick() {
   };
   return (
     <>
-      <h4>Kiwi's garden</h4>
-      <p className="ref">While a timer runs, Kiwi plants this beside him, then waters and feeds it before each growth stage. It blooms as the focus block ends (the Count up timer takes 25 minutes).</p>
+      <h4>Next to plant</h4>
       <div className="flowers">
         {FLOWERS.filter((f) => supporterTier() >= (f.need ?? 0)).map((f) => (
           <button key={f.id} className={pick === f.id ? "on" : ""} onClick={() => choose(f.id)} title={`Grow a ${f.name.toLowerCase()}`}>
@@ -436,15 +536,15 @@ function FlowerPick() {
   );
 }
 
-function FlowerArt({ id, dead = false, pot = true }: { id: string; dead?: boolean; pot?: boolean }) {
+function FlowerArt({ id, dead = false, pot = true, stage }: { id: string; dead?: boolean; pot?: boolean; stage?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const rows = flowerRows(id, dead ? 4 : LAST_STAGE, pot, dead);
+  const rows = flowerRows(id, stage ?? (dead ? 4 : LAST_STAGE), pot, dead);
   const h = pot ? 32 : rows.length;
   useEffect(() => {
     const g = ref.current?.getContext("2d");
     if (!g) return;
     g.clearRect(0, 0, 13, h);
     paint(g, rows, 0, h - rows.length, false, dead ? deadPalette(id) : flowerPalette(id));
-  }, [id, dead, pot]);
+  }, [id, dead, pot, stage]);
   return <canvas ref={ref} width={13} height={h} style={pot ? undefined : { width: 39, height: h * 3 }} />;
 }

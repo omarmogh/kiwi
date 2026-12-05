@@ -1584,7 +1584,7 @@ function trackSprint(v: FocusV | null) {
 function endSprint() {
   const s = sprint!;
   sprint = null;
-  if (s.done || s.min < 1) return; // already counted, or just a slip of the finger
+  if (s.done || s.min < 0.25) return; // already counted, or a slip of the finger (under 15 s)
   const bloomed = s.p >= 0.95 || s.left < 8000;
   lastBloomed = bloomed;
   addGrown({ t: Date.now(), flower: s.flower, min: Math.round(bloomed && s.kind === "pomo" ? s.min / s.p : s.min), dead: !bloomed });

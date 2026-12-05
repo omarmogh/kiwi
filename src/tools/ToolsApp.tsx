@@ -684,7 +684,7 @@ function Customize({ order, hidden, save, done }: { order: Tab[]; hidden: string
         <button className="btn ghost" onClick={() => save(LAYOUT)}>Reset</button>
         <button className="btn pri" onClick={done}>Done</button>
       </div>
-      <p className="ref">Tick the tools you want and drag ⠿ to reorder. You can also drag tiles and shelf chips straight in the toolbox. Hidden tools still open from Spotlight.</p>
+      <p className="ref">Tick tools to show them, drag ⠿ to reorder. Hidden tools still open from Spotlight.</p>
       <div className="custom" ref={list}>
         {shown.map((id) => row(id, true))}
       </div>

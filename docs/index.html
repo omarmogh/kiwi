@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kiwi, a little green bird for your Windows desktop</title>
-<meta name="description" content="Kiwi is a tiny pixel bird who lives on your Windows desktop: a pet with a full study toolbox, a focus garden, Spotlight search and a PDF reader. Free, light, offline and private.">
-<meta property="og:title" content="Meet Kiwi">
+<title>Kiwiti - Your desk buddy</title>
+<meta name="description" content="Kiwiti is your desk buddy: Kiwi, a tiny pixel bird who lives on your Windows desktop, with a pet with a full study toolbox, a focus garden, Spotlight search and a PDF reader. Free, light, offline and private.">
+<meta property="og:title" content="Kiwiti - Your desk buddy">
 <meta property="og:description" content="A little green bird for your desktop. Made by a med student, inspired by a real green bird. Free for Windows.">
 <meta property="og:image" content="img/look-green.png">
 <link rel="icon" href="img/rest.png">
@@ -234,7 +234,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 
 <nav>
   <div class="wrap">
-    <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwi</a>
+    <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwiti</a>
     <div class="links">
       <a href="#play">Play</a>
       <a href="#story">Story</a>
@@ -250,11 +250,11 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 <header class="hero" id="top">
   <div class="wrap">
     <div>
-      <div class="kick">Free for Windows</div>
+      <div class="kick">Kiwiti · Your desk buddy</div>
       <h1>Meet <em>Kiwi.</em></h1>
       <p class="lede">A little green bird who lives in the corner of your screen. He keeps you company, keeps you focused, and never gets in your way.</p>
       <div class="row">
-        <a class="btn" href="#download"><img class="px" src="img/happy.png" alt=""> Download Kiwi</a>
+        <a class="btn" href="#download"><img class="px" src="img/happy.png" alt=""> Download Kiwiti</a>
         <a class="btn ghost" href="#play">Play with him</a>
       </div>
       <p class="small">Windows 10 and 11 · Free · Works offline · No account</p>
@@ -426,8 +426,8 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 
 <footer>
   <div class="wrap">
-    <span>Kiwi is free and made by a med student. <a href="https://ko-fi.com/kiwiti" target="_blank" rel="noopener">Support Kiwi</a></span>
-    <span><a href="#" id="all-releases">Release notes</a> · <a href="#" id="src-link">Source on GitHub</a></span>
+    <span>© 2026 Kiwiti. Free, made by a med student. <a href="https://ko-fi.com/kiwiti" target="_blank" rel="noopener">Support Kiwiti</a></span>
+    <span><a href="#" id="all-releases">Release notes</a> · <a href="legal.html">Terms and privacy</a></span>
   </div>
 </footer>
 
@@ -436,7 +436,6 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "omarmogh";
 const repo = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "kiwi") : "kiwi";
 const repoUrl = `https://github.com/${owner}/${repo}`;
-document.getElementById("src-link").href = repoUrl;
 document.getElementById("all-releases").href = repoUrl + "/releases";
 
 // Download button: newest installer from GitHub Releases.

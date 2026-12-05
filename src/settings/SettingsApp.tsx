@@ -89,7 +89,7 @@ function KiwiPage({ st, set }: P) {
   return (
     <>
       <Card title="On your desk">
-        <Row title="Theme" desc="Light or dark for every Kiwi window: Settings, the toolbox, Spotlight, the reader and pins. System follows Windows.">
+        <Row title="Theme" desc="System follows Windows.">
           <select value={st.theme} onChange={(e) => set("theme", e.target.value as Settings["theme"])}>
             <option value="system">System</option>
             <option value="light">Light</option>
@@ -99,22 +99,22 @@ function KiwiPage({ st, set }: P) {
         <Row title="Size">
           <Slider value={st.avatarScale} min={0.6} max={2} step={0.1} set={(v) => set("avatarScale", v)} fmt={(v) => `${Math.round(v * 100)}%`} />
         </Row>
-        <Row title="Where he lives" desc={st.spotFree ? "Drag him anywhere and he stays. Drop him near the bottom and he lands on the taskbar." : "On the taskbar, in the bottom corner nearest to where you drop him."}>
+        <Row title="Where he lives" desc={st.spotFree ? "Anywhere you drop him." : "On the taskbar, nearest corner."}>
           <select value={st.spotFree ? "free" : "corner"} onChange={(e) => set("spotFree", e.target.value === "free")}>
             <option value="corner">Bottom corners</option>
             <option value="free">Wherever I drop him</option>
           </select>
         </Row>
-        <Row title="Desk life" desc="He reads, naps, perches and plays quietly when you're not talking to him.">
+        <Row title="Desk life" desc="He reads, naps and plays on his own.">
           <Switch on={st.deskLife} set={(v) => set("deskLife", v)} />
         </Row>
-        <Row title="Dance to new songs" desc="A few seconds of bopping when the track changes.">
+        <Row title="Dance to new songs" desc="When the song changes.">
           <Switch on={st.musicDance} set={(v) => set("musicDance", v)} />
         </Row>
-        <Row title="Live island" desc="Timers, Pomodoro and the song playing, right next to him.">
+        <Row title="Live island" desc="Timers and music beside him.">
           <Switch on={st.island} set={(v) => set("island", v)} />
         </Row>
-        <Row title="Progress thread" desc="A thin glowing line along the very top of the screen for the Pomodoro or next timer. Blocks nothing.">
+        <Row title="Progress thread" desc="A thin line at the top of the screen.">
           <Switch on={st.progressThread} set={(v) => set("progressThread", v)} />
         </Row>
       </Card>
@@ -146,7 +146,7 @@ function SoundStyleRow() {
     if (v !== "mute") tap();
   };
   return (
-    <Row title="Sound style" desc="Cozy: everything. Minimal: just a soft tap for ticked tasks, a warm chord when a focus round ends, a chirp for a new best streak. Mute: none of these (alarms still ring).">
+    <Row title="Sound style" desc="Alarms always ring.">
       <span className="seg">
         {SOUND_STYLES.map(([id, name]) => (
           <button key={id} className={style === id ? "on" : ""} onClick={() => pick(id)}>{name}</button>
@@ -178,7 +178,7 @@ function CarePage({ st, set, setMany }: P & { setMany: (p: Partial<Settings>) =>
         </Row>
       </Card>
       <Card title="Where you are">
-        <Row title={<><Px id="home" size={18} /> City</>} desc="For the weather, sunset and prayer times (Prayers in the toolbox). Pick the nearest one.">
+        <Row title={<><Px id="home" size={18} /> City</>} desc="For weather, sunset and prayer times.">
           <span className="place">
             <select value={land} onChange={(e) => setLand(e.target.value)}>
               <option value="">Country…</option>
@@ -220,12 +220,12 @@ export function Prayers() {
         </div>
       )}
       <Card title="Prayer times">
-        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "When each prayer's time starts, and 15 minutes before it runs out." : <>Pick your city first in <b>Settings, Wellbeing</b>.</>}>
+        <Row title={<><Px id="moon" size={18} /> Remind me</>} desc={st.place ? "At each prayer, and 15 min before it ends." : <>Pick your city first in <b>Settings, Wellbeing</b>.</>}>
           <Switch on={st.prayer && !!st.place} set={(v) => set("prayer", v)} disabled={!st.place} />
         </Row>
         {st.place && (
           <>
-            <Row title="Calculation" desc="Who sets the times. Auto follows your country's own authority.">
+            <Row title="Calculation" desc="Auto uses your country's method.">
               <select value={st.prayerMethod} onChange={(e) => set("prayerMethod", e.target.value)}>
                 <option value="auto">Auto: {METHODS[countryMethod(st.place.country)].name}</option>
                 {(Object.keys(METHODS) as MethodId[]).map((m) => <option key={m} value={m}>{METHODS[m].name}</option>)}
@@ -288,7 +288,7 @@ function KeysPage({ st, set }: P) {
         {st.snipHotkey === "PrintScreen" && <PrtScNote />}
       </Card>
       <Card title="Clicking Kiwi">
-        <Row title="Held key" desc="With this key held: hovering shows your favourite tools, a click opens Spotlight, a long press opens the toolbox.">
+        <Row title="Held key" desc="Hold it: hover for tools, click for Spotlight, long-press for the toolbox.">
           <select value={st.clickModifier} onChange={(e) => set("clickModifier", e.target.value as Settings["clickModifier"])}>
             <option value="ctrl">Ctrl</option>
             <option value="alt">Alt</option>
@@ -374,17 +374,17 @@ function SpotPage({ st, set }: P) {
   return (
     <>
       <Card>
-        <Row title="Google suggestions" desc="Suggestions as you type. What you type is sent to Google.">
+        <Row title="Google suggestions" desc="What you type is sent to Google.">
           <Switch on={st.spotlightWeb} set={(v) => set("spotlightWeb", v)} />
         </Row>
-        <Row title="Web results" desc="What the panel beside Spotlight shows when you search the web. Google and Bing show their real page (AI overview, Images, Videos tabs) and use a bit more memory while open.">
+        <Row title="Web results" desc="Shown beside Spotlight.">
           <select value={st.webEngine} onChange={(e) => set("webEngine", e.target.value as typeof st.webEngine)}>
             <option value="kiwi">Kiwi (light, Wikipedia + web)</option>
             <option value="google">Google</option>
             <option value="bing">Bing</option>
           </select>
         </Row>
-        <Row title="Dictionary" desc="Type a word, or “define word”. Online it uses Wiktionary (free) and keeps every word you look up; offline it uses WordNet, about 10 MB, downloaded once.">
+        <Row title="Dictionary" desc="Online: Wiktionary. Offline: WordNet (10 MB, once).">
           <button className="btn" disabled={!inTauri || dict === "busy" || dict === "ok"} onClick={warm}>
             {dict === "busy" ? "Getting it…" : dict === "ok" ? "Ready" : "Get it now"}
           </button>
@@ -418,7 +418,7 @@ function LibraryPage() {
   }, []);
   return (
     <Card title="Search inside your books">
-      <p className="hint">Spotlight finds any PDF by its name on its own. Books you add here also get every page read and indexed, so typing a word or phrase finds the exact page it's on (and “peek guyton 143” works). Best for textbooks you study from.</p>
+      <p className="hint">Add a book and Spotlight finds the exact page for any word in it.</p>
       {books.length === 0 && <p className="hint">No books yet. PDF, EPUB, TXT and MD all work.</p>}
       <ul className="books">
         {books.map((b) => (
@@ -444,7 +444,7 @@ function LibraryPage() {
 function PhonePage({ st, set }: P) {
   return (
     <Card>
-      <Row title="Phone holder" desc="Always-on widgets on your phone that control this laptop; Kiwi can hop over to it. Only phones on your Wi-Fi with the pairing code can connect.">
+      <Row title="Phone holder" desc="Control this laptop from your phone, on the same Wi-Fi.">
         <Switch on={st.phone} set={(v) => set("phone", v)} />
       </Row>
       <PhonePairing enabled={st.phone} />
@@ -457,7 +457,7 @@ function AboutPage() {
     <>
       <Updates />
       <Card title="Privacy">
-        <p className="hint">Kiwi has no account and no AI (a supporter code is checked on this computer; when online, Kiwi sends the code and a scrambled id of this computer, nothing else, so it works on one computer at a time). Settings, notes, cards and your library stay in this computer's app folders. The only things that go online are Google suggestions (if on), the weather city, Google Lens when you ask for it, and the one-time dictionary download.</p>
+        <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, Google Lens when you ask, the dictionary download, and a supporter code check. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html" })}>Terms and privacy</button></p>
       </Card>
     </>
   );

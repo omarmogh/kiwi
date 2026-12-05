@@ -74,3 +74,17 @@ export const GEM = [".B.", "BEC", ".K."];
 
 /** Prism colours Diamond Kiwi's sparkles and shine cycle through. */
 export const PRISM = ["#9be7ff", "#ffb3f0", "#c8ffb0", "#fff3a0", "#c9b6ff"];
+
+// ---- their desk lamps (same 9 x 9 footprint as the plain one)
+/** Golden: a brass dome lamp with a finial, a slim stem and a stepped base. */
+export const GOLD_LAMP = {
+  on: ["....o....", "...oJo...", "..oJJjo..", ".oJjjjjo.", "oQQQQQQQo", "...WeW...", "....Q....", "...oJo...", ".oQJjjQo."],
+  off: ["....o....", "...ojo...", "..ojjjo..", ".ojjjjjo.", "oQQQQQQQo", "....o....", "....Q....", "...ojo...", ".oQjjjQo."],
+  glow: "255, 210, 90",
+};
+/** Diamond: a faceted crystal shade on a gem stem, with a sparkle on top. */
+export const DIAMOND_LAMP = {
+  on: ["....E....", "...oBo...", "..oBCBo..", ".oBCBCKo.", "oKKKKKKKo", "...WBW...", "....K....", "...oCo...", ".oKBCBKo."],
+  off: ["....o....", "...oCo...", "..oCKCo..", ".oCKCKKo.", "oKKKKKKKo", "....o....", "....K....", "...oCo...", ".oKCKCKo."],
+  glow: "170, 225, 255",
+};

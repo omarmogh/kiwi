@@ -302,7 +302,7 @@ export function Clarifier() {
     });
   return (
     <>
-      <p className="small muted">Makes a quiet, boomy or hissy lecture recording easier to follow: cuts rumble and hum, lifts voices, evens the volume and turns down the room between sentences. All on this laptop.</p>
+      <p className="small muted">Cleans up a lecture recording: less hum, clearer voices, even volume. Runs on this laptop.</p>
       <div className="row wrap">
         <Seg value={rate} set={setRate} opts={[["16000", "Voice (smaller file)"], ["24000", "Clearer (bigger)"]]} />
         <label className="small"><input type="checkbox" checked={gate} onChange={(e) => setGate(e.target.checked)} /> quiet the gaps</label>

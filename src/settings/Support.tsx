@@ -106,7 +106,7 @@ export function SupportPage({ say }: { say: Say }) {
         <p className="hint">
           {me.tier
             ? "You're keeping Kiwi free for everyone. Pick your look below."
-            : "Kiwi is free and made by one person. Chip in to keep him going, and he'll dress up for you."}
+            : "Kiwiti is free. Donate to support it and unlock a look as a thank-you."}
         </p>
         <div className="looks">
           {LOOKS.map(([lid, need, price, what]) => {
@@ -121,7 +121,7 @@ export function SupportPage({ say }: { say: Say }) {
             );
           })}
         </div>
-        <p className="hint small">Every donation from $1 also grows the Heartbloom flower in Focus. Donations add up.</p>
+        <p className="hint small">Any donation from $1 also unlocks the Heartbloom flower. Donations add up.</p>
       </Card>
       {me.tier < 4 && (
         <Card title="How to unlock">
@@ -129,8 +129,8 @@ export function SupportPage({ say }: { say: Say }) {
             <li>
               Click <b>Donate</b>. It copies your Kiwi ID{id && <> (<code className="kiwi-id">{id}</code>)</>} and opens Ko-fi.
             </li>
-            <li>Paste the ID into the message box, then pay.</li>
-            <li>Your look unlocks here within a minute, and we email you your code to keep.</li>
+            <li>On Ko-fi, type the amount, paste the ID in the message box, and pay.</li>
+            <li>Your look unlocks here within a minute. Your code arrives by email.</li>
           </ol>
           <div className="cta">
             <button className="primary big" onClick={() => donate()}>Donate on Ko-fi</button>
@@ -152,7 +152,7 @@ export function SupportPage({ say }: { say: Say }) {
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
           <button className="primary" disabled={busy || !email.includes("@") || code.trim().length < 20} onClick={unlock}>Unlock</button>
         </div>
-        <p className="hint small">A code works on one computer at a time and can move once every 30 days. Changed your mind? Refunds within 7 days: reply to your thank-you email.</p>
+        <p className="hint small">One computer at a time; it can move every 30 days. Refunds within 7 days: reply to your email. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html#donations" })}>Donation terms</button></p>
       </Card>
     </>
   );

@@ -75,7 +75,17 @@ struct State {
     heat: Vec<f64>,
     /// Flashcards answered by weekday x hour.
     cards: Vec<u32>,
+    /// Last time the clock thread ran (UTC ms). A jump past this means the
+    /// computer slept or Kiwi was closed: running timers skip that gap.
+    seen: i64,
+    /// Data repairs already applied (1: impossible days from sleep, Dec 2026).
+    fixed: u32,
 }
+
+/// Longer than this between ticks and the computer was asleep (or Kiwi closed).
+const GAP_MS: i64 = 15_000;
+/// Nobody focuses this long in one go: anything above is a clock glitch.
+const MAX_CREDIT_MS: i64 = 16 * 3_600_000;
 
 /// When in the week you actually get work done.
 #[derive(Clone, Serialize)]
@@ -134,9 +144,11 @@ pub fn init(app: &AppHandle) {
         }
         let _ = PATH.set(path);
     }
+    repair(&mut st);
     *STATE.lock().unwrap() = Some(st);
     let _ = APP.set(app.clone());
     thread::spawn(|| loop {
+        skip_gap();
         tick();
         thread::sleep(Duration::from_secs(1));
     });
@@ -153,8 +165,12 @@ fn save(st: &State) {
         if let Some(dir) = p.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
+        // Write a copy, then swap it in: a crash mid-write never loses the file.
         if let Ok(text) = serde_json::to_string_pretty(st) {
-            let _ = std::fs::write(p, text);
+            let tmp = p.with_extension("json.tmp");
+            if std::fs::write(&tmp, text).is_ok() {
+                let _ = std::fs::rename(&tmp, p);
+            }
         }
     }
 }
@@ -170,14 +186,88 @@ fn day_key(ms: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Adds `ms` of focus that ended now, spread back over the hours (and days)
+/// it really happened in, so a session past midnight lands on both days.
 fn credit(st: &mut State, ms: i64, pomodoro: bool) {
     let now = sys::now_ms();
     st.heat.resize(168, 0.0);
-    st.heat[slot(now)] += ms as f64 / 60_000.0;
-    let d = st.days.entry(day_key(now)).or_default();
-    d.minutes += ms as f64 / 60_000.0;
+    let mut left = ms.clamp(0, MAX_CREDIT_MS);
+    let mut end = now;
     if pomodoro {
-        d.pomodoros += 1;
+        st.days.entry(day_key(now)).or_default().pomodoros += 1;
+    }
+    while left > 0 {
+        // Start of the hour `end - 1` falls in (time zones are whole or half hours).
+        let (.., min, _) = sys::local_parts(end - 1);
+        let into = ((end - 1).rem_euclid(60_000) + min as i64 * 60_000 + 1).min(3_600_000);
+        let part = left.min(into);
+        let at = end - 1;
+        st.heat[slot(at)] += part as f64 / 60_000.0;
+        st.days.entry(day_key(at)).or_default().minutes += part as f64 / 60_000.0;
+        left -= part;
+        end -= part;
+    }
+}
+
+/// Sleep, hibernate or Kiwi being closed must not count as focus: a running
+/// Pomodoro or stopwatch picks up where it was when the computer went quiet.
+fn skip_gap() {
+    let now = sys::now_ms();
+    let moved = with(|st| {
+        let gap = if st.seen > 0 { now - st.seen - 1_000 } else { 0 };
+        st.seen = now;
+        if gap < GAP_MS {
+            // While a timer runs, keep `seen` on disk fresh so a crash or
+            // shutdown is measured from about when it happened.
+            let running = st.pomo.as_ref().is_some_and(|p| p.paused.is_none()) || st.watch.as_ref().is_some_and(|w| w.paused.is_none());
+            if running && now.div_euclid(1000) % 20 == 0 {
+                save(st);
+            }
+            return false;
+        }
+        let mut moved = false;
+        if let Some(p) = st.pomo.as_mut().filter(|p| p.paused.is_none()) {
+            p.ends += gap;
+            moved = true;
+        }
+        if let Some(w) = st.watch.as_mut().filter(|w| w.paused.is_none()) {
+            w.start += gap;
+            moved = true;
+        }
+        save(st);
+        moved
+    });
+    if moved {
+        changed();
+    }
+}
+
+/// One-off fixes for numbers saved by older versions.
+fn repair(st: &mut State) {
+    if st.fixed < 1 {
+        // Before 0.5.1 a stopwatch left running through a night's sleep could
+        // credit days of "focus" to one day. Those days can't be true: drop them,
+        // and take the same amount back out of the hour they were credited to.
+        st.heat.resize(168, 0.0);
+        for d in st.days.values_mut() {
+            if d.minutes > 16.0 * 60.0 {
+                d.minutes = 0.0;
+            }
+        }
+        let mut sorted: Vec<f64> = st.heat.iter().copied().filter(|v| *v > 0.0).collect();
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let typical = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
+        for v in st.heat.iter_mut() {
+            if *v > 16.0 * 60.0 {
+                *v = typical;
+            }
+        }
+        st.fixed = 1;
+        save(st);
+    }
+    // Time the app was closed doesn't count either.
+    if st.seen == 0 {
+        st.seen = sys::now_ms();
     }
 }
 
@@ -444,4 +534,33 @@ pub fn focus_heat() -> Heat {
         cards.resize(168, 0);
         Heat { focus, cards }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn credit_is_exact_and_capped() {
+        let mut st = State::default();
+        credit(&mut st, 150 * 60_000, true); // 2.5 h, spread over 3 or 4 hours
+        let days: f64 = st.days.values().map(|d| d.minutes).sum();
+        let heat: f64 = st.heat.iter().sum();
+        assert!((days - 150.0).abs() < 1e-6 && (heat - 150.0).abs() < 1e-6);
+        assert!(st.heat.iter().all(|v| *v <= 60.0 + 1e-6));
+        let mut st = State::default();
+        credit(&mut st, 78 * 3_600_000, false); // a glitch can't add 78 h
+        let days: f64 = st.days.values().map(|d| d.minutes).sum();
+        assert!((days - 16.0 * 60.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn repair_drops_impossible_days() {
+        let mut st = State::default();
+        st.days.insert("2026-12-02".into(), Day { minutes: 78.0 * 60.0, pomodoros: 0 });
+        st.days.insert("2026-12-03".into(), Day { minutes: 90.0, pomodoros: 2 });
+        repair(&mut st);
+        assert_eq!(st.days["2026-12-02"].minutes, 0.0);
+        assert_eq!(st.days["2026-12-03"].minutes, 90.0);
+    }
 }

@@ -443,7 +443,7 @@ pub fn open(app: &AppHandle, file: Option<(String, i64)>) {
             Some(w) => w,
             None => {
                 let built = WebviewWindowBuilder::new(&app, "reader", WebviewUrl::App("index.html#reader".into()))
-                    .title("Kiwi Reader")
+                    .title("Kiwiti Reader")
                     .inner_size(1180.0, 860.0)
                     .min_inner_size(520.0, 420.0)
                     .center()

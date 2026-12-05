@@ -51,11 +51,19 @@ for x in range(0,164,12): rect(sb,x,252,4,4,hx("#5fbf45")); rect(sb,x,250,4,2,IN
 for x in range(6,164,16): rect(sb,x,276+(x%3)*8,4,4,EDGE)
 # Kiwi waving, scale 5 (120px), feet on the grass
 sprite(sb,WAVE,18,256-21*5,5)
-# bubble "HI! I'M KIWI"
-l1,l2="HI!","I'M KIWI"
-bubble(sb,10,40,144,62,70)
-text(sb,l1,10+(144-textw(l1,3))//2,50,3,INK)
-text(sb,l2,10+(144-textw(l2,3))//2,76,3,hx("#3f9a36"))
+# Brand on top, then a speech bubble in a clean font (no hand-drawn letters).
+from PIL import ImageDraw, ImageFont
+F="C:/Windows/Fonts/"
+def font(name,size):
+    try: return ImageFont.truetype(F+name,size)
+    except OSError: return ImageFont.load_default()
+d=ImageDraw.Draw(sb)
+def centre(t,y,f,c):
+    w=d.textlength(t,font=f); d.text(((164-w)/2,y),t,font=f,fill=c)
+centre("Kiwiti",10,font("segoeuib.ttf",30),hx("#3f9a36"))
+centre("Your desk buddy",50,font("segoeuib.ttf",13),INK)
+bubble(sb,22,84,120,40,70)
+centre("Hi! I'm Kiwi.",93,font("segoeuib.ttf",15),INK)
 sb.save(out+"/installer-sidebar.bmp")
 # ---- header 150x57: Kiwi peeking up from the bottom-right edge
 hd=paper(150,57)

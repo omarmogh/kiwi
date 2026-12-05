@@ -32,6 +32,7 @@ export const COMMANDS: Command[] = [
   { title: "Night light on / off", sub: "Warm tint over bright pages", cmd: "night_toggle", words: "night light curtain warm kelvin sepia amber dim dark tint reading eyes" },
   tool("focus", "Productivity", "Pomodoro, count up, stats", "productivity tools toolbox"),
   tool("stats", "Focus stats", "Today, this week, streak", "stats statistics streak today week"),
+  tool("garden", "Garden", "Every flower you grew while focusing", "garden flowers plant grow bloom forest"),
   tool("timer", "Timers", "Toolbox", "timers"),
   tool("tasks", "Tasks", "Toolbox", "tasks todo to-do"),
   tool("cards", "Flashcards", "Toolbox", "cards flashcards anki review"),

@@ -50,7 +50,7 @@ const TABS = TOOL_TABS;
 type Tab = (typeof TABS)[number][0];
 const isTab = (t: string): t is Tab => TABS.some((x) => x[0] === t);
 /** Old tab ids that now live inside another tool. */
-const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], pomo: ["focus", "pomo"] };
+const ALIAS: Record<string, [Tab, Mode?]> = { watch: ["focus", "watch"], stats: ["focus", "stats"], garden: ["focus", "garden"], pomo: ["focus", "pomo"] };
 
 /** `v` 3: the short starter set (DEFAULT_TOOLS) shows, the rest waits behind +. */
 type Layout = { order: string[]; hidden: string[]; cats?: string[]; v?: number };
@@ -148,7 +148,7 @@ const remember = (key: string, v: string) => {
     localStorage.setItem(key, v);
   } catch {}
 };
-const isMode = (m: string): m is Mode => m === "pomo" || m === "watch" || m === "stats";
+const isMode = (m: string): m is Mode => m === "pomo" || m === "watch" || m === "garden" || m === "stats";
 type View = "tools" | "settings";
 const isView = (v: string): v is View => v === "tools" || v === "settings";
 

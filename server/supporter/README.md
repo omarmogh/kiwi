@@ -99,3 +99,17 @@ Then `node scripts/donors.mjs` with `list`, `give <email> <ID>`,
 `refund <tx>` or `note <tx> <text>`. Refunds: Ko-fi leaves them to the creator
 (full refund on Ko-fi for up to 180 days). Kiwi's policy is 7 days; refund the
 money on Ko-fi, then run `refund` to take the look back.
+
+## Google Sheet ("Kiwi donors")
+
+The mailer script (`mailer.gs`) also keeps a Google Sheet in the Kiwi account:
+a Summary tab (users, money in, refunds, costs, emails, what needs a look, free
+limits), every donation, and a Costs tab that is yours to edit. The Worker
+sends it everything after each donation, refund or note, and every hour.
+
+After changing `mailer.gs`: paste it into the Apps Script editor, save, then
+Deploy > Manage deployments > pencil > Version: New version > Deploy (the URL
+stays the same), and allow access to Google Sheets when asked. Then fill the
+sheet right away with:
+
+    node scripts/donors.mjs sync

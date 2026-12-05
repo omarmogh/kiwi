@@ -127,12 +127,39 @@ const TIER_NAMES = ["", "Supporter", "Silver Kiwi", "Golden Kiwi", "Diamond Kiwi
 
 /** Emails the donor their code (only if the mailer is set up). */
 async function mail(env, to, tier, code) {
-  if (!env.MAIL_URL || !env.MAIL_SECRET) return;
-  await fetch(env.MAIL_URL, {
+  if (!env.MAIL_URL || !env.MAIL_SECRET) return "mailer not set up";
+  const r = await fetch(env.MAIL_URL, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ secret: env.MAIL_SECRET, to, tier, name: TIER_NAMES[tier], code }),
-  }).catch(() => {});
+  }).catch(() => null);
+  return r && (await r.text()).trim() === "ok" ? "sent" : "failed";
+}
+
+/**
+ * Mirrors everything into the Google Sheet (the mailer's Apps Script writes it):
+ * every donation, and counts of users and codes. After each donation, refund,
+ * hand-given ID or note, and every hour (the cron in wrangler.toml).
+ */
+async function sync(env) {
+  if (!env.MAIL_URL || !env.MAIL_SECRET || !env.DB) return "not set up";
+  const n = async (q, ...b) => (await env.DB.prepare(q).bind(...b).first())?.n ?? 0;
+  const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const { results: donations } = await env.DB.prepare("SELECT * FROM donations ORDER BY at DESC").all();
+  const stats = {
+    users: await n("SELECT COUNT(*) n FROM installs"),
+    active7: await n("SELECT COUNT(*) n FROM installs WHERE last_seen >= ?", ago(7).slice(0, 10)),
+    new7: await n("SELECT COUNT(*) n FROM installs WHERE first_seen >= ?", ago(7)),
+    new1: await n("SELECT COUNT(*) n FROM installs WHERE first_seen >= ?", ago(1)),
+    codes: await n("SELECT COUNT(*) n FROM codes"),
+    revoked: await n("SELECT COUNT(*) n FROM codes WHERE revoked = 1"),
+  };
+  const r = await fetch(env.MAIL_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: env.MAIL_SECRET, action: "sync", donations, stats }),
+  }).catch(() => null);
+  return r ? (await r.text()).trim() : "unreachable";
 }
 
 async function kofi(req, env, ctx) {
@@ -145,24 +172,28 @@ async function kofi(req, env, ctx) {
   if (!env.KOFI_TOKEN || d?.verification_token !== env.KOFI_TOKEN) return json({ error: "forbidden" }, 403);
   const tx = String(d.kofi_transaction_id ?? d.message_id ?? "");
   if (tx && (await env.SEATS.get("tx:" + tx))) return json({ ok: true, repeat: true });
-  const log = (id, tier) =>
+  const key = tx || crypto.randomUUID();
+  const log = (id, tier, mailed) =>
     env.DB?.prepare(
-      "INSERT INTO donations (tx, at, kiwi_id, email, name, amount, currency, message, type, tier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+      "INSERT INTO donations (tx, at, kiwi_id, email, name, amount, currency, message, type, tier, mailed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
     )
-      .bind(tx || crypto.randomUUID(), d.timestamp || now(), id, String(d.email ?? "").trim().toLowerCase() || null, d.from_name ?? null, Number(d.amount) || 0, d.currency ?? null, d.message ?? null, d.type ?? null, tier)
+      .bind(key, d.timestamp || now(), id, String(d.email ?? "").trim().toLowerCase() || null, d.from_name ?? null, Number(d.amount) || 0, d.currency ?? null, d.message ?? null, d.type ?? null, tier, mailed)
       .run();
   const email = String(d.email ?? "").trim().toLowerCase();
   const amount = Number(d.amount) || 0;
   const m = String(d.message ?? "").toUpperCase().match(/\b([2-9A-HJ-NP-Z]{4})-?([2-9A-HJ-NP-Z]{4})\b/);
   if (tx) await env.SEATS.put("tx:" + tx, "1");
   if (!email.includes("@")) {
-    await log(m ? m[1] + m[2] : null, null);
+    await log(m ? m[1] + m[2] : null, null, "no email given");
+    ctx.waitUntil(sync(env));
     return json({ ok: true, id: null });
   }
   // The donor's own total (by email), and this computer's (by Kiwi ID).
   const mine = (await env.SEATS.get("em:" + email, "json")) ?? { usd: 0, tier: 0 };
   mine.usd += amount;
-  const id = m ? m[1] + m[2] : null;
+  // A later donation without the ID still counts for the computer they named before.
+  const id = m ? m[1] + m[2] : (mine.id ?? null);
+  if (id) mine.id = id;
   const old = id ? ((await env.SEATS.get("id:" + id, "json")) ?? { usd: 0 }) : null;
   const usd = Math.max(mine.usd, old ? old.usd + amount : 0);
   const tier = tierFor(usd);
@@ -171,8 +202,14 @@ async function kofi(req, env, ctx) {
   const up = tier > mine.tier;
   mine.tier = Math.max(mine.tier, tier);
   await env.SEATS.put("em:" + email, JSON.stringify(mine));
-  await log(id, tier);
-  if (up && code) ctx.waitUntil(mail(env, email, tier, code));
+  const send = up && code;
+  await log(id, tier, send ? "sending" : "not needed (same tier)");
+  ctx.waitUntil(
+    (async () => {
+      if (send) await env.DB?.prepare("UPDATE donations SET mailed = ? WHERE tx = ?").bind(await mail(env, email, tier, code), key).run();
+      await sync(env);
+    })(),
+  );
   return json({ ok: true, id, tier, mailed: up && !!env.MAIL_URL });
 }
 
@@ -187,7 +224,7 @@ async function lower(env, key, by, email) {
   return rec.tier;
 }
 
-async function admin(req, env, path) {
+async function admin(req, env, path, ctx) {
   const auth = req.headers.get("authorization") ?? "";
   if (!env.ADMIN_KEY || !env.DB || auth !== "Bearer " + env.ADMIN_KEY) return json({ error: "not found" }, 404);
   if (req.method === "GET" && path === "donors") {
@@ -200,6 +237,7 @@ async function admin(req, env, path) {
     return json(results);
   }
   const b = await req.json().catch(() => ({}));
+  if (path === "sync") return json({ sheet: await sync(env) });
   if (path === "note") {
     await env.DB.prepare("UPDATE donations SET note = ? WHERE tx = ?").bind(String(b.note ?? ""), String(b.tx)).run();
     return json({ ok: true });
@@ -238,11 +276,16 @@ async function admin(req, env, path) {
   return json({ error: "not found" }, 404);
 }
 
+const path = (url) => url.pathname.slice(7);
+
 export default {
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(sync(env));
+  },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/kofi") return kofi(req, env, ctx);
-    if (url.pathname.startsWith("/admin/")) return admin(req, env, url.pathname.slice(7));
+    if (url.pathname.startsWith("/admin/")) return admin(req, env, url.pathname.slice(7), ctx).then((r) => (r.ok && !["donors", "sync"].includes(path(url)) && ctx.waitUntil(sync(env)), r));
     if (req.method === "POST" && url.pathname === "/claim") {
       const device = (await req.json().catch(() => null))?.device;
       if (typeof device !== "string" || !/^[0-9a-f]{64}$/.test(device)) return json({ error: "bad request" }, 400);

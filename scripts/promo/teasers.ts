@@ -543,9 +543,10 @@ const SOUND: Record<SceneId, Ev[]> = {
   ],
 };
 
-export async function sound(id: SceneId): Promise<Blob> {
+/** The scene's sound effects as a WAV; `evs` and `len` render any other set (one effect at a time, for an editor). */
+export async function sound(id: SceneId, evs: Ev[] = SOUND[id], len = SCENES[id].len): Promise<Blob> {
   const rate = 48000;
-  const c = new OfflineAudioContext(2, Math.ceil(SCENES[id].len * rate), rate);
+  const c = new OfflineAudioContext(2, Math.ceil(len * rate), rate);
   const out = (pan = 0) => {
     const p = c.createStereoPanner();
     p.pan.value = pan;
@@ -581,7 +582,7 @@ export async function sound(id: SceneId): Promise<Blob> {
     src.connect(bp).connect(gn).connect(dst);
     src.start(t);
   };
-  for (const e of SOUND[id]) {
+  for (const e of evs) {
     const dst = out(e.pan);
     const v = e.vol ?? 1;
     if (e.kind === "chirp") {
@@ -647,4 +648,4 @@ export function still(id: SceneId, t: number) {
   cv.height = H;
   SCENES[id].draw(cv.getContext("2d")!, t);
 }
-Object.assign(window, { render, still });
+Object.assign(window, { render, still, sound });

@@ -14,7 +14,7 @@ pub fn show(app: &AppHandle, at: PhysicalPosition<f64>) {
         let w = match app.get_webview_window("traymenu") {
             Some(w) => w,
             None => match WebviewWindowBuilder::new(&app, "traymenu", WebviewUrl::App("index.html#traymenu".into()))
-                .title("Kiwi menu")
+                .title("Kiwiti menu")
                 .transparent(true)
                 .decorations(false)
                 .shadow(false)

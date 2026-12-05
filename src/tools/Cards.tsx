@@ -102,7 +102,7 @@ export function Cards() {
   if (!ready) return null;
   const seg = (
     <span className="seg cards-src">
-      <button className={src === "kiwi" ? "on" : ""} onClick={() => pick("kiwi")}>Kiwi decks</button>
+      <button className={src === "kiwi" ? "on" : ""} onClick={() => pick("kiwi")}>Kiwiti decks</button>
       <button className={src === "anki" ? "on" : ""} onClick={() => pick("anki")}>Anki</button>
     </span>
   );

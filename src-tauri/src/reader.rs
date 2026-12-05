@@ -1,4 +1,4 @@
-//! Kiwi Reader: a light PDF reader on the same Pdfium the library uses.
+//! Kiwiti Reader: a light PDF reader on the same Pdfium the library uses.
 //! One worker thread keeps the last few documents open and renders pages
 //! on demand (newest request first, so fast scrolling never queues up
 //! pages already gone). Pages reach the window as JPEGs over the `kpdf`
@@ -505,7 +505,7 @@ pub fn reader_make_default() -> Result<(), String> {
             &["HKCU\\Software\\Classes\\.pdf\\OpenWithProgids", "/v", "Kiwi.PDF", "/t", "REG_NONE"],
             &["HKCU\\Software\\Classes\\Applications\\kiwi.exe\\SupportedTypes", "/v", ".pdf", "/t", "REG_SZ", "/d", ""],
             &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationName", "/d", "Kiwi"],
-            &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationDescription", "/d", "Kiwi Reader, a light PDF reader"],
+            &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationDescription", "/d", "Kiwiti Reader, a light PDF reader"],
             &["HKCU\\Software\\Kiwi\\Capabilities\\FileAssociations", "/v", ".pdf", "/d", "Kiwi.PDF"],
             &["HKCU\\Software\\RegisteredApplications", "/v", "Kiwi", "/d", "Software\\Kiwi\\Capabilities"],
         ];
@@ -519,7 +519,7 @@ pub fn reader_make_default() -> Result<(), String> {
                 .map(|s| s.success())
                 .unwrap_or(false);
             if !ok {
-                return Err(format!("Couldn't register Kiwi for PDFs ({})", k[0]));
+                return Err(format!("Couldn't register Kiwiti for PDFs ({})", k[0]));
             }
         }
         crate::sys::shell_open("ms-settings:defaultapps?registeredAppUser=Kiwi");

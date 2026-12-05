@@ -1,4 +1,4 @@
-/** Kiwi Reader: the pieces around the pages. */
+/** Kiwiti Reader: the pieces around the pages. */
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "../tools/shared";
 import { I } from "./icons";

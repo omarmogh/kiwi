@@ -574,7 +574,7 @@ async function unzipOne(b: Uint8Array, z: ZipEntry): Promise<Uint8Array> {
   const start = z.off + 30 + dv.getUint16(z.off + 26, true) + dv.getUint16(z.off + 28, true);
   const data = b.subarray(start, start + z.csize);
   if (z.method === 0) return data.slice();
-  if (z.method !== 8) throw new Error("this file uses a compression Kiwi can't open");
+  if (z.method !== 8) throw new Error("this file uses a compression Kiwiti can't open");
   const s = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(s).arrayBuffer());
 }

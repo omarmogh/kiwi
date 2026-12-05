@@ -58,7 +58,7 @@ face.width = face.height = 24;
 paint(face.getContext("2d")!, bird({ ...restPose(), eyes: "happy" }), 0, 0, false);
 const hd = document.createElement("div");
 hd.className = "hd";
-hd.append(face, Object.assign(document.createElement("b"), { textContent: "Kiwi" }));
+hd.append(face, Object.assign(document.createElement("b"), { textContent: "Kiwiti" }));
 m.append(hd);
 for (const it of ITEMS) {
   if (!it) {

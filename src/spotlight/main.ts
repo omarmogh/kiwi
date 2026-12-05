@@ -17,7 +17,7 @@ wearSkin();
 const inTauri = "__TAURI_INTERNALS__" in window;
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!inTauri) throw new Error("not in Kiwi");
+  if (!inTauri) throw new Error("not in Kiwiti");
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<T>(cmd, args);
 }
@@ -32,7 +32,7 @@ type Row =
   | { type: "dict"; e: Entry };
 type Lane = "commands" | "answer" | "dict" | "apps" | "web" | "books" | "files";
 const LANES: [Lane, string][] = [
-  ["commands", "Kiwi commands"],
+  ["commands", "Kiwiti commands"],
   ["answer", "Quick answer"],
   ["apps", "Apps"],
   ["dict", "Definition"],
@@ -133,7 +133,7 @@ function search(q: string) {
 type PdfNote = { page: number; kind: string; text?: string; quote?: string };
 let notesCache: { at: number; v: Record<string, PdfNote[]> } | null = null;
 
-/** "> pdfnote word": your highlights and notes from Kiwi Reader. */
+/** "> pdfnote word": your highlights and notes from Kiwiti Reader. */
 async function pdfNotes(g: number, q: string) {
   if (!notesCache || Date.now() - notesCache.at > 15000) notesCache = { at: Date.now(), v: (await call<Record<string, PdfNote[]> | null>("store_get", { name: "reader-notes" }).catch(() => null)) ?? {} };
   if (g !== gen) return;
@@ -147,7 +147,7 @@ async function pdfNotes(g: number, q: string) {
       rows.push({ type: "action", a: { title: (a.text || `“${a.quote}”`).slice(0, 120), sub: `${a.text && a.quote ? `“${a.quote.slice(0, 60)}” · ` : ""}${file} · p. ${a.page + 1}`, cmd: "open_reader", args: { path, page: a.page + 1 } } });
       if (rows.length >= 40) break;
     }
-  lanes.commands = rows.length ? rows : [{ type: "action", a: { title: words.length ? "No notes match" : "No PDF notes yet", sub: "Highlight or add notes in Kiwi Reader", cmd: "open_reader" } }];
+  lanes.commands = rows.length ? rows : [{ type: "action", a: { title: words.length ? "No notes match" : "No PDF notes yet", sub: "Highlight or add notes in Kiwiti Reader", cmd: "open_reader" } }];
   render();
 }
 

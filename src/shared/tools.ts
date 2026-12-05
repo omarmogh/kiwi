@@ -164,6 +164,6 @@ export const TOOL_EXAMPLE: Record<ToolId, readonly [before: string, after: strin
   wheel: ["Pizza or sushi?", "Spin the wheel, it decides"],
   mixer: ["Spotify too loud on a call", "Volume per app, output switched"],
   mic: ["\"Can you hear me?\"", "Record a line and hear yourself"],
-  keys: ["\"How do I snip again?\"", "Windows and Kiwi shortcuts in one list"],
+  keys: ["\"How do I snip again?\"", "Windows and Kiwiti shortcuts in one list"],
   audio: ["Muffled lecture recording", "Clearer voice, less hum"],
 };

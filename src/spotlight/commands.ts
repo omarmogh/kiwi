@@ -27,7 +27,7 @@ export const COMMANDS: Command[] = [
   { title: "Snip the screen", sub: "Copy text, Lens, vault, pin or edit", cmd: "snip_screen", words: "snip screenshot capture" },
   { title: "Snip to vault", sub: "Saved with tags", cmd: "vault_snip", words: "vault snip save" },
   kiwi("unpin", "Close pinned snips", "Every pin on screen", "unpin pins close"),
-  { title: "Kiwi Reader", sub: "Open a PDF, or continue where you stopped", cmd: "open_reader", words: "pdf reader read book open acrobat preview document" },
+  { title: "Kiwiti Reader", sub: "Open a PDF, or continue where you stopped", cmd: "open_reader", words: "pdf reader read book open acrobat preview document" },
   { title: "Search my PDF notes", sub: "Type > pdfnote and a word", cmd: "open_reader", words: "pdfnote pdfnotes notes highlights annotations pdf" },
   { title: "Night light on / off", sub: "Warm tint over bright pages", cmd: "night_toggle", words: "night light curtain warm kelvin sepia amber dim dark tint reading eyes" },
   tool("focus", "Productivity", "Pomodoro, count up, stats", "productivity tools toolbox"),
@@ -49,7 +49,7 @@ export const COMMANDS: Command[] = [
   music("prev", "Previous song", "previous prev back"),
   kiwi("toggle", "Show / hide Kiwi", "The bird on your desktop", "kiwi hide show bird toggle"),
   kiwi("reset", "Bring Kiwi back", "Reset his spot", "kiwi reset home position"),
-  { title: "Kiwi settings", sub: "Shortcuts, reminders, focus", cmd: "open_settings", words: "settings preferences options" },
+  { title: "Kiwiti settings", sub: "Shortcuts, reminders, focus", cmd: "open_settings", words: "settings preferences options" },
 ];
 
 /** "> query" or "/query": the command it means, or null for a normal search. */

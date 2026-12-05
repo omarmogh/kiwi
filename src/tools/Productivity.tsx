@@ -256,7 +256,7 @@ function Pomodoro({ f, set }: P) {
         </Ring>
         {p?.label && <div className="intent" title="This sprint's goal"><Px id="target" size={16} /><span>{p.label}</span></div>}
         {p && target.kind && (
-          <div className="output" title="Counted for you: cards answered in Cards, new pages read in Kiwi's reader">
+          <div className="output" title="Counted for you: cards answered in Cards, new pages read in Kiwiti Reader">
             <span className="prog"><i style={{ width: `${Math.min(100, (got / Math.max(1, target.n)) * 100)}%` }} /></span>
             <b>{got} / {target.n} {UNIT[target.kind]}</b>
           </div>

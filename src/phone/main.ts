@@ -250,7 +250,7 @@ function syncDots() {
 let selTimer: number | null = null;
 
 function renderClock() {
-  P.clock.innerHTML = `<div class="k px">Kiwi</div><div class="time num" data-t="clock"></div><div class="date" data-t="date"></div><div class="next"></div>`;
+  P.clock.innerHTML = `<div class="k px">Kiwiti</div><div class="time num" data-t="clock"></div><div class="date" data-t="date"></div><div class="next"></div>`;
   renderNext();
 }
 function renderNext() {
@@ -796,7 +796,7 @@ function showPair() {
   const o = document.createElement("div");
   o.className = "over";
   o.id = "pair";
-  o.innerHTML = `<h1 class="px">Pair with Kiwi</h1><p>On your laptop open Kiwi's Settings → Phone holder, then scan the QR code with this phone's camera.</p>`;
+  o.innerHTML = `<h1 class="px">Pair with Kiwiti</h1><p>On your laptop open Kiwiti's Settings → Phone holder, then scan the QR code with this phone's camera.</p>`;
   document.body.append(o);
 }
 
@@ -805,7 +805,7 @@ function showStart() {
   o.className = "over";
   o.innerHTML = `<h1 class="px">Kiwi</h1><p>Tap to start. The screen stays on while Kiwi's open, so pop your phone on its stand (charging is best).</p>
     <button class="btn wide go">Start</button>
-    <small>${(navigator as any).standalone ? "" : "Tip: Share → Add to Home Screen opens Kiwi full screen. "}If the screen still turns off by itself, set Settings → Display &amp; Brightness → Auto-Lock → Never while it's on the stand.</small>`;
+    <small>${(navigator as any).standalone ? "" : "Tip: Share → Add to Home Screen opens Kiwiti full screen. "}If the screen still turns off by itself, set Settings → Display &amp; Brightness → Auto-Lock → Never while it's on the stand.</small>`;
   document.body.append(o);
   o.addEventListener("click", () => {
     wake.enable();

@@ -25,8 +25,8 @@ export const PAGES = [
   ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
   ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
-  ["support", "sparkle", "Support", "Keep Kiwi free, and unlock silver, golden and diamond me."],
-  ["about", "info", "About", "Version, updates and privacy."],
+  ["support", "sparkle", "Support", "Keep Kiwiti free, and unlock silver, golden and diamond me."],
+  ["about", "info", "About", "Version, updates, privacy and terms."],
 ] as const;
 export type Page = (typeof PAGES)[number][0];
 export const isPage = (p: string): p is Page => PAGES.some((x) => x[0] === p);
@@ -128,7 +128,7 @@ function KiwiPage({ st, set }: P) {
         <SoundStyleRow />
       </Card>
       <Card title="Startup">
-        <Row title="Start Kiwi with Windows">
+        <Row title="Start Kiwiti with Windows">
           <Switch on={st.launchAtStartup} set={(v) => set("launchAtStartup", v)} />
         </Row>
       </Card>
@@ -379,7 +379,7 @@ function SpotPage({ st, set }: P) {
         </Row>
         <Row title="Web results" desc="Shown beside Spotlight.">
           <select value={st.webEngine} onChange={(e) => set("webEngine", e.target.value as typeof st.webEngine)}>
-            <option value="kiwi">Kiwi (light, Wikipedia + web)</option>
+            <option value="kiwi">Kiwiti (light, Wikipedia + web)</option>
             <option value="google">Google</option>
             <option value="bing">Bing</option>
           </select>
@@ -399,7 +399,7 @@ function SpotPage({ st, set }: P) {
           <dt>peek guyton 143</dt><dd>page 143 in a floating window</dd>
           <dt>timer 25m tea</dt><dd>start a timer</dd>
           <dt>2.5 mg/kg * 70</dt><dd>quick maths and units</dd>
-          <dt>&gt; night</dt><dd>Kiwi commands start with &gt;</dd>
+          <dt>&gt; night</dt><dd>Kiwiti commands start with &gt;</dd>
         </dl>
       </Card>
     </>
@@ -457,7 +457,15 @@ function AboutPage() {
     <>
       <Updates />
       <Card title="Privacy">
-        <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, Google Lens when you ask, the dictionary download, and a supporter code check. <button className="linkish" onClick={() => void call("reader_open_url", { url: "https://omarmogh.github.io/kiwi/legal.html" })}>Terms and privacy</button></p>
+        <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, Google Lens when you ask, the dictionary download, and a supporter code check.</p>
+      </Card>
+      <Card title="Legal">
+        <p className="hint">© 2025–2026 Kiwiti. All rights reserved. Kiwiti, Kiwi the bird and his artwork are protected by copyright and may not be copied or resold. The medical tools are for learning only, not medical advice.</p>
+        <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          {([["Terms of use", "terms"], ["Privacy policy", "privacy"], ["Donations and refunds", "donations"], ["Copyright", "copyright"]] as const).map(([t, h]) => (
+            <button key={h} className="btn ghost" onClick={() => void call("reader_open_url", { url: `https://omarmogh.github.io/kiwi/legal.html#${h}` })}>{t}</button>
+          ))}
+        </div>
       </Card>
     </>
   );

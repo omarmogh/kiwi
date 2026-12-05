@@ -325,7 +325,7 @@ export function Clip() {
       {msg && <p className="small muted">{msg}</p>}
       <div className="sp" />
       <h3>History</h3>
-      <Toggle on={st.on} set={(v) => call("clip_watch", { on: v })}>Remember the last 30 things you copy. Kept in memory only (gone when Kiwi closes), and copies from password managers are skipped.</Toggle>
+      <Toggle on={st.on} set={(v) => call("clip_watch", { on: v })}>Remember the last 30 things you copy. Kept in memory only (gone when Kiwiti closes), and copies from password managers are skipped.</Toggle>
       {st.on && st.history.length === 0 && <div className="empty"><b>Nothing yet</b>Copy something anywhere.</div>}
       {st.history.length > 0 && (
         <div className="list">

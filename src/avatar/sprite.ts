@@ -51,6 +51,7 @@ export const PALETTE: Record<string, string> = {
   B: "#bff4ff", // diamond light
   C: "#6fd8ff", // diamond
   K: "#3a8fd9", // diamond deep
+  Q: "#8c5a08", // dark gold rim
 };
 
 /** Kiwi as a phoenix: the same drawing, re-inked in fire. */

@@ -22,8 +22,19 @@
 //
 // POST /kofi  form data={...}  (Ko-fi; checked with the KOFI_TOKEN secret)
 // POST /claim { device } →
-//   { code, email, tier }                a code is waiting for this computer
-//   { none: true }                       nothing yet
+//   { id, code, email, tier }            a code is waiting for this computer
+//   { id, none: true }                   nothing yet
+// `id` is this computer's Kiwi ID. The DB binding (D1, schema.sql) keeps one
+// per computer and never gives the same one to two computers.
+//
+// The donor database (DB): every donation, every Kiwi ID, every code signed.
+// Admin routes need "authorization: Bearer <ADMIN_KEY>" (scripts/donors.mjs):
+//   GET  /admin/donors?q=text            search donations (email, ID, name, message)
+//   POST /admin/give   { email, id }      move that email's total to a Kiwi ID
+//   POST /admin/refund { tx, force? }    mark refunded, lower their total and
+//                                        switch off codes above it (7 days, or force)
+//   POST /admin/note   { tx, note }      your own note on a donation
+// A switched-off code gets { ok: false, revoked: true } from /check.
 
 const PUBLIC = "9f94cf184e1940e5f8b5f8e78b31a8eabc27bf9a2aa29f00fff8a3e0fa4d277e";
 /** A seat can move to a new computer once per this long (a new PC, a lost one). */
@@ -62,7 +73,43 @@ async function kiwiId(device) {
   return s;
 }
 
+const now = () => new Date().toISOString();
+const REFUND_DAYS = 7;
+
+/**
+ * This computer's Kiwi ID. Without the DB it is just the hash; with it, the
+ * first computer to ask gets the hash and a later one that happens to share it
+ * gets the next free one, so no two computers ever share an ID.
+ */
+async function idFor(env, device) {
+  if (!env.DB) return kiwiId(device);
+  const row = await env.DB.prepare("SELECT kiwi_id FROM installs WHERE device = ?").bind(device).first();
+  const t = now();
+  if (row) {
+    await env.DB.prepare("UPDATE installs SET last_seen = ? WHERE device = ? AND last_seen < ?").bind(t, device, t.slice(0, 10)).run();
+    return row.kiwi_id;
+  }
+  for (let i = 0; i < 50; i++) {
+    const id = await kiwiId(i ? `${device}:${i}` : device);
+    const r = await env.DB.prepare("INSERT INTO installs (kiwi_id, device, first_seen, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").bind(id, device, t, t).run();
+    if (r.meta.changes) return id;
+    const again = await env.DB.prepare("SELECT kiwi_id FROM installs WHERE device = ?").bind(device).first();
+    if (again) return again.kiwi_id;
+  }
+  return kiwiId(device);
+}
+
 const tierFor = (usd) => (usd >= 100 ? 4 : usd >= 50 ? 3 : usd >= 10 ? 2 : usd >= 1 ? 1 : 0);
+
+/** Signs a code and records it, so a refund can switch it off later. */
+async function issue(env, tier, email) {
+  const code = await signCode(env, tier, email);
+  if (env.DB)
+    await env.DB.prepare("INSERT INTO codes (hash, email, tier, at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+      .bind(hex(await sha(code)), email, tier, now())
+      .run();
+  return code;
+}
 
 async function signCode(env, tier, email) {
   const pem = env.SUPPORTER_KEY.replace(/-----[^-]+-----|\s/g, "");
@@ -96,13 +143,22 @@ async function kofi(req, env, ctx) {
     return json({ error: "bad request" }, 400);
   }
   if (!env.KOFI_TOKEN || d?.verification_token !== env.KOFI_TOKEN) return json({ error: "forbidden" }, 403);
-  const tx = String(d.kofi_transaction_id ?? "");
+  const tx = String(d.kofi_transaction_id ?? d.message_id ?? "");
   if (tx && (await env.SEATS.get("tx:" + tx))) return json({ ok: true, repeat: true });
+  const log = (id, tier) =>
+    env.DB?.prepare(
+      "INSERT INTO donations (tx, at, kiwi_id, email, name, amount, currency, message, type, tier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+    )
+      .bind(tx || crypto.randomUUID(), d.timestamp || now(), id, String(d.email ?? "").trim().toLowerCase() || null, d.from_name ?? null, Number(d.amount) || 0, d.currency ?? null, d.message ?? null, d.type ?? null, tier)
+      .run();
   const email = String(d.email ?? "").trim().toLowerCase();
   const amount = Number(d.amount) || 0;
   const m = String(d.message ?? "").toUpperCase().match(/\b([2-9A-HJ-NP-Z]{4})-?([2-9A-HJ-NP-Z]{4})\b/);
   if (tx) await env.SEATS.put("tx:" + tx, "1");
-  if (!email.includes("@")) return json({ ok: true, id: null });
+  if (!email.includes("@")) {
+    await log(m ? m[1] + m[2] : null, null);
+    return json({ ok: true, id: null });
+  }
   // The donor's own total (by email), and this computer's (by Kiwi ID).
   const mine = (await env.SEATS.get("em:" + email, "json")) ?? { usd: 0, tier: 0 };
   mine.usd += amount;
@@ -110,24 +166,89 @@ async function kofi(req, env, ctx) {
   const old = id ? ((await env.SEATS.get("id:" + id, "json")) ?? { usd: 0 }) : null;
   const usd = Math.max(mine.usd, old ? old.usd + amount : 0);
   const tier = tierFor(usd);
-  const code = tier ? await signCode(env, tier, email) : null;
+  const code = tier ? await issue(env, tier, email) : null;
   if (id) await env.SEATS.put("id:" + id, JSON.stringify({ usd: old.usd + amount, email, tier, code }));
   const up = tier > mine.tier;
   mine.tier = Math.max(mine.tier, tier);
   await env.SEATS.put("em:" + email, JSON.stringify(mine));
+  await log(id, tier);
   if (up && code) ctx.waitUntil(mail(env, email, tier, code));
   return json({ ok: true, id, tier, mailed: up && !!env.MAIL_URL });
+}
+
+/** Recomputes a total after a refund: new tier, and a new code for it if one waits there. */
+async function lower(env, key, by, email) {
+  const rec = await env.SEATS.get(key, "json");
+  if (!rec) return null;
+  rec.usd = Math.max(0, rec.usd - by);
+  rec.tier = tierFor(rec.usd);
+  if ("code" in rec) rec.code = rec.tier ? await issue(env, rec.tier, email) : null;
+  await env.SEATS.put(key, JSON.stringify(rec));
+  return rec.tier;
+}
+
+async function admin(req, env, path) {
+  const auth = req.headers.get("authorization") ?? "";
+  if (!env.ADMIN_KEY || !env.DB || auth !== "Bearer " + env.ADMIN_KEY) return json({ error: "not found" }, 404);
+  if (req.method === "GET" && path === "donors") {
+    const q = `%${new URL(req.url).searchParams.get("q") ?? ""}%`;
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM donations WHERE email LIKE ?1 OR kiwi_id LIKE ?1 OR name LIKE ?1 OR message LIKE ?1 OR tx LIKE ?1 ORDER BY at DESC LIMIT 500",
+    )
+      .bind(q)
+      .all();
+    return json(results);
+  }
+  const b = await req.json().catch(() => ({}));
+  if (path === "note") {
+    await env.DB.prepare("UPDATE donations SET note = ? WHERE tx = ?").bind(String(b.note ?? ""), String(b.tx)).run();
+    return json({ ok: true });
+  }
+  if (path === "give") {
+    const email = String(b.email ?? "").trim().toLowerCase();
+    const id = String(b.id ?? "").toUpperCase().replace(/[^2-9A-HJ-NP-Z]/g, "");
+    if (!email.includes("@") || id.length !== 8) return json({ error: "need email and an 8-letter Kiwi ID" }, 400);
+    const mine = await env.SEATS.get("em:" + email, "json");
+    if (!mine?.usd) return json({ error: "no donations from that email" }, 404);
+    const tier = tierFor(mine.usd);
+    const code = tier ? await issue(env, tier, email) : null;
+    await env.SEATS.put("id:" + id, JSON.stringify({ usd: mine.usd, email, tier, code }));
+    await env.DB.prepare("UPDATE donations SET kiwi_id = ? WHERE email = ? AND kiwi_id IS NULL").bind(id, email).run();
+    return json({ ok: true, id, tier, usd: mine.usd });
+  }
+  if (path === "refund") {
+    const row = await env.DB.prepare("SELECT * FROM donations WHERE tx = ?").bind(String(b.tx)).first();
+    if (!row) return json({ error: "no such donation" }, 404);
+    if (row.status === "refunded") return json({ error: "already refunded" }, 409);
+    const days = (Date.now() - Date.parse(row.at)) / 86_400_000;
+    if (days > REFUND_DAYS && !b.force) return json({ error: `that was ${Math.floor(days)} days ago (refunds are within ${REFUND_DAYS}); add force to do it anyway` }, 409);
+    await env.DB.prepare("UPDATE donations SET status = 'refunded', refunded_at = ? WHERE tx = ?").bind(now(), row.tx).run();
+    const left = row.email ? await lower(env, "em:" + row.email, row.amount, row.email) : null;
+    if (row.kiwi_id) await lower(env, "id:" + row.kiwi_id, row.amount, row.email ?? "");
+    // Codes above what they still have stop working at Kiwi's next check.
+    const { results } = row.email
+      ? await env.DB.prepare("SELECT hash FROM codes WHERE email = ? AND tier > ? AND revoked = 0").bind(row.email, left ?? 0).all()
+      : { results: [] };
+    for (const c of results) {
+      await env.SEATS.put("rv:" + c.hash, "1");
+      await env.DB.prepare("UPDATE codes SET revoked = 1 WHERE hash = ?").bind(c.hash).run();
+    }
+    return json({ ok: true, tier: left ?? 0, revoked: results.length, reminder: "Now refund the money on Ko-fi (Payments > the donation > Refund)." });
+  }
+  return json({ error: "not found" }, 404);
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/kofi") return kofi(req, env, ctx);
+    if (url.pathname.startsWith("/admin/")) return admin(req, env, url.pathname.slice(7));
     if (req.method === "POST" && url.pathname === "/claim") {
       const device = (await req.json().catch(() => null))?.device;
       if (typeof device !== "string" || !/^[0-9a-f]{64}$/.test(device)) return json({ error: "bad request" }, 400);
-      const rec = await env.SEATS.get("id:" + (await kiwiId(device)), "json");
-      return json(rec?.code ? { code: rec.code, email: rec.email, tier: rec.tier } : { none: true });
+      const id = await idFor(env, device);
+      const rec = await env.SEATS.get("id:" + id, "json");
+      return json(rec?.code ? { id, code: rec.code, email: rec.email, tier: rec.tier } : { id, none: true });
     }
     if (req.method !== "POST" || url.pathname !== "/check") return json({ error: "not found" }, 404);
     let body;
@@ -142,6 +263,7 @@ export default {
     if (!(await realCode(code))) return json({ error: "not a real code" }, 400);
 
     const id = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code.trim())));
+    if (await env.SEATS.get("rv:" + id)) return json({ ok: false, revoked: true });
     const now = Date.now();
     const seat = await env.SEATS.get(id, "json");
     if (!seat) {

@@ -90,6 +90,8 @@ pub struct Supporter {
 enum Seat {
     Mine,
     Taken(u32),
+    /// Refunded: the code no longer works anywhere.
+    Revoked,
     /// Offline, or the service is down: keep going, check later.
     Unknown,
 }
@@ -112,6 +114,7 @@ fn seat(app: &AppHandle, code: &str) -> Seat {
     let Some(v) = ask("check", serde_json::json!({ "code": code.trim(), "device": device(app) })) else { return Seat::Unknown };
     match v["ok"].as_bool() {
         Some(true) => Seat::Mine,
+        Some(false) if v["revoked"].as_bool() == Some(true) => Seat::Revoked,
         Some(false) => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0);
             Seat::Taken(((v["until"].as_f64().unwrap_or(now) - now) / 86_400_000.0).ceil().max(1.0) as u32)
@@ -138,6 +141,10 @@ fn kiwi_id(device: &str) -> String {
 /// A code waiting from a Ko-fi donation, saved if it beats what's here. Some(new tier) when it does.
 fn pick_up(app: &AppHandle) -> Option<u8> {
     let v = ask("claim", serde_json::json!({ "device": device(app) }))?;
+    // The service hands out the IDs (never the same one twice); keep ours.
+    if let (Some(id), Some(f)) = (v["id"].as_str().filter(|i| i.len() == 8), id_file(app)) {
+        let _ = fs::write(f, format!("{}-{}", &id[..4], &id[4..]));
+    }
     let (code, email) = (v["code"].as_str()?, v["email"].as_str()?);
     let before = supporter_tier(app.clone()).tier;
     let after = supporter_redeem(app.clone(), email.into(), code.into()).ok()?.tier;
@@ -155,11 +162,16 @@ pub fn start(app: &AppHandle) {
                 let _ = app.emit("kiwi://thanks", t);
             }
             if let Some((_, code)) = saved(&app) {
-                if let Seat::Taken(days) = seat(&app, &code) {
+                let lost = match seat(&app, &code) {
+                    Seat::Taken(days) => Some(Some(days)),
+                    Seat::Revoked => Some(None),
+                    _ => None,
+                };
+                if let Some(days) = lost {
                     if let Some(f) = file(&app) {
                         let _ = fs::remove_file(f);
                     }
-                    *LOST.lock().unwrap() = Some(days);
+                    *LOST.lock().unwrap() = days;
                     let _ = app.emit("kiwi://supporter", 0u8);
                 }
             }
@@ -203,21 +215,29 @@ pub fn supporter_tier(app: AppHandle) -> Supporter {
 /// This computer's Kiwi ID, for the Ko-fi message.
 #[tauri::command]
 pub fn supporter_id(app: AppHandle) -> String {
-    kiwi_id(&device(&app))
+    id_file(&app).and_then(|f| fs::read_to_string(f).ok()).filter(|s| s.len() == 9).unwrap_or_else(|| kiwi_id(&device(&app)))
+}
+
+fn id_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("kiwi-id.txt"))
 }
 
 /// Looks for a code from a Ko-fi donation now (Settings polls while open).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supporter_claim(app: AppHandle) -> Supporter {
     let _ = pick_up(&app);
     supporter_tier(app)
 }
 
 /// Checks and saves an email + code. Keeps the better one if a lower code comes later.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn supporter_redeem(app: AppHandle, email: String, code: String) -> Result<Supporter, String> {
     let tier = tier_of(&email, &code).ok_or("That code doesn't match this email. Use the email you donated with, and copy the whole code (it starts with KIWI-).")?;
-    if let Seat::Taken(days) = seat(&app, &code) {
+    let seat = seat(&app, &code);
+    if let Seat::Revoked = seat {
+        return Err("This code was refunded, so it no longer works.".into());
+    }
+    if let Seat::Taken(days) = seat {
         return Err(format!(
             "This code is in use on another computer. Each code works on one computer at a time; it can move here in {days} day{}.",
             if days == 1 { "" } else { "s" }

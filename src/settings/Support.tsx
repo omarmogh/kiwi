@@ -10,8 +10,8 @@
  *   $100+ Diamond Kiwi (and every look before): crown, crystal perch, prism aura, the grandest moves
  */
 import { useEffect, useRef, useState } from "react";
-import { bird, paint, restPose } from "../avatar/sprite";
-import { chooseSkin, savedSkin, skinPalette, SKINS, SUPPORTER_KEY, supporterTier, type SkinId } from "../avatar/skins";
+import { stage, STAGE } from "../avatar/showcase";
+import { chooseSkin, savedSkin, SKINS, SUPPORTER_KEY, supporterTier, type SkinId } from "../avatar/skins";
 import { call, Card, inTauri, Row, type Say } from "./parts";
 
 /** Where donations go. Empty hides the button until the page exists. */
@@ -57,6 +57,7 @@ export function SupportPage({ say }: { say: Say }) {
       tier.current < 4 &&
       call<Supporter>("supporter_claim")
         .then((s) => {
+          call<string>("supporter_id").then(setId).catch(() => {});
           if (s.tier <= tier.current) return;
           remember(s, true);
           setMe(s);
@@ -88,11 +89,15 @@ export function SupportPage({ say }: { say: Say }) {
     setLook(id);
   };
 
-  /** Copies the Kiwi ID (so it's ready to paste in the message) and opens Ko-fi. */
-  const donate = () => {
+  /**
+   * Copies the Kiwi ID (so it's ready to paste in the message) and opens Ko-fi.
+   * Ko-fi can't pre-fill an amount from a link, so a look's tile says what to type.
+   */
+  const donate = (price?: string, name?: string) => {
     if (id) void navigator.clipboard.writeText(id).catch(() => {});
     void call("reader_open_url", { url: DONATE_URL });
-    if (id) say("ok", `Kiwi ID ${id} copied. Paste it in your Ko-fi message.`);
+    const amt = price ? ` Type ${price.slice(1)} in the amount box for ${name}.` : "";
+    say("ok", `${id ? `Kiwi ID ${id} copied. Paste it in your Ko-fi message.` : "Ko-fi is open."}${amt}`);
   };
 
   return (
@@ -107,7 +112,7 @@ export function SupportPage({ say }: { say: Say }) {
           {LOOKS.map(([lid, need, price, what]) => {
             const open = me.tier >= need;
             return (
-              <button key={lid} className={`${look === lid ? "on" : ""} ${SKINS[lid].shimmer ? "shimmer" : ""} ${open ? "" : "locked"}`} onClick={() => (open ? wear(lid) : donate())} title={open ? `Wear ${SKINS[lid].name}` : `Unlocks with ${price}+ in total`}>
+              <button key={lid} className={`${look === lid ? "on" : ""} ${SKINS[lid].shimmer ? "shimmer" : ""} ${open ? "" : "locked"}`} onClick={() => (open ? wear(lid) : donate(price, SKINS[lid].name))} title={open ? `Wear ${SKINS[lid].name}` : `Unlocks with ${price}+ in total`}>
                 <Swatch id={lid} />
                 <b>{lid === "green" ? "Green" : SKINS[lid].name}</b>
                 <span>{open ? (look === lid ? "Wearing" : "Wear") : `${price}+`}</span>
@@ -128,7 +133,7 @@ export function SupportPage({ say }: { say: Say }) {
             <li>Your look unlocks here within a minute, and we email you your code to keep.</li>
           </ol>
           <div className="cta">
-            <button className="primary big" onClick={donate}>Donate on Ko-fi</button>
+            <button className="primary big" onClick={() => donate()}>Donate on Ko-fi</button>
           </div>
         </Card>
       )}
@@ -147,19 +152,26 @@ export function SupportPage({ say }: { say: Say }) {
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
           <button className="primary" disabled={busy || !email.includes("@") || code.trim().length < 20} onClick={unlock}>Unlock</button>
         </div>
-        <p className="hint small">A code works on one computer at a time and can move once every 30 days.</p>
+        <p className="hint small">A code works on one computer at a time and can move once every 30 days. Changed your mind? Refunds within 7 days: reply to your thank-you email.</p>
       </Card>
     </>
   );
 }
 
+/** The look, live: his perch, shimmer, glow, sparkles and crown, so you can see what you'd get. */
 function Swatch({ id }: { id: SkinId }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const g = ref.current?.getContext("2d");
     if (!g) return;
-    g.clearRect(0, 0, 24, 24);
-    paint(g, bird(restPose()), 0, 0, false, skinPalette(id));
+    const frame = stage(g, id);
+    let raf = 0;
+    const tick = (t: number) => {
+      frame(t);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [id]);
-  return <canvas ref={ref} width={24} height={24} />;
+  return <canvas ref={ref} width={STAGE.w} height={STAGE.h} />;
 }

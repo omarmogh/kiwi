@@ -50,9 +50,22 @@ export function diamondPerch(height: number): string[] {
 export const GOLD_WOOD = { m: "#c98a12", w: "#ffe27a" };
 export const DIAMOND_WOOD = { m: "#3a8fd9", w: "#bff4ff" };
 
-/** A small crown with a ruby, sapphires and an amethyst. */
-export const CROWN = ["J..J..J", "jJ.j.Jj", "jjjjjjj", "jBjajBj", "jjjVjjj"];
-export const CROWN_AT = { x: 6, y: -3 };
+/**
+ * Diamond Kiwi's crown: gold with a dark-gold rim, velvet inside, pearl-tipped points, a big
+ * diamond up the middle and a band of ruby and diamonds.
+ */
+export const CROWN = [
+  "....E....",
+  ".E.VBV.E.",
+  "QJQVCVQJQ",
+  "QJJQCQJJQ",
+  "QjJJJJJjQ",
+  "QCjjajjCQ",
+  ".QQQQQQQ.",
+];
+export const CROWN_AT = { x: 5, y: -4 };
+/** The point it spins round when tossed (column, row). */
+export const CROWN_PIVOT = { c: 4, r: 3 };
 
 export const COIN = [".jj.", "jJJj", "jJjj", ".jj."];
 export const COIN_EDGE = ["j", "J", "j", "j"];

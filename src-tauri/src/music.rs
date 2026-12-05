@@ -48,7 +48,7 @@ const POLL_IDLE: Duration = Duration::from_secs(3);
 
 /// Apps whose media is music even when they don't say so.
 const MUSIC_APPS: [&str; 10] =
-    ["spotify", "music", "zune", "itunes", "deezer", "tidal", "aimp", "foobar", "musicbee", "soundcloud"];
+    ["spotify", "music", "groove", "itunes", "deezer", "tidal", "aimp", "foobar", "musicbee", "soundcloud"];
 
 static NOW: Mutex<Option<NowPlaying>> = Mutex::new(None);
 
@@ -265,9 +265,10 @@ mod win {
         list.iter().any(|s| {
             let Ok(info) = s.GetPlaybackInfo() else { return false };
             let playing = info.PlaybackStatus().ok() == Some(Status::Playing);
-            let kind = info.PlaybackType().ok().and_then(|r| r.Value().ok());
+            // Browsers label every tab as music, so the type can't be trusted:
+            // anything playing that isn't a music player (or Kiwi) counts.
             let id = app_id(s);
-            playing && kind != Some(MediaPlaybackType::Music) && !MUSIC_APPS.iter().any(|a| id.contains(a))
+            playing && !id.contains("kiwi") && !MUSIC_APPS.iter().any(|a| id.contains(a))
         })
     }
 

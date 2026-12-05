@@ -3,320 +3,379 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kiwi, a study parrot for your desktop</title>
-<meta name="description" content="Kiwi is a tiny pixel parrot that lives on your Windows desktop with a full study toolbox, Spotlight search, a PDF reader and a phone companion. Free, offline and private.">
-<meta property="og:title" content="Introducing Kiwi">
-<meta property="og:description" content="A tiny parrot that studies with you. Free for Windows.">
+<title>Kiwi, a little green bird for your Windows desktop</title>
+<meta name="description" content="Kiwi is a tiny pixel bird who lives on your Windows desktop: a pet with a full study toolbox, a focus garden, Spotlight search and a PDF reader. Free, light, offline and private.">
+<meta property="og:title" content="Meet Kiwi">
+<meta property="og:description" content="A little green bird for your desktop. Made by a med student, inspired by a real green bird. Free for Windows.">
+<meta property="og:image" content="img/look-green.png">
 <link rel="icon" href="img/rest.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #000;
-  --fg: #f5f5f7;
-  --dim: #86868b;
-  --line: #1d1d1f;
-  --card: #0d0f0d;
-  --green: #5fd068;
-  --green-2: #2f9e44;
-  --font: "SF Pro Display", -apple-system, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --paper: #f5efe1;
+  --paper-2: #ece3cf;
+  --ink: #1e2a1b;
+  --ink-2: #4a5545;
+  --green: #4fae3c;
+  --green-d: #2c6b25;
+  --leaf: #8fd16a;
+  --sky: #cfe8f4;
+  --sun: #f2b544;
+  --rose: #e0605a;
+  --night: #14130f;
+  --px: "Pixelify Sans", ui-monospace, monospace;
+  --serif: "Newsreader", Georgia, serif;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
-a { color: var(--green); text-decoration: none; }
-a:hover { text-decoration: underline; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+img.px, .px img, canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+a { color: var(--green-d); }
+.wrap { width: min(1080px, 100% - 40px); margin: 0 auto; }
+h1, h2, h3 { font-family: var(--px); font-weight: 700; line-height: 1.05; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: clamp(36px, 5.4vw, 60px); }
+.kick { font: 500 15px var(--px); text-transform: uppercase; letter-spacing: .14em; color: var(--green-d); margin-bottom: 14px; }
+.lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); max-width: 58ch; }
+section { padding: clamp(80px, 11vw, 140px) 0; position: relative; }
+
+/* pixel buttons: hard shadow, press down on click */
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; font: 700 18px var(--px); color: #fff; background: var(--green);
+  border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); text-decoration: none; transition: transform .08s, box-shadow .08s; cursor: pointer; }
+.btn:hover { transform: translate(-1px, -1px); box-shadow: 5px 5px 0 var(--ink); }
+.btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.ghost { background: var(--paper); color: var(--ink); }
+.btn.gold { background: var(--sun); color: var(--ink); }
+.btn img { width: 24px; height: 24px; }
 
 /* ---------- nav ---------- */
-nav { position: fixed; inset: 0 0 auto 0; z-index: 10; display: flex; align-items: center; justify-content: space-between;
-  padding: 12px max(16px, calc(50% - 520px)); background: rgba(0,0,0,.72); backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: 1px solid #ffffff14; font-size: 14px;
-  opacity: 0; transform: translateY(-100%); transition: opacity .6s, transform .6s; }
-nav.show { opacity: 1; transform: none; }
-nav .brand { display: flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; }
-nav .brand img { width: 24px; height: 24px; }
-nav .links { display: flex; gap: 22px; align-items: center; }
-nav .links a { color: #d2d2d7; }
-nav .links a.btn { color: #000; }
+nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 3px solid var(--ink); }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 62px; }
+nav .brand { display: flex; align-items: center; gap: 8px; font: 700 22px var(--px); color: var(--ink); text-decoration: none; }
+nav .brand img { width: 32px; height: 32px; }
+nav .links { display: flex; gap: 24px; align-items: center; font: 500 16px var(--px); }
+nav .links a { color: var(--ink); text-decoration: none; }
+nav .links a:not(.btn):hover { color: var(--green-d); }
+nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink); }
+@media (max-width: 720px) { nav .links a:not(.btn) { display: none; } }
 
-.btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px; border-radius: 999px; background: var(--green); color: #04120a;
-  font-weight: 600; font-size: 17px; border: 0; cursor: pointer; transition: transform .2s, background .2s; }
-.btn:hover { background: #7ee089; text-decoration: none; transform: scale(1.03); }
-.btn.small { padding: 6px 14px; font-size: 13px; }
-.link-arrow { font-size: 17px; }
-.link-arrow::after { content: " \203A"; }
+/* ---------- hero: a little desktop with Kiwi in the corner ---------- */
+.hero { padding: clamp(48px, 8vw, 96px) 0 clamp(80px, 10vw, 120px); }
+.hero .wrap { display: grid; grid-template-columns: 1fr 1.05fr; gap: clamp(32px, 6vw, 72px); align-items: center; }
+@media (max-width: 880px) { .hero .wrap { grid-template-columns: 1fr; } }
+.hero h1 { font-size: clamp(56px, 9vw, 104px); }
+.hero h1 em { font-style: normal; color: var(--green); }
+.hero .lede { margin: 22px 0 32px; }
+.hero .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; }
+.hero .small { margin-top: 18px; font-size: 14px; color: var(--ink-2); }
+.desk { position: relative; aspect-ratio: 16 / 11; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: linear-gradient(160deg, #a7d4ec, #d9eef7 55%, #f6e7c8); overflow: hidden; }
+.desk .win { position: absolute; left: 7%; top: 9%; width: 62%; height: 58%; background: #fffdf7; border: 3px solid var(--ink); box-shadow: 4px 4px 0 #1e2a1b33; }
+.desk .win .bar { height: 22px; border-bottom: 3px solid var(--ink); background: var(--paper-2); display: flex; gap: 5px; align-items: center; padding: 0 7px; }
+.desk .win .bar i { width: 8px; height: 8px; background: var(--ink); opacity: .35; }
+.desk .win .lines { padding: 14px; display: grid; gap: 9px; }
+.desk .win .lines i { height: 8px; background: #1e2a1b1a; }
+.desk .win .lines i:nth-child(2n) { width: 82%; } .desk .win .lines i:nth-child(3n) { width: 64%; }
+.desk .task { position: absolute; inset: auto 0 0 0; height: 9%; background: #1e2a1be6; }
+.desk .kiwi { position: absolute; right: 10%; bottom: 9%; width: 22%; aspect-ratio: 1; transform-origin: bottom center; }
+.desk .kiwi img { width: 100%; height: 100%; }
+.desk .pot { position: absolute; right: 33%; bottom: 9%; width: 9%; aspect-ratio: 13 / 32; }
+.desk .pot img { width: 100%; height: 100%; }
+.desk .bubble { position: absolute; right: 7%; bottom: 36%; max-width: 46%; padding: 8px 12px; background: #fff; border: 3px solid var(--ink); font: 500 clamp(12px, 1.5vw, 16px)/1.25 var(--px);
+  opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+.desk .bubble.on { opacity: 1; transform: none; }
+.desk .bubble::after { content: ""; position: absolute; right: 26%; bottom: -12px; border: 9px solid transparent; border-top-color: var(--ink); border-bottom: 0; }
+.desk .pill { position: absolute; right: 6%; top: 6%; display: flex; gap: 8px; align-items: center; padding: 5px 12px; background: var(--night); color: #fff; border-radius: 99px; font: 500 clamp(11px, 1.3vw, 14px) var(--px); }
+.desk .pill b { color: var(--leaf); font-weight: 500; }
+.hop { animation: hop .5s steps(3) 2; }
+@keyframes hop { 50% { transform: translateY(-14%); } }
 
-/* ---------- intro ---------- */
-.intro { position: relative; height: 100vh; min-height: 560px; display: grid; place-items: center; text-align: center; overflow: hidden; }
-.intro .stage { position: relative; display: grid; justify-items: center; gap: 6px; padding: 0 16px; }
-.intro .kicker { font-size: clamp(20px, 3vw, 28px); font-weight: 600; color: var(--dim); letter-spacing: .01em; opacity: 0; }
-.intro h1 { margin: 0; font-size: clamp(72px, 16vw, 180px); font-weight: 700; letter-spacing: -.045em; line-height: 1;
-  background: linear-gradient(180deg, #fff 30%, #9fe7a6); -webkit-background-clip: text; background-clip: text; color: transparent;
-  opacity: 0; transform: scale(1.12); filter: blur(12px); }
-.intro .tag { font-size: clamp(19px, 2.6vw, 28px); color: #d2d2d7; opacity: 0; margin-top: 10px; }
-.intro .cta { display: flex; gap: 26px; align-items: center; justify-content: center; margin-top: 28px; opacity: 0; flex-wrap: wrap; }
-.intro .glow { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(circle, #5fd06826, transparent 60%);
-  opacity: 0; transition: opacity 2.5s ease; pointer-events: none; }
-.intro.lit .glow { opacity: 1; }
-.flyer { position: absolute; width: 96px; height: 96px; left: 0; top: 0; pointer-events: none; z-index: 2; will-change: transform; }
-.perch { width: 120px; height: 120px; opacity: 0; margin-bottom: -6px; }
-.scroll-hint { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); color: var(--dim); font-size: 13px; opacity: 0; transition: opacity 1s; }
-.intro.done .scroll-hint { opacity: 1; animation: bob 2s ease-in-out infinite; }
-@keyframes bob { 50% { transform: translate(-50%, 6px); } }
+/* ---------- story: a letter on the desk ---------- */
+.story { background: var(--paper-2); border-block: 3px solid var(--ink); }
+.story .wrap { display: grid; grid-template-columns: 300px 1fr; gap: clamp(32px, 6vw, 80px); align-items: start; }
+@media (max-width: 880px) { .story .wrap { grid-template-columns: 1fr; } }
+.polaroid { background: #fff; padding: 14px 14px 18px; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-3deg); position: sticky; top: 100px; }
+.polaroid .pic { aspect-ratio: 1; background: radial-gradient(circle at 50% 70%, #c9e8a8, #9fd17c 60%, #78b85a); display: grid; place-items: center; }
+.polaroid .pic img { width: 70%; }
+.polaroid p { margin: 12px 0 0; font: italic 20px var(--serif); text-align: center; color: var(--ink-2); }
+.letter { font: 400 clamp(19px, 1.9vw, 22px)/1.7 var(--serif); max-width: 60ch; }
+.letter p { margin: 0 0 1.1em; }
+.letter .first::first-letter { font: 700 3.4em/0.8 var(--px); float: left; margin: 6px 10px 0 0; color: var(--green-d); }
+.letter .sign { font-style: italic; color: var(--ink-2); }
+.letter h2 { margin-bottom: 28px; }
 
-.fade-in { animation: fadeUp 1.1s cubic-bezier(.2,.7,.2,1) forwards; }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.reveal-word { animation: word 1.4s cubic-bezier(.2,.7,.2,1) forwards; }
-@keyframes word { to { opacity: 1; transform: none; filter: none; } }
-.pop { animation: pop .5s cubic-bezier(.3,1.6,.5,1) forwards; }
-@keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+/* ---------- why: four promises ---------- */
+.why ol { list-style: none; padding: 0; margin: 56px 0 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; border-top: 3px solid var(--ink); }
+@media (max-width: 760px) { .why ol { grid-template-columns: 1fr; } }
+.why li { padding: 34px 30px 34px 0; border-bottom: 3px solid var(--ink); display: grid; grid-template-columns: 72px 1fr; gap: 18px; }
+.why li:nth-child(odd) { border-right: 3px solid var(--ink); }
+.why li:nth-child(even) { padding-left: 30px; }
+@media (max-width: 760px) { .why li:nth-child(odd) { border-right: 0; } .why li:nth-child(even) { padding-left: 0; } }
+.why .n { font: 700 56px/1 var(--px); color: var(--green); }
+.why h3 { font-size: 26px; margin-bottom: 8px; }
+.why p { margin: 0; color: var(--ink-2); }
 
-/* ---------- sections ---------- */
-section { padding: 120px 16px; }
-.wrap { max-width: 1040px; margin: 0 auto; }
-.eyebrow { color: var(--green); font-weight: 600; font-size: 17px; margin-bottom: 10px; }
-h2 { font-size: clamp(40px, 6vw, 64px); line-height: 1.05; letter-spacing: -.03em; margin: 0 0 18px; font-weight: 700; }
-h3 { font-size: 24px; letter-spacing: -.01em; margin: 0 0 8px; }
-p.lede { font-size: clamp(19px, 2.2vw, 24px); line-height: 1.45; color: var(--dim); max-width: 760px; margin: 0; }
-p.lede b { color: var(--fg); font-weight: 600; }
-.reveal { opacity: 0; transform: translateY(40px); transition: opacity 1s cubic-bezier(.2,.7,.2,1), transform 1s cubic-bezier(.2,.7,.2,1); }
-.reveal.in { opacity: 1; transform: none; }
-.d1 { transition-delay: .1s; } .d2 { transition-delay: .2s; } .d3 { transition-delay: .3s; }
+/* ---------- garden ---------- */
+.garden { background: linear-gradient(#bfe3f3, #e3f3f9 58%, #93cf63 58%, #74b94a); border-block: 3px solid var(--ink); overflow: hidden; }
+.garden .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+@media (max-width: 880px) { .garden .wrap { grid-template-columns: 1fr; } }
+.garden .card { background: var(--paper); border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); padding: clamp(24px, 4vw, 40px); }
+.garden .card .lede { margin-top: 18px; }
+.rules { display: grid; gap: 12px; margin: 22px 0 0; padding: 0; list-style: none; }
+.rules li { display: flex; gap: 14px; align-items: center; font-size: 16px; }
+.rules img { width: 26px; height: 64px; flex: none; }
+.grow { display: flex; align-items: flex-end; justify-content: center; gap: clamp(4px, 1.4vw, 14px); min-height: 220px; }
+.grow img { width: clamp(30px, 5.4vw, 52px); height: auto; transition: transform .3s; }
+.grow img.now { transform: translateY(-10px) scale(1.15); }
+.grow .arrow { font: 700 22px var(--px); color: var(--ink); opacity: .5; align-self: center; }
+.meadow { display: flex; justify-content: center; gap: clamp(4px, 1vw, 12px); margin-top: 30px; flex-wrap: wrap; }
+.meadow img { width: clamp(26px, 3.6vw, 39px); height: auto; animation: sway 3.2s ease-in-out infinite; transform-origin: bottom center; }
+.meadow img:nth-child(2n) { animation-delay: -1.1s; } .meadow img:nth-child(3n) { animation-delay: -2s; }
+@keyframes sway { 50% { transform: rotate(3deg); } }
 
-.split { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
-.split.flip > :first-child { order: 2; }
-.shot { width: 100%; border-radius: 22px; border: 1px solid #ffffff1a; box-shadow: 0 40px 120px -30px #5fd06833, 0 20px 60px #000; display: block; }
+/* ---------- toolbox ---------- */
+.tools .wrap { display: grid; grid-template-columns: 1fr 1.1fr; gap: clamp(32px, 6vw, 72px); align-items: center; }
+@media (max-width: 880px) { .tools .wrap { grid-template-columns: 1fr; } }
+.shot { width: 100%; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); display: block; background: #222; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+.chips span { padding: 6px 12px; border: 2px solid var(--ink); background: #fff; font: 500 15px var(--px); }
+.keys { margin-top: 26px; display: grid; gap: 10px; font-size: 16px; color: var(--ink-2); }
+kbd { font: 500 14px var(--px); padding: 2px 7px; border: 2px solid var(--ink); border-bottom-width: 4px; background: #fff; color: var(--ink); }
+
+/* ---------- phone ---------- */
+.phone .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(32px, 6vw, 72px); align-items: center; }
+@media (max-width: 880px) { .phone .wrap { grid-template-columns: 1fr; } }
 .phones { display: flex; gap: 18px; justify-content: center; }
-.phones img { width: 46%; max-width: 230px; border-radius: 28px; border: 1px solid #ffffff1a; box-shadow: 0 40px 120px -30px #5fd06833, 0 20px 60px #000; }
-.shot.narrow { max-width: 420px; margin: 0 auto; }
+.phones img { width: 44%; border: 3px solid var(--ink); border-radius: 22px; box-shadow: 6px 6px 0 var(--ink); }
+.phones img:last-child { transform: translateY(36px); }
 
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; }
-.card { background: var(--card); border: 1px solid #ffffff12; border-radius: 22px; padding: 28px; }
-.card p { color: var(--dim); line-height: 1.5; margin: 0; font-size: 16px; }
-.card .ic { width: 44px; height: 44px; margin-bottom: 16px; }
-kbd { font-family: inherit; font-size: .85em; background: #1d1d1f; border: 1px solid #333; border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; color: var(--fg); }
+/* ---------- looks: the boutique ---------- */
+.looks { background: radial-gradient(ellipse at 50% 0%, #2b2617, var(--night) 70%); color: #f3ecd9; border-block: 3px solid var(--ink); }
+.looks .kick { color: var(--sun); }
+.looks .lede { color: #c9c0aa; }
+.looks h2 em { font-style: normal; background: linear-gradient(90deg, #ffe28a, #f2b544, #fff3c4, #f2b544); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.shelf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 56px; }
+@media (max-width: 880px) { .shelf { grid-template-columns: repeat(2, 1fr); } }
+.look { position: relative; text-align: center; padding: 26px 16px 22px; border: 2px solid #ffffff22; background: linear-gradient(#ffffff0a, #ffffff03); transition: transform .2s, border-color .2s; }
+.look:hover { transform: translateY(-6px); border-color: #f2b54499; }
+.look .stage { height: 170px; display: grid; place-items: end center; position: relative; }
+.look .stage img { width: 120px; height: auto; position: relative; z-index: 1; }
+.look .stage::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 120px; height: 14px; transform: translateX(-50%); background: radial-gradient(#000a, transparent 70%); }
+.look h3 { font-size: 24px; margin-top: 18px; }
+.look .price { font: 700 18px var(--px); color: var(--sun); margin: 4px 0 10px; }
+.look p { margin: 0; font-size: 14.5px; color: #c9c0aa; }
+.look.silver .stage img { filter: drop-shadow(0 0 10px #dfe8ff88); }
+.look.golden .stage img { filter: drop-shadow(0 0 14px #ffd76caa); }
+.look.diamond { border-color: #9be7ff55; }
+.look.diamond .stage img { animation: prism 4s linear infinite; }
+@keyframes prism { 0%, 100% { filter: drop-shadow(0 0 14px #9be7ffaa); } 33% { filter: drop-shadow(0 0 14px #ffb3f0aa); } 66% { filter: drop-shadow(0 0 14px #fff3a0aa); } }
+.look .tag { position: absolute; top: 10px; right: 10px; font: 500 12px var(--px); padding: 2px 8px; background: var(--sun); color: var(--ink); }
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 56px; counter-reset: s; }
+@media (max-width: 880px) { .how { grid-template-columns: 1fr; } }
+.how div { padding: 22px; border-top: 3px solid var(--sun); }
+.how b { display: block; font: 700 20px var(--px); margin-bottom: 6px; color: #fff; }
+.how b::before { counter-increment: s; content: counter(s) ". "; color: var(--sun); }
+.how p { margin: 0; color: #c9c0aa; font-size: 16px; }
+.looks .row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-top: 40px; }
+.looks .fine { font-size: 14px; color: #9c937f; }
+.heart { display: inline-flex; align-items: center; gap: 10px; margin-top: 26px; font-size: 15px; color: #c9c0aa; }
+.heart img { width: 20px; height: auto; }
 
-.quote-list { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 10px; }
-.quote-list li { background: #111; border: 1px solid #ffffff12; border-radius: 18px 18px 18px 4px; padding: 12px 16px; color: #e8e8ed; width: fit-content; max-width: 100%; font-size: 17px; }
+/* ---------- download ---------- */
+.get { text-align: center; }
+.get .bird { width: 128px; height: 128px; }
+.get .lede { margin: 16px auto 34px; }
+.get .meta { margin-top: 16px; font-size: 14px; color: var(--ink-2); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 64px; text-align: left; }
+@media (max-width: 880px) { .steps { grid-template-columns: 1fr; } }
+.steps div { padding: 22px; background: #fff; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+.steps b { display: block; font: 700 20px var(--px); margin-bottom: 6px; }
+.steps p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
+footer { border-top: 3px solid var(--ink); padding: 34px 0 44px; font-size: 14px; color: var(--ink-2); }
+footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 
-/* desk life strip */
-.desk { position: relative; height: 200px; margin-top: 56px; border-bottom: 2px solid #1f2a1f; overflow: hidden; }
-.desk .bird { position: absolute; bottom: 0; width: 96px; height: 96px; }
-.desk .prop { position: absolute; width: 40px; height: 40px; }
-.desk .label { position: absolute; bottom: -34px; font-size: 13px; color: var(--dim); white-space: nowrap; transform: translateX(-50%); }
-.moments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 18px; }
-.moment { text-align: center; }
-.moment .scene { position: relative; height: 150px; display: grid; place-items: end center; }
-.moment .scene img.b { width: 96px; height: 96px; }
-.moment .scene img.p { position: absolute; width: 36px; height: 36px; }
-.moment span { display: block; margin-top: 10px; color: var(--dim); font-size: 15px; }
-.float { animation: float 2.4s ease-in-out infinite; }
-@keyframes float { 50% { transform: translateY(-10px); } }
-.zz { animation: zz 2.6s ease-in-out infinite; }
-@keyframes zz { 0% { opacity: 0; transform: translate(0,0) scale(.7); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(18px,-40px) scale(1.1); } }
-.hop { animation: hop .9s ease-in-out infinite; }
-@keyframes hop { 30% { transform: translateY(-14px); } 60% { transform: none; } }
-
-/* free + private */
-.big-zero { font-size: clamp(120px, 22vw, 240px); font-weight: 800; letter-spacing: -.06em; line-height: .9;
-  background: linear-gradient(180deg, #fff, #5fd068); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-.pill { border: 1px solid #ffffff24; border-radius: 999px; padding: 8px 16px; color: #d2d2d7; font-size: 15px; }
-
-/* gallery */
-.gallery { display: flex; gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 16px 30px; margin: 48px -16px 0; scrollbar-width: none; }
-.gallery::-webkit-scrollbar { display: none; }
-.gallery figure { flex: 0 0 auto; margin: 0; scroll-snap-align: center; }
-.gallery img { height: min(560px, 70vh); border-radius: 20px; border: 1px solid #ffffff1a; display: block; }
-.gallery figcaption { color: var(--dim); font-size: 14px; margin-top: 12px; text-align: center; }
-
-/* download */
-.download { text-align: center; background: radial-gradient(ellipse at 50% 0%, #0f2412 0%, #000 60%); }
-.download .bird-big { width: 144px; height: 144px; }
-.download .meta { color: var(--dim); margin-top: 16px; font-size: 15px; }
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin: 64px auto 0; text-align: left; max-width: 960px; }
-.steps .card b { color: var(--fg); }
-.steps .n { color: var(--green); font-weight: 700; font-size: 14px; margin-bottom: 8px; }
-.reqs { margin-top: 40px; color: var(--dim); font-size: 14px; line-height: 1.7; }
-
-footer { border-top: 1px solid #ffffff14; padding: 32px 16px 48px; color: var(--dim); font-size: 13px; text-align: center; line-height: 1.7; }
-
-@media (max-width: 820px) {
-  section { padding: 88px 16px; }
-  .split, .grid, .steps { grid-template-columns: 1fr; gap: 28px; }
-  .split.flip > :first-child { order: 0; }
-  .moments { grid-template-columns: repeat(2, 1fr); }
-  nav .links a:not(.btn) { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}
+/* scroll reveals */
+.r { opacity: 0; transform: translateY(18px); transition: opacity .7s, transform .7s; }
+.r.in { opacity: 1; transform: none; }
+.r.d1 { transition-delay: .08s; } .r.d2 { transition-delay: .16s; } .r.d3 { transition-delay: .24s; }
+@media (prefers-reduced-motion: reduce) { .r { opacity: 1; transform: none; transition: none; } .meadow img, .look.diamond .stage img { animation: none; } }
 </style>
 </head>
 <body>
 
-<nav id="nav">
-  <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwi</a>
-  <div class="links">
-    <a href="#toolbox">Toolbox</a>
-    <a href="#phone">Phone</a>
-    <a href="#find">Find</a>
-    <a href="#free">Free</a>
-    <a class="btn small" href="#download">Download</a>
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img class="px" src="img/rest.png" alt=""> Kiwi</a>
+    <div class="links">
+      <a href="#story">Story</a>
+      <a href="#why">Why Kiwi</a>
+      <a href="#garden">Garden</a>
+      <a href="#looks">Looks</a>
+      <a class="btn" href="#download">Download</a>
+    </div>
   </div>
 </nav>
 
-<!-- ============ Introducing, Kiwi ============ -->
-<header class="intro" id="top">
-  <div class="glow"></div>
-  <img class="flyer px" id="flyer" src="img/up.png" alt="">
-  <div class="stage">
-    <div class="kicker" id="kicker">Introducing</div>
-    <img class="perch px" id="perch" src="img/rest.png" alt="Kiwi, a green pixel parrot">
-    <h1 id="title">Kiwi.</h1>
-    <div class="tag" id="tag">A tiny parrot that studies with you.</div>
-    <div class="cta" id="cta">
-      <a class="btn" href="#download">Download for Windows</a>
-      <a class="link-arrow" href="#toolbox">See what he does</a>
+<!-- ============ Hero ============ -->
+<header class="hero" id="top">
+  <div class="wrap">
+    <div>
+      <div class="kick">Free for Windows</div>
+      <h1>Meet <em>Kiwi.</em></h1>
+      <p class="lede">A little green bird who lives in the corner of your screen. He keeps you company, keeps you focused, and never gets in your way.</p>
+      <div class="row">
+        <a class="btn" href="#download"><img class="px" src="img/happy.png" alt=""> Download Kiwi</a>
+        <a class="btn ghost" href="#story">His story</a>
+      </div>
+      <p class="small">Windows 10 and 11 · Free · Works offline · No account</p>
+    </div>
+    <div class="desk" aria-label="Kiwi sitting in the corner of a Windows desktop">
+      <div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="lines"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="pill" id="pill">Focus <b id="clock">24:59</b></div>
+      <div class="pot px"><img id="pot" src="img/grow-pot.png" alt=""></div>
+      <div class="kiwi px" id="kiwi"><img id="bird" src="img/rest.png" alt="Kiwi"></div>
+      <div class="bubble" id="bubble">One more page?</div>
+      <div class="task"></div>
     </div>
   </div>
-  <div class="scroll-hint">Scroll</div>
 </header>
 
-<!-- ============ Toolbox ============ -->
-<section id="toolbox">
-  <div class="wrap split">
-    <div>
-      <div class="eyebrow reveal">His toolbox</div>
-      <h2 class="reveal d1">Every study tool.<br>One shortcut.</h2>
-      <p class="lede reveal d2">Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd>. Pomodoro with stats and streaks, stopwatch, timers and reminders,
-        tasks, <b>spaced-repetition flashcards</b> (with a read-only Anki bridge), notes, <b>medical calculators</b>, a lab and unit converter,
-        exam countdowns, a calendar, ambient sounds made on your PC, the snip Vault, an image Studio and PDF tools.</p>
-      <p class="lede reveal d2">Now sorted into categories, with 40 new tools in <b>beta</b>: file renaming, metadata scrubbing, hashes and cleanup;
-        image resize, palettes, contrast checks, an on-screen protractor, whiteboard photo cleanup, LaTeX to PNG and a plotter;
-        text diff, regex lab, citations, an offline dictionary and a teleprompter; bill split, habits and passphrases;
-        per-app volume, a mic check and a lecture audio clarifier.</p>
-    </div>
-    <img class="shot reveal d2" src="img/tool-focus.png" alt="Pomodoro in Kiwi's toolbox" loading="lazy">
-  </div>
+<!-- ============ Story ============ -->
+<section class="story" id="story">
   <div class="wrap">
-    <div class="grid">
-      <div class="card reveal"><img class="ic px" src="img/prop-note.png" alt=""><h3>Live island</h3><p>A little pill beside Kiwi shows your Pomodoro, timers or the song playing. Click it for full controls.</p></div>
-      <div class="card reveal d1"><img class="ic px" src="img/prop-book.png" alt=""><h3>PDF tools</h3><p>Extract, merge, photos to PDF, to images, organize, shrink and unlock. All on your computer.</p></div>
-      <div class="card reveal d2"><img class="ic px" src="img/prop-heart.png" alt=""><h3>Sounds that loop</h3><p>Rain, ocean, fireplace, fan and noise, mixed into presets like Cozy study and Deep focus.</p></div>
+    <div class="polaroid r"><div class="pic px"><img src="img/look-green.png" alt="Kiwi"></div><p>The real Kiwi, more or less</p></div>
+    <div class="letter">
+      <div class="kick r">Where he came from</div>
+      <h2 class="r d1">A med student and his green bird.</h2>
+      <p class="first r d1">I'm a medical student. That means long nights, a lot of PDFs, and a laptop that already has too much open. On my desk there's a small green bird called Kiwi, and he's the best study partner I've had. He doesn't help with pharmacology, but he makes the room feel less empty at 2 AM.</p>
+      <p class="r d2">I wanted everyone to have that: a little pet on the screen that's good company and actually useful. Something that times your focus, finds your files and opens your books. Something that feels smooth and friendly instead of another heavy app with a subscription.</p>
+      <p class="r d2">So I drew Kiwi in pixels and taught him to live on the desktop. He naps when you're away, dances when your music changes, and grows a flower with you every time you focus. He's light enough for the thin laptop I study on, and he's free.</p>
+      <p class="sign r d3">Kiwi's human</p>
     </div>
+  </div>
+</section>
+
+<!-- ============ Why ============ -->
+<section class="why" id="why">
+  <div class="wrap">
+    <div class="kick r">Why Kiwi</div>
+    <h2 class="r d1">Small bird.<br>Big help.</h2>
+    <ol>
+      <li class="r"><div class="n">01</div><div><h3>Light on your laptop</h3><p>One small app sits quietly in a corner, and the clicks around him go straight through to your windows. Built to run comfortably on a thin laptop, all day.</p></div></li>
+      <li class="r d1"><div class="n">02</div><div><h3>Everything in one place</h3><p>Pomodoro, timers, tasks, flashcards, a PDF reader, Spotlight search, snips and sounds. Each one is a shortcut away, so you can close ten other apps.</p></div></li>
+      <li class="r"><div class="n">03</div><div><h3>Free and private</h3><p>No account, no subscription, no tracking. Your notes and files stay on your computer, and he works with the Wi-Fi off.</p></div></li>
+      <li class="r d1"><div class="n">04</div><div><h3>A pet, not a widget</h3><p>He naps, reads, eats apples, says hi when you're back and cries when your flower dies. You'll feel bad closing him.</p></div></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ Garden ============ -->
+<section class="garden" id="garden">
+  <div class="wrap">
+    <div class="card r">
+      <div class="kick">New in 0.5 · The focus garden</div>
+      <h2>Focus grows flowers.</h2>
+      <p class="lede">Start a Pomodoro or Count up and Kiwi puts on his straw hat, plants a seed and waters it while you work. Every session you finish adds a flower to your garden.</p>
+      <ul class="rules">
+        <li><img class="px" src="img/grow-5.png" alt="">Finish the session and it blooms.</li>
+        <li><img class="px" src="img/grow-dead.png" alt="">Quit early and it withers, and Kiwi cries a little.</li>
+      </ul>
+    </div>
+    <div class="r d2">
+      <div class="grow px" id="grow">
+        <img src="img/grow-0.png" alt="Seed"><img src="img/grow-1.png" alt="Sprout"><img src="img/grow-2.png" alt="Leaves"><img src="img/grow-3.png" alt="Bud"><img src="img/grow-4.png" alt="Opening"><img src="img/grow-5.png" alt="Bloom">
+      </div>
+      <div class="meadow px">
+        <img src="img/flower-tulip.png" alt=""><img src="img/flower-rose.png" alt=""><img src="img/flower-daisy.png" alt=""><img src="img/flower-lavender.png" alt=""><img src="img/flower-poppy.png" alt=""><img src="img/flower-cornflower.png" alt=""><img src="img/flower-orchid.png" alt=""><img src="img/flower-heartbloom.png" alt="">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Toolbox ============ -->
+<section class="tools" id="tools">
+  <div class="wrap">
+    <div>
+      <div class="kick r">His toolbox</div>
+      <h2 class="r d1">Every study tool. One shortcut.</h2>
+      <p class="lede r d2">Made for long study days: focus timers with streaks, flashcards with spaced repetition, a PDF reader with real page numbers, and a search box that finds anything on your laptop.</p>
+      <div class="chips r d2"><span>Pomodoro</span><span>Count up</span><span>Garden</span><span>Timers</span><span>Tasks</span><span>Flashcards</span><span>PDF reader</span><span>PDF tools</span><span>Spotlight</span><span>Snips and pins</span><span>Ambient sounds</span><span>Night light</span><span>Calendar</span></div>
+      <div class="keys r d3">
+        <div><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> &nbsp;opens the toolbox</div>
+        <div><kbd>Alt</kbd> <kbd>Space</kbd> &nbsp;searches apps, files and books</div>
+        <div><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> &nbsp;snips any part of the screen</div>
+      </div>
+    </div>
+    <img class="shot r d2" src="img/tool-focus.png" alt="Kiwi's toolbox" loading="lazy">
   </div>
 </section>
 
 <!-- ============ Phone ============ -->
-<section id="phone">
-  <div class="wrap split flip">
+<section class="phone" id="phone" style="padding-top:0">
+  <div class="wrap">
+    <div class="phones r"><img src="img/phone-0.png" alt="Phone clock with Kiwi" loading="lazy"><img src="img/phone-2.png" alt="Pomodoro on the phone" loading="lazy"></div>
     <div>
-      <div class="eyebrow reveal">Phone companion</div>
-      <h2 class="reveal d1">Kiwi, on your<br>phone stand.</h2>
-      <p class="lede reveal d2">Scan a code in Settings and your phone becomes a desk clock with Kiwi on his perch. It shows your Pomodoro,
-        the song playing with controls, and lets you start timers from across the room. Tap <b>📷</b> to snap your notes or a whiteboard and the photo
-        lands in your <b>Vault, tagged #phone</b>. It all stays on your Wi-Fi: no app, no account, no cloud.</p>
-    </div>
-    <div class="phones reveal d2">
-      <img src="img/phone-0.png" alt="Phone clock with Kiwi" loading="lazy">
-      <img src="img/phone-2.png" alt="Pomodoro on the phone" loading="lazy">
+      <div class="kick r">On your phone too</div>
+      <h2 class="r d1">Your phone becomes his perch.</h2>
+      <p class="lede r d2">Scan a code and your phone turns into a desk clock with Kiwi on it. It shows your focus timer and your music, and photos you take land on your laptop. No app to install and no cloud: it all stays on your Wi-Fi.</p>
     </div>
   </div>
 </section>
 
-<!-- ============ Find & read ============ -->
-<section id="find">
+<!-- ============ Looks ============ -->
+<section class="looks" id="looks">
   <div class="wrap">
-    <div class="eyebrow reveal">Find, read, keep</div>
-    <h2 class="reveal d1">Less clicking.<br>More studying.</h2>
-    <p class="lede reveal d2"><kbd>Alt</kbd> <kbd>Space</kbd> opens <b>Spotlight</b>: apps, files, your textbooks, browser history and a dictionary in one box, instantly.
-      <b>Kiwi Reader</b> opens your PDFs with real printed page numbers. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>S</kbd> snips any part of the screen:
-      copy the text, pin it on top of everything, polish it in Studio, or file it in the Vault.</p>
-    <div class="grid">
-      <div class="card reveal"><img class="ic px" src="img/prop-book.png" alt=""><h3>Spotlight</h3><p>No AI, just fast lookups. Files are indexed in the background on your own CPU.</p></div>
-      <div class="card reveal d1"><img class="ic px" src="img/prop-note.png" alt=""><h3>Pins and ghost notes</h3><p>Keep a diagram floating over your lecture, or stick a note to a PDF that appears only while it's open.</p></div>
-      <div class="card reveal d2"><img class="ic px" src="img/prop-z.png" alt=""><h3>Night curtain</h3><p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> tints glaring white pages warm at 2 AM, without touching Windows settings.</p></div>
+    <div class="kick r">Support Kiwi</div>
+    <h2 class="r d1">Dress him up in <em>gold.</em></h2>
+    <p class="lede r d2">Kiwi is free and made by one person. If he helps you, chip in on Ko-fi and he thanks you with a new look, each one drawn by hand with its own moves.</p>
+    <div class="shelf">
+      <div class="look r"><div class="stage px"><img src="img/look-green.png" alt="Green Kiwi"></div><h3>Green</h3><div class="price">Free</div><p>The classic. Everyone gets him.</p></div>
+      <div class="look silver r d1"><div class="stage px"><img src="img/look-silver.png" alt="Silver Kiwi"></div><h3>Silver</h3><div class="price">$10</div><p>A soft shimmer that runs over his feathers.</p></div>
+      <div class="look golden r d2"><div class="stage px"><img src="img/look-golden.png" alt="Golden Kiwi"></div><h3>Golden</h3><div class="price">$50</div><p>A gilded perch, sparkles, a cane twirl, coin flips and gold bars.</p></div>
+      <div class="look diamond r d3"><span class="tag">Everything</span><div class="stage px"><img src="img/look-diamond.png" alt="Diamond Kiwi"></div><h3>Diamond</h3><div class="price">$100</div><p>A crown, a crystal perch, a prism glow and diamond rain. Every look included.</p></div>
     </div>
-  </div>
-</section>
-
-<!-- ============ Desk life ============ -->
-<section id="desk">
-  <div class="wrap">
-    <div class="eyebrow reveal">Lives on your desk</div>
-    <h2 class="reveal d1">Good company.<br>Never in the way.</h2>
-    <p class="lede reveal d2">He sits in a corner of your screen, reads, naps, and dances when a new song starts.
-      He has coffee in the morning, puts on a nightcap late at night, and reminds you to drink water and sit up straight. Pet him, feed him an apple, drag him anywhere.
-      Clicks pass straight through everything around him.</p>
-    <div class="moments">
-      <div class="moment reveal"><div class="scene"><img class="p px zz" src="img/prop-z.png" style="top:20px;right:30%" alt=""><img class="b px" src="img/sleep.png" alt=""></div><span>Naps when you are away</span></div>
-      <div class="moment reveal d1"><div class="scene"><img class="p px float" src="img/prop-apple.png" style="top:16px" alt=""><img class="b px" src="img/look.png" alt=""></div><span>Loves apples</span></div>
-      <div class="moment reveal d2"><div class="scene"><img class="p px float" src="img/prop-note.png" style="top:16px;right:28%" alt=""><img class="b px hop" src="img/happy.png" alt=""></div><span>Dances to your music</span></div>
-      <div class="moment reveal d3"><div class="scene"><img class="p px float" src="img/prop-heart.png" style="top:16px" alt=""><img class="b px" src="img/talk.png" alt=""></div><span>Says hi when you're back</span></div>
+    <div class="how">
+      <div class="r"><b>Donate from Kiwi</b><p>In Kiwi, open Settings, then Support, and press Donate. It copies your Kiwi ID and opens Ko-fi.</p></div>
+      <div class="r d1"><b>Paste your ID</b><p>Paste the ID into the Ko-fi message and pay what you like. Donations add up over time.</p></div>
+      <div class="r d2"><b>He dresses up</b><p>Your look unlocks within a minute, and your code arrives by email for any new computer.</p></div>
     </div>
-  </div>
-</section>
-
-<!-- ============ Free ============ -->
-<section id="free">
-  <div class="wrap split">
-    <div>
-      <div class="eyebrow reveal">Free, private, yours</div>
-      <div class="big-zero reveal d1">$0</div>
-      <p class="lede reveal d2">No subscription, no account, no keys. Everything runs <b>on your computer</b>, and your notes, snips and settings never leave it.
-        Light enough for a thin laptop, and it works with the Wi-Fi off.</p>
-      <div class="pill-row reveal d3">
-        <span class="pill">Works offline</span><span class="pill">No account</span><span class="pill">No tracking</span><span class="pill">Source on GitHub</span>
-      </div>
+    <div class="row r">
+      <a class="btn gold" href="https://ko-fi.com/kiwiti" target="_blank" rel="noopener">Support on Ko-fi</a>
+      <span class="fine">Changed your mind? Refunds within 7 days.</span>
     </div>
-    <img class="shot reveal d2" src="img/tool-sounds.png" alt="Ambient sounds in Kiwi's toolbox" loading="lazy">
-  </div>
-</section>
-
-<!-- ============ Gallery ============ -->
-<section id="shots" style="padding-top:40px">
-  <div class="wrap">
-    <h2 class="reveal" style="text-align:center">Take a look.</h2>
-  </div>
-  <div class="gallery reveal d1">
-    <figure><img src="img/tool-focus.png" alt="" loading="lazy"><figcaption>Pomodoro with streaks</figcaption></figure>
-    <figure><img src="img/phone-0.png" alt="" loading="lazy"><figcaption>Your phone as a desk clock</figcaption></figure>
-    <figure><img src="img/tool-timer.png" alt="" loading="lazy"><figcaption>Timers in one tap</figcaption></figure>
-    <figure><img src="img/phone-1.png" alt="" loading="lazy"><figcaption>Music controls on the phone</figcaption></figure>
-    <figure><img src="img/tool-pdf.png" alt="" loading="lazy"><figcaption>PDF tools, offline</figcaption></figure>
-    <figure><img src="img/tool-calendar.png" alt="" loading="lazy"><figcaption>Calendar</figcaption></figure>
-    <figure><img src="img/tool-sounds.png" alt="" loading="lazy"><figcaption>Ambient sounds</figcaption></figure>
+    <div class="heart r"><img class="px" src="img/flower-heartbloom.png" alt="">Any donation from $1 also unlocks the Heartbloom flower for your garden.</div>
   </div>
 </section>
 
 <!-- ============ Download ============ -->
-<section class="download" id="download">
+<section class="get" id="download">
   <div class="wrap">
-    <img class="bird-big px reveal" src="img/happy.png" alt="">
-    <h2 class="reveal d1">Get Kiwi.</h2>
-    <p class="lede reveal d2" style="margin:0 auto">Free for Windows 10 and 11.</p>
-    <div class="reveal d3" style="margin-top:32px">
+    <img class="bird px r" src="img/happy.png" alt="">
+    <h2 class="r d1">Bring Kiwi home.</h2>
+    <p class="lede r d2">Free for Windows 10 and 11. He updates himself.</p>
+    <div class="r d3">
       <a class="btn" id="dl" href="#">Download for Windows</a>
       <div class="meta" id="dl-meta">Checking the latest version…</div>
     </div>
     <div class="steps">
-      <div class="card reveal"><div class="n">1</div><h3>Install</h3><p>Run the installer. Windows may say <b>"Windows protected your PC"</b> because Kiwi is new and unsigned: click <b>More info</b>, then <b>Run anyway</b>.</p></div>
-      <div class="card reveal d1"><div class="n">2</div><h3>Say hi</h3><p>Kiwi lands in a corner of your screen. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> for the toolbox or <kbd>Alt</kbd> <kbd>Space</kbd> to search. Right-click him for Settings.</p></div>
-      <div class="card reveal d2"><div class="n">3</div><h3>Pair your phone</h3><p>Optional: in Settings → Phone, scan the code with your phone's camera while both are on the same Wi-Fi.</p></div>
+      <div class="r"><b>1. Install</b><p>Run the installer. Windows may say "Windows protected your PC" because Kiwi is new: click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+      <div class="r d1"><b>2. Say hi</b><p>Kiwi lands in a corner of your screen. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> for his toolbox, or right-click him for Settings.</p></div>
+      <div class="r d2"><b>3. Plant a flower</b><p>Open Focus, pick a flower in the Garden tab and start a Pomodoro. Kiwi handles the watering.</p></div>
     </div>
-    <p class="reqs reveal">Windows 10 or 11, 64-bit · runs comfortably on a thin laptop<br>
-      Kiwi checks for updates by himself and tells you when a new version is out. <a href="#" id="all-releases">All releases and notes</a></p>
   </div>
 </section>
 
 <footer>
-  Kiwi is a free study companion. Not affiliated with any textbook publisher.<br>
-  <a href="#" id="src-link">Source on GitHub</a>
+  <div class="wrap">
+    <span>Kiwi is free and made by a med student. <a href="https://ko-fi.com/kiwiti" target="_blank" rel="noopener">Support Kiwi</a></span>
+    <span><a href="#" id="all-releases">Release notes</a> · <a href="#" id="src-link">Source on GitHub</a></span>
+  </div>
 </footer>
 
 <script>
 // Which repo? On GitHub Pages the site lives at <owner>.github.io/<repo>/.
-const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "OWNER";
+const owner = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : "omarmogh";
 const repo = location.hostname.endsWith(".github.io") ? (location.pathname.split("/")[1] || "kiwi") : "kiwi";
 const repoUrl = `https://github.com/${owner}/${repo}`;
 document.getElementById("src-link").href = repoUrl;
@@ -339,70 +398,44 @@ document.getElementById("all-releases").href = repoUrl + "/releases";
 })();
 
 // Scroll reveals.
-const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.15 });
-document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.12 });
+document.querySelectorAll(".r").forEach((el) => io.observe(el));
 
-// Nav appears after the intro.
-const nav = document.getElementById("nav");
-addEventListener("scroll", () => nav.classList.toggle("show", scrollY > innerHeight * 0.6), { passive: true });
-
-// ---------- "Introducing, Kiwi." ----------
 const $ = (id) => document.getElementById(id);
-const intro = document.querySelector(".intro");
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+["happy", "talk", "sleep", "look", "down"].forEach((n) => (new Image().src = `img/${n}.png`));
 
-function finish() {
-  $("flyer").style.display = "none";
-  for (const [id, cls] of [["kicker", "fade-in"], ["perch", "pop"], ["title", "reveal-word"], ["tag", "fade-in"], ["cta", "fade-in"]]) $(id).classList.add(cls);
-  intro.classList.add("lit", "done");
+// The hero desk: a focus timer runs, the flower grows a stage at a time, Kiwi chats now and then.
+const bird = $("bird"), pot = $("pot"), bubble = $("bubble"), clock = $("clock"), kiwi = $("kiwi");
+const LINES = ["One more page?", "Water break?", "You've got this.", "Look, a sprout!", "Sit up straight."];
+let sec = 25 * 60, stage = -1, line = 0;
+function say(text, face = "talk") {
+  bubble.textContent = text; bubble.classList.add("on"); bird.src = `img/${face}.png`;
+  setTimeout(() => { bubble.classList.remove("on"); bird.src = "img/rest.png"; }, 2600);
 }
-
-async function play() {
-  if (reduce) return finish();
-  await wait(400);
-  $("kicker").classList.add("fade-in");
-  await wait(900);
-  intro.classList.add("lit");
-
-  // He flies in from the left in a lazy arc, flapping, and lands above the title.
-  const flyer = $("flyer"), perch = $("perch");
-  const end = perch.getBoundingClientRect(), box = intro.getBoundingClientRect();
-  const size = 96, tx = end.left - box.left + (end.width - size) / 2, ty = end.top - box.top + (end.height - size) / 2;
-  const sx = -140, sy = box.height * 0.18;
-  const dur = 2200, t0 = performance.now();
-  let frame = 0;
-  await new Promise((done) => {
-    function step(now) {
-      const t = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - t, 3);
-      const x = sx + (tx - sx) * e, y = sy + (ty - sy) * e - Math.sin(Math.PI * e) * 90;
-      flyer.style.transform = `translate(${x}px, ${y}px)`;
-      if (++frame % 7 === 0) flyer.src = flyer.src.endsWith("up.png") ? "img/down.png" : "img/up.png";
-      if (t < 1) requestAnimationFrame(step); else done();
+if (!reduce) {
+  setInterval(() => {
+    sec = sec > 0 ? sec - 7 : 25 * 60;
+    clock.textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+  }, 1000);
+  (async function loop() {
+    await wait(1200);
+    for (;;) {
+      stage = stage >= 5 ? -1 : stage + 1;
+      pot.src = `img/grow-${stage < 0 ? "pot" : stage}.png`;
+      if (stage === 5) { kiwi.classList.remove("hop"); void kiwi.offsetWidth; kiwi.classList.add("hop"); say("It bloomed!", "happy"); }
+      else if (stage === 1 || stage === 3) say(LINES[line++ % LINES.length]);
+      await wait(stage === 5 ? 3600 : 2400);
     }
-    requestAnimationFrame(step);
-  });
-  flyer.style.display = "none";
-  perch.style.opacity = 1;
-  await wait(500);
-  perch.src = "img/happy.png";
-  $("title").classList.add("reveal-word");
-  await wait(1100);
-  perch.src = "img/rest.png";
-  $("tag").classList.add("fade-in");
-  await wait(600);
-  $("cta").classList.add("fade-in");
-  intro.classList.add("done");
-}
-// Preload the frames so the flight doesn't flicker.
-Promise.all(["up", "down", "rest", "happy"].map((n) => new Promise((r) => { const i = new Image(); i.onload = i.onerror = r; i.src = `img/${n}.png`; }))).then(play);
+  })();
+  setInterval(() => { if (bird.src.endsWith("rest.png")) { bird.src = "img/sleep.png"; setTimeout(() => (bird.src = "img/rest.png"), 160); } }, 3900);
+} else pot.src = "img/grow-5.png";
 
-// Now and then he blinks.
-setInterval(() => {
-  const p = $("perch");
-  if (!intro.classList.contains("done") || !p.src.endsWith("rest.png")) return;
-  p.src = "img/sleep.png"; setTimeout(() => (p.src = "img/rest.png"), 160);
-}, 3800);
+// The garden section: the growth row lights up one stage after another.
+const grow = [...$("grow").children];
+let g = 0;
+if (!reduce) setInterval(() => { grow.forEach((im, i) => im.classList.toggle("now", i === g)); g = (g + 1) % grow.length; }, 900);
 </script>
 </body>
 </html>

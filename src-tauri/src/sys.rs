@@ -53,7 +53,7 @@ pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
     era * 146097 + doe - 719468
 }
 
-pub use imp::{assoc_exe, ctrl_down, cursor, foreground_exe, foreground_rect, foreground_title, idle_ms, mouse_down, shell_open};
+pub use imp::{assoc_exe, ctrl_down, cursor, file_drag, foreground_exe, foreground_rect, foreground_title, idle_ms, mouse_down, shell_open};
 #[cfg(windows)]
 pub use imp::exe_name;
 
@@ -92,6 +92,15 @@ mod imp {
         fn GetAsyncKeyState(vk: i32) -> i16;
         fn GetWindowRect(h: isize, r: *mut [i32; 4]) -> i32;
         fn IsIconic(h: isize) -> i32;
+        fn GetCursorInfo(info: *mut CursorInfo) -> i32;
+        fn LoadCursorW(inst: isize, name: usize) -> isize;
+    }
+    #[repr(C)]
+    struct CursorInfo {
+        size: u32,
+        flags: u32,
+        cursor: isize,
+        pos: [i32; 2],
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -156,6 +165,20 @@ mod imp {
     /// Left or right mouse button held.
     pub fn mouse_down() -> bool {
         [0x01, 0x02].iter().any(|&k| (unsafe { GetAsyncKeyState(k) } as u16 & 0x8000) != 0)
+    }
+
+    /// A drag-and-drop (a file from Explorer, say) is under way, not a text
+    /// selection or a window move: drag-and-drop shows its own copy/move/no-drop
+    /// cursors, while selecting text shows the I-beam and moving windows the
+    /// arrow or a resize cursor (all standard system cursors).
+    pub fn file_drag() -> bool {
+        let mut ci = CursorInfo { size: std::mem::size_of::<CursorInfo>() as u32, flags: 0, cursor: 0, pos: [0; 2] };
+        if unsafe { GetCursorInfo(&mut ci) } == 0 || ci.flags & 1 == 0 || ci.cursor == 0 {
+            return false;
+        }
+        // Arrow, I-beam, wait, cross, up arrow, the four resizes, size-all, no, hand, app-starting, help, pen.
+        const STANDARD: [usize; 16] = [32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650, 32651, 32631, 32640];
+        !STANDARD.iter().any(|&id| unsafe { LoadCursorW(0, id) } == ci.cursor)
     }
 
     #[link(name = "shlwapi")]
@@ -262,6 +285,9 @@ mod imp {
         false
     }
     pub fn mouse_down() -> bool {
+        false
+    }
+    pub fn file_drag() -> bool {
         false
     }
     pub fn foreground_rect() -> Option<(i32, i32, i32, i32)> {

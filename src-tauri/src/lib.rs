@@ -523,7 +523,13 @@ fn watch_cursor(app: AppHandle) {
                         drag_from_him = over || MENU_OPEN.load(Ordering::SeqCst);
                     }
                     drag_was_down = down;
-                    over |= down && !drag_from_him && inside;
+                    // A press that started somewhere else (selecting text, moving a
+                    // window) passes straight through him, even over the bird: taking
+                    // the mouse mid-drag breaks the selection. Only a real file drag
+                    // makes his whole window solid, so the file can be dropped on him.
+                    if down && !drag_from_him {
+                        over = inside && sys::file_drag();
+                    }
                 }
                 if i == 0 && over {
                     kiwi_at = std::time::Instant::now();

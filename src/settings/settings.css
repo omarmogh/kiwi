@@ -351,3 +351,4 @@
 .tb .cfg .looks span { font-size: 11.5px; color: var(--muted); }
 .tb .cfg .looks button.shimmer:not(:disabled)::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-15deg); animation: kiwi-shine 3.2s ease-in-out infinite; pointer-events: none; }
 @keyframes kiwi-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
+.tb .cfg .hint.warn { color: var(--danger); }

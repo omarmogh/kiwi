@@ -1,0 +1,9 @@
+name = "kiwi-supporter"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Create it once with: npx wrangler kv namespace create SEATS
+# then paste the id it prints here.
+[[kv_namespaces]]
+binding = "SEATS"
+id = "PASTE_KV_ID_HERE"

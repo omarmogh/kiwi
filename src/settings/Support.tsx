@@ -1,8 +1,9 @@
 /**
  * Support Kiwi: a donate link, and where a donor unlocks their thanks with
  * the email they donated with and the code from the thank-you email. The
- * code is signed and bound to that email (src-tauri/src/supporter.rs), so it
- * works offline, after a reinstall and on another computer.
+ * code is signed and bound to that email (src-tauri/src/supporter.rs). It
+ * works on one computer at a time (checked when online); a reinstall on the
+ * same computer keeps it.
  *   $1+  Heartbloom flower in Focus, and Kiwi's thank-you
  *   $10+ Silver Kiwi (shimmers)
  *   $50+ Golden Kiwi (shimmers, with his own elegant moves)
@@ -15,7 +16,7 @@ import { call, Card, inTauri, Row, type Say } from "./parts";
 /** Where donations go. Empty hides the button until the page exists. */
 export const DONATE_URL = "";
 
-type Supporter = { tier: number; email: string };
+type Supporter = { tier: number; email: string; lostDays?: number | null };
 const TIERS = ["", "Supporter", "Silver supporter", "Golden supporter"];
 const LOOKS: [SkinId, number, string][] = [
   ["green", 0, "Classic"],
@@ -82,7 +83,10 @@ export function SupportPage({ say }: { say: Say }) {
       </Card>
       <Card title={me.tier ? TIERS[me.tier] : "Already donated?"}>
         {me.tier > 0 && <p className="hint">Unlocked for {me.email || "you"}. Thank you for keeping the project running!</p>}
-        <p className="hint">Enter the email you donated with and the code from your thank-you email. It works offline, after reinstalling and on any computer, as long as you use that same email.</p>
+        {!me.tier && me.lostDays && (
+          <p className="hint warn">Your supporter code is now being used on another computer, so it left this one. Each code works on one computer at a time; it can move back here in {me.lostDays} day{me.lostDays === 1 ? "" : "s"}.</p>
+        )}
+        <p className="hint">Enter the email you donated with and the code from your thank-you email. Each code works on one computer at a time. Reinstalling on the same computer keeps it; moving to a new computer is allowed once every 30 days.</p>
         <div className="redeem">
           <input type="email" placeholder="Email you donated with" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />

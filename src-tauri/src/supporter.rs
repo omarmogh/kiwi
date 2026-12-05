@@ -7,14 +7,34 @@
 //! of it is inside what's signed): it only works with that email, which
 //! Settings shows (masked). No account or server: email + code work after a
 //! reinstall or on another computer. Both are kept in the config folder.
+//!
+//! One computer at a time: when online, Kiwi asks the seat service
+//! (server/supporter, a free Cloudflare Worker) whether this computer holds
+//! the code's seat. A seat can move to a new computer once every 30 days (a
+//! new or lost PC); the computer it left loses the code at its next check.
+//! Only the code and a hash of this computer's id are sent. Offline, the code
+//! keeps working until the next time it can check.
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ring::{
     digest::{digest, SHA256},
     signature::{UnparsedPublicKey, ED25519},
 };
-use std::fs;
-use tauri::{AppHandle, Manager};
+use std::{
+    fs,
+    sync::Mutex,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+/// The seat service (empty: no seat checks, codes work on any computer).
+const SEAT_URL: &str = "";
+/// How often a held seat is re-checked while Kiwi runs.
+const RECHECK: Duration = Duration::from_secs(6 * 3600);
+
+/// Set when this computer's seat was taken: days until it can move back.
+static LOST: Mutex<Option<u32>> = Mutex::new(None);
 
 /// Public half of ~/.kiwi-release/supporter.key.
 const PUBLIC: [u8; 32] = [
@@ -57,17 +77,104 @@ fn masked(email: &str) -> String {
 }
 
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Supporter {
     tier: u8,
     email: String,
+    /// The code moved to another computer: days until it can come back here.
+    lost_days: Option<u32>,
+}
+
+enum Seat {
+    Mine,
+    Taken(u32),
+    /// Offline, or the service is down: keep going, check later.
+    Unknown,
+}
+
+/// This computer, as a hash (Windows' install id, else one made up once and kept).
+fn device(app: &AppHandle) -> String {
+    let raw = machine_guid().or_else(|| {
+        let f = app.path().app_config_dir().ok()?.join("device.txt");
+        fs::read_to_string(&f).ok().or_else(|| {
+            let id = format!("{:x}{:x}", SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_nanos(), std::process::id());
+            fs::write(&f, &id).ok()?;
+            Some(id)
+        })
+    });
+    let d = digest(&SHA256, format!("kiwi-seat:{}", raw.unwrap_or_default()).as_bytes());
+    d.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn seat(app: &AppHandle, code: &str) -> Seat {
+    if SEAT_URL.is_empty() {
+        return Seat::Mine;
+    }
+    let body = serde_json::json!({ "code": code.trim(), "device": device(app) });
+    let res = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build().post(SEAT_URL).send_json(body);
+    let Some(v) = res.ok().and_then(|r| r.into_json::<serde_json::Value>().ok()) else { return Seat::Unknown };
+    match v["ok"].as_bool() {
+        Some(true) => Seat::Mine,
+        Some(false) => {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as f64).unwrap_or(0.0);
+            Seat::Taken(((v["until"].as_f64().unwrap_or(now) - now) / 86_400_000.0).ceil().max(1.0) as u32)
+        }
+        None => Seat::Unknown,
+    }
+}
+
+/// Re-checks the seat now and then; if another computer has it, the code leaves this one.
+pub fn start(app: &AppHandle) {
+    if SEAT_URL.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_secs(30));
+        loop {
+            if let Some((_, code)) = saved(&app) {
+                if let Seat::Taken(days) = seat(&app, &code) {
+                    if let Some(f) = file(&app) {
+                        let _ = fs::remove_file(f);
+                    }
+                    *LOST.lock().unwrap() = Some(days);
+                    let _ = app.emit("kiwi://supporter", 0u8);
+                }
+            }
+            thread::sleep(RECHECK);
+        }
+    });
+}
+
+#[cfg(windows)]
+fn machine_guid() -> Option<String> {
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn RegGetValueW(key: isize, sub: *const u16, val: *const u16, flags: u32, ty: *mut u32, data: *mut u16, len: *mut u32) -> i32;
+    }
+    const HKLM: isize = 0x8000_0002_u32 as i32 as isize;
+    // RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY
+    const FLAGS: u32 = 0x0000_0002 | 0x0001_0000;
+    let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let mut buf = [0u16; 128];
+    let mut len = (buf.len() * 2) as u32;
+    let ok = unsafe { RegGetValueW(HKLM, w(r"SOFTWARE\Microsoft\Cryptography").as_ptr(), w("MachineGuid").as_ptr(), FLAGS, std::ptr::null_mut(), buf.as_mut_ptr(), &mut len) } == 0;
+    let n = (len as usize / 2).saturating_sub(1);
+    (ok && n > 0).then(|| String::from_utf16_lossy(&buf[..n]))
+}
+
+#[cfg(not(windows))]
+fn machine_guid() -> Option<String> {
+    None
 }
 
 /// The saved supporter (tier 0 if none) and their masked email.
 #[tauri::command]
 pub fn supporter_tier(app: AppHandle) -> Supporter {
+    let lost_days = *LOST.lock().unwrap();
     match saved(&app).and_then(|(e, c)| Some((tier_of(&e, &c)?, e))) {
-        Some((tier, e)) => Supporter { tier, email: masked(&e) },
-        None => Supporter { tier: 0, email: String::new() },
+        Some((tier, e)) => Supporter { tier, email: masked(&e), lost_days: None },
+        None => Supporter { tier: 0, email: String::new(), lost_days },
     }
 }
 
@@ -75,6 +182,13 @@ pub fn supporter_tier(app: AppHandle) -> Supporter {
 #[tauri::command]
 pub fn supporter_redeem(app: AppHandle, email: String, code: String) -> Result<Supporter, String> {
     let tier = tier_of(&email, &code).ok_or("That code doesn't match this email. Use the email you donated with, and copy the whole code (it starts with KIWI-).")?;
+    if let Seat::Taken(days) = seat(&app, &code) {
+        return Err(format!(
+            "This code is in use on another computer. Each code works on one computer at a time; it can move here in {days} day{}.",
+            if days == 1 { "" } else { "s" }
+        ));
+    }
+    *LOST.lock().unwrap() = None;
     if tier >= supporter_tier(app.clone()).tier {
         let f = file(&app).ok_or("No config folder")?;
         if let Some(d) = f.parent() {
@@ -87,6 +201,12 @@ pub fn supporter_redeem(app: AppHandle, email: String, code: String) -> Result<S
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn reads_machine_id() {
+        assert!(super::machine_guid().is_some_and(|g| g.len() >= 32));
+    }
+
     #[test]
     fn rejects_junk() {
         assert_eq!(super::tier_of("a@b.c", "KIWI-abc"), None);

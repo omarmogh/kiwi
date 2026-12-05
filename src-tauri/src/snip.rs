@@ -147,29 +147,49 @@ fn show_bar(app: &AppHandle) {
 /// file (a link as a .url) and its path given back. None: nothing to paste.
 #[tauri::command]
 pub fn paste_take(app: AppHandle) -> Option<String> {
+    let (kind, path) = pasted(&app)?;
+    eprintln!("paste: {kind}");
+    Some(path)
+}
+
+/// What's on the clipboard, as a file Kiwi treats exactly like one dropped on
+/// him (so a PDF gets the reader whether it was dragged or pasted).
+fn pasted(app: &AppHandle) -> Option<(&'static str, String)> {
     if let Some(p) = clipboard::files().into_iter().next() {
-        return Some(p);
+        return Some(("files", p));
     }
+    if let Some(p) = clipboard::file_name().filter(|p| std::path::Path::new(p).exists()) {
+        return Some(("file name", p));
+    }
+    let dir = app.path().app_cache_dir().ok()?.join("pasted");
+    std::fs::create_dir_all(&dir).ok()?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
     if let Some((w, h, rgb)) = clipboard::image() {
-        *PENDING.lock().unwrap() = Some(Pending { w, h, rgb, app: String::new() });
-        show_bar(&app);
-        return Some(String::new());
+        let f = dir.join(format!("pasted-{stamp}.png"));
+        image::RgbImage::from_raw(w as u32, h as u32, rgb)?.save(&f).ok()?;
+        return Some(("picture", f.to_string_lossy().into_owned()));
     }
     let text = clipboard::text()?;
     let t = text.trim();
     if t.is_empty() {
         return None;
     }
-    let dir = app.path().app_cache_dir().ok()?.join("pasted");
-    std::fs::create_dir_all(&dir).ok()?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    // "Copy as path", or an app that copies a file as its path.
+    if let Some(p) = file_path(t) {
+        return Some(("path", p));
+    }
     let link = (t.starts_with("http://") || t.starts_with("https://")) && !t.contains(char::is_whitespace);
     let f = dir.join(format!("pasted-{stamp}.{}", if link { "url" } else { "txt" }));
-    let body = if link { format!("[InternetShortcut]
-URL={t}
-") } else { t.to_string() };
+    let body = if link { format!("[InternetShortcut]\r\nURL={t}\r\n") } else { t.to_string() };
     std::fs::write(&f, body).ok()?;
-    Some(f.to_string_lossy().into_owned())
+    Some((if link { "link" } else { "text" }, f.to_string_lossy().into_owned()))
+}
+
+/// A file's full path (quotes allowed, first line only), if that file is there.
+fn file_path(t: &str) -> Option<String> {
+    let first = t.lines().next()?.trim().trim_matches('"').trim();
+    let p = std::path::Path::new(first);
+    (p.is_absolute() && p.is_file()).then(|| first.to_string())
 }
 
 /// A picture file dropped or pasted on Kiwi, into the snip bar (copy its text, Lens, vault, pin).
@@ -458,6 +478,7 @@ mod clipboard {
         fn GetClipboardData(format: u32) -> *mut c_void;
         fn EmptyClipboard() -> i32;
         fn SetClipboardData(format: u32, h: *mut c_void) -> *mut c_void;
+        fn RegisterClipboardFormatW(name: *const u16) -> u32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -500,12 +521,22 @@ mod clipboard {
 
     /// Plain text on the clipboard.
     pub fn text() -> Option<String> {
+        utf16(CF_UNICODETEXT)
+    }
+
+    /// The file some apps put up under "FileNameW" instead of a file list.
+    pub fn file_name() -> Option<String> {
+        let name: Vec<u16> = "FileNameW".encode_utf16().chain(Some(0)).collect();
+        utf16(unsafe { RegisterClipboardFormatW(name.as_ptr()) })
+    }
+
+    fn utf16(format: u32) -> Option<String> {
         unsafe {
-            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 || !open() {
+            if format == 0 || IsClipboardFormatAvailable(format) == 0 || !open() {
                 return None;
             }
             let mut out = None;
-            let h = GetClipboardData(CF_UNICODETEXT);
+            let h = GetClipboardData(format);
             if !h.is_null() {
                 let p = GlobalLock(h) as *const u16;
                 if !p.is_null() {
@@ -601,6 +632,9 @@ mod clipboard {
     pub fn text() -> Option<String> {
         None
     }
+    pub fn file_name() -> Option<String> {
+        None
+    }
     pub fn set_text(_: &str) -> bool {
         false
     }
@@ -609,6 +643,16 @@ mod clipboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copied_path_is_the_file() {
+        let me = std::env::current_exe().unwrap();
+        let s = me.to_string_lossy();
+        assert_eq!(file_path(&format!("\"{s}\"\r\n")).as_deref(), Some(&*s));
+        assert_eq!(file_path(&s), Some(s.to_string()));
+        assert_eq!(file_path("hello world"), None);
+        assert_eq!(file_path(r"C:\nope\missing.pdf"), None);
+    }
 
     #[test]
     fn reads_bottom_up_dib() {
@@ -634,5 +678,17 @@ mod tests {
         let (w, h, rgb) = shrink(3200, 10, &vec![100u8; 3200 * 10 * 3]);
         assert_eq!((w, h), (1600, 5));
         assert!(rgb.iter().all(|&v| v == 100));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod probe {
+    /// `cargo test probe_clipboard -- --ignored --nocapture` with something copied.
+    #[test]
+    #[ignore]
+    fn probe_clipboard() {
+        println!("files={:?}", super::clipboard::files());
+        println!("text={:?}", super::clipboard::text());
+        println!("file_name={:?}", super::clipboard::file_name());
     }
 }

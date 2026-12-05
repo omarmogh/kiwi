@@ -293,3 +293,12 @@ export const GARDEN_DEAD = [
   "Next one will make it. Sniff.",
   "Goodbye, little sprout.",
 ];
+
+/** Golden Kiwi, after his twirl and bow. */
+export const GOLD_LINES = [
+  "Thank you, thank you.",
+  "Pure gold, darling.",
+  "Elegance is effortless.",
+  "One must shine responsibly.",
+  "A bow, for my favourite human.",
+];

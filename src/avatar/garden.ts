@@ -13,6 +13,8 @@ export type Flower = {
   head: string[];
   /** Colours for 1, 2, 3, 4. */
   ink: [string, string, string, string];
+  /** A supporter's thank-you (tier 1+), only offered once unlocked. */
+  need?: number;
 };
 
 export const FLOWERS: Flower[] = [
@@ -71,6 +73,14 @@ export const FLOWERS: Flower[] = [
     tall: 10,
     head: ["11...11", "1411411", ".11311.", ".12321.", "..121..", "...1..."],
     ink: ["#ff6fd0", "#b0309a", "#fff1a0", "#ffc2ee"],
+  },
+  {
+    id: "heartbloom",
+    name: "Heartbloom",
+    tall: 12,
+    head: [".11.11.", "1441121", "1133321", "1133321", ".11321.", "..121..", "...1..."],
+    ink: ["#ff5c8a", "#c22a5c", "#ffd23f", "#ffd0dd"],
+    need: 1,
   },
 ];
 

@@ -36,6 +36,7 @@ mod webpanel;
 mod desk;
 mod lens;
 mod kit;
+mod supporter;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -489,10 +490,14 @@ fn watch_cursor(app: AppHandle) {
                 }
                 let Some((wx, wy, ww, wh, sf)) = geometry[i] else { continue };
                 let (x, y) = ((c.x - wx) / sf, (c.y - wy) / sf);
-                // His eyes follow the mouse within ~250 px of his window.
+                // His eyes follow the mouse only when it's close to him (about
+                // his own width around the bird, not his whole window).
                 if i == 0 {
-                    let m = 250.0 * sf;
-                    let close = c.x > wx - m && c.y > wy - m && c.x < wx + ww + m && c.y < wy + wh + m;
+                    let bird = state.hit.lock().unwrap().first().copied();
+                    let close = bird.is_some_and(|b| {
+                        let m = b[2].max(40.0) * 0.9;
+                        x > b[0] - m && y > b[1] - m && x < b[0] + b[2] + m && y < b[1] + b[3] + m
+                    });
                     let at = close.then_some(((x / 3.0).round() as i32 * 3, (y / 3.0).round() as i32 * 3));
                     if at != looked {
                         looked = at;
@@ -1414,6 +1419,8 @@ pub fn run() {
             island::island_fit,
             island::island_open,
             island::island_hit,
+            supporter::supporter_tier,
+            supporter::supporter_redeem,
             phone::phone_info,
             phone::phone_new_code,
             phone::phone_hop,

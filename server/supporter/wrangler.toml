@@ -6,4 +6,4 @@ compatibility_date = "2026-01-01"
 # then paste the id it prints here.
 [[kv_namespaces]]
 binding = "SEATS"
-id = "PASTE_KV_ID_HERE"
+id = "8ce413ca98a04729a85d494023a04cc2"

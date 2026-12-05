@@ -28,8 +28,8 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 
-/// The seat service (empty: no seat checks, codes work on any computer).
-const SEAT_URL: &str = "";
+/// The supporter service (server/supporter): seats, and codes from Ko-fi.
+const SERVICE: &str = "https://kiwi-supporter.kiwi-pet.workers.dev";
 /// How often a held seat is re-checked while Kiwi runs.
 const RECHECK: Duration = Duration::from_secs(6 * 3600);
 
@@ -81,6 +81,8 @@ fn masked(email: &str) -> String {
 pub struct Supporter {
     tier: u8,
     email: String,
+    /// The full code, to copy for a new computer.
+    code: String,
     /// The code moved to another computer: days until it can come back here.
     lost_days: Option<u32>,
 }
@@ -107,12 +109,7 @@ fn device(app: &AppHandle) -> String {
 }
 
 fn seat(app: &AppHandle, code: &str) -> Seat {
-    if SEAT_URL.is_empty() {
-        return Seat::Mine;
-    }
-    let body = serde_json::json!({ "code": code.trim(), "device": device(app) });
-    let res = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build().post(SEAT_URL).send_json(body);
-    let Some(v) = res.ok().and_then(|r| r.into_json::<serde_json::Value>().ok()) else { return Seat::Unknown };
+    let Some(v) = ask("check", serde_json::json!({ "code": code.trim(), "device": device(app) })) else { return Seat::Unknown };
     match v["ok"].as_bool() {
         Some(true) => Seat::Mine,
         Some(false) => {
@@ -123,15 +120,40 @@ fn seat(app: &AppHandle, code: &str) -> Seat {
     }
 }
 
-/// Re-checks the seat now and then; if another computer has it, the code leaves this one.
+fn ask(path: &str, body: serde_json::Value) -> Option<serde_json::Value> {
+    let res = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build().post(&format!("{SERVICE}/{path}")).send_json(body);
+    res.ok().and_then(|r| r.into_json().ok())
+}
+
+/// This computer's Kiwi ID (XXXX-XXXX): donors put it in their Ko-fi message so
+/// their code finds its way here. Same sum as the service's kiwiId().
+fn kiwi_id(device: &str) -> String {
+    const ABC: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let d = digest(&SHA256, format!("kiwi-id:{device}").as_bytes());
+    let n = d.as_ref()[..5].iter().fold(0u64, |n, b| n << 8 | *b as u64);
+    let s: String = (0..8).rev().map(|i| ABC[(n >> (i * 5) & 31) as usize] as char).collect();
+    format!("{}-{}", &s[..4], &s[4..])
+}
+
+/// A code waiting from a Ko-fi donation, saved if it beats what's here. Some(new tier) when it does.
+fn pick_up(app: &AppHandle) -> Option<u8> {
+    let v = ask("claim", serde_json::json!({ "device": device(app) }))?;
+    let (code, email) = (v["code"].as_str()?, v["email"].as_str()?);
+    let before = supporter_tier(app.clone()).tier;
+    let after = supporter_redeem(app.clone(), email.into(), code.into()).ok()?.tier;
+    (after > before).then_some(after)
+}
+
+/// Re-checks the seat now and then; if another computer has it, the code leaves
+/// this one. Also picks up a code from a Ko-fi donation.
 pub fn start(app: &AppHandle) {
-    if SEAT_URL.is_empty() {
-        return;
-    }
     let app = app.clone();
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(30));
         loop {
+            if let Some(t) = pick_up(&app) {
+                let _ = app.emit("kiwi://thanks", t);
+            }
             if let Some((_, code)) = saved(&app) {
                 if let Seat::Taken(days) = seat(&app, &code) {
                     if let Some(f) = file(&app) {
@@ -172,10 +194,23 @@ fn machine_guid() -> Option<String> {
 #[tauri::command]
 pub fn supporter_tier(app: AppHandle) -> Supporter {
     let lost_days = *LOST.lock().unwrap();
-    match saved(&app).and_then(|(e, c)| Some((tier_of(&e, &c)?, e))) {
-        Some((tier, e)) => Supporter { tier, email: masked(&e), lost_days: None },
-        None => Supporter { tier: 0, email: String::new(), lost_days },
+    match saved(&app).and_then(|(e, c)| Some((tier_of(&e, &c)?, e, c))) {
+        Some((tier, e, code)) => Supporter { tier, email: masked(&e), code, lost_days: None },
+        None => Supporter { tier: 0, email: String::new(), code: String::new(), lost_days },
     }
+}
+
+/// This computer's Kiwi ID, for the Ko-fi message.
+#[tauri::command]
+pub fn supporter_id(app: AppHandle) -> String {
+    kiwi_id(&device(&app))
+}
+
+/// Looks for a code from a Ko-fi donation now (Settings polls while open).
+#[tauri::command]
+pub fn supporter_claim(app: AppHandle) -> Supporter {
+    let _ = pick_up(&app);
+    supporter_tier(app)
 }
 
 /// Checks and saves an email + code. Keeps the better one if a lower code comes later.
@@ -208,6 +243,12 @@ mod tests {
     }
 
     #[test]
+    fn kiwi_id_matches_service() {
+        // Same as server/supporter kiwiId() for a device of 64 "a"s.
+        assert_eq!(super::kiwi_id(&"a".repeat(64)), "GF4V-WJYP");
+    }
+
+    #[test]
     fn rejects_junk() {
         assert_eq!(super::tier_of("a@b.c", "KIWI-abc"), None);
         assert_eq!(super::tier_of("a@b.c", ""), None);
@@ -217,12 +258,13 @@ mod tests {
     #[test]
     fn accepts_a_real_code() {
         let Ok(code) = std::env::var("KIWI_CODE") else { return };
-        let tier = super::tier_of(" A@b.c", &code).expect("valid");
+        let email = std::env::var("KIWI_EMAIL").unwrap_or("a@b.c".into());
+        let tier = super::tier_of(&format!(" {} ", email.to_uppercase()), &code).expect("valid");
         assert!((1..=3).contains(&tier));
         assert_eq!(super::tier_of("x@b.c", &code), None, "other email");
         let mut bad = code.clone().into_bytes();
         let i = bad.len() - 3;
         bad[i] = if bad[i] == b'A' { b'B' } else { b'A' };
-        assert_eq!(super::tier_of("a@b.c", &String::from_utf8(bad).unwrap()), None);
+        assert_eq!(super::tier_of(&email, &String::from_utf8(bad).unwrap()), None);
     }
 }

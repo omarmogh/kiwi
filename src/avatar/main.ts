@@ -9,8 +9,8 @@ import {
   FEET_ROW, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
-import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
-import { BAG, BAG_AT, CAN, CAN_AT, flowerPalette, flowerRows, LAST_STAGE, POT_H, readFlower, stageAt, STRAW_HAT, STRAW_HAT_AT } from "./garden";
+import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_DEAD, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
+import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerRows, LAST_STAGE, POT_H, POT_W, readFlower, stageAt, STRAW_HAT, STRAW_HAT_AT } from "./garden";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { wearSkin } from "./skins";
@@ -219,6 +219,8 @@ function shownPose(): Pose {
 }
 
 let sentRects = "";
+/** Desk things drawn this frame (art px), kept clear of the island. */
+const deskKeep: number[][] = [];
 function paintScene() {
   frame = 0;
   ctx.clearRect(0, 0, SW, SH);
@@ -233,9 +235,10 @@ function paintScene() {
     paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip);
   }
   if (onFire) paintFire(false);
+  deskKeep.length = 0;
   const lamp = atHome && deskLife ? lampState() : null;
   if (lamp) paintLamp(lamp === "on");
-  if (atHome && !phoenix && garden.on) paintGarden();
+  if (atHome && !phoenix && (garden.on || garden.dead)) paintGarden();
   if (atHome && props.book) paint(ctx, props.book.page ? PROPS.book2 : PROPS.book, props.book.x, SH - 5);
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
@@ -330,10 +333,12 @@ function paintScene() {
     const m = Math.round(clamp(6 * s, 14, 26));
     r.push([x0 - m, y0 - m, x1 - x0 + 2 * m, y1 - y0 + 2 * m].map(Math.round));
   }
-  const key = JSON.stringify(r);
+  // His desk things, so the island sits clear of them.
+  const avoid = deskKeep.map(([x, y, w, h]) => [left + x * s, top + y * s, w * s, h * s].map(Math.round));
+  const key = JSON.stringify([r, avoid]);
   if (key !== sentRects) {
     sentRects = key;
-    invoke("set_hit_rects", { rects: r });
+    invoke("set_hit_rects", { rects: r, avoid });
   }
 }
 
@@ -1352,6 +1357,7 @@ function paintLamp(on: boolean) {
     ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
   paint(ctx, on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
+  deskKeep.push([LAMP_X, y, PROPS.lamp[0].length, PROPS.lamp.length]);
 }
 
 // ---- the desk plant: a leaf per active day (tasks, cards, focus), see shared/reward.ts
@@ -1382,13 +1388,19 @@ const garden = {
   t: 0,
   /** Sitting by the pot, free to get up and tend it. */
   staying: false,
+  /** Stopped early: the withered plant stays a moment while he mourns it. */
+  dead: null as null | { flower: string; stage: number },
 };
+/** The focus sprint being grown, logged as a bloom or a withered flower when it ends. */
+let sprint: { flower: string; kind: "pomo" | "watch"; p: number; min: number; left: number; done: boolean } | null = null;
+/** The last sprint bloomed, so the break shows it in full flower (a skipped one shows nothing). */
+let lastBloomed = false;
 const potInk = new Map<string, Record<string, string>>();
 
 /** How far the timer is (0..1): a Pomodoro's focus phase, or the stopwatch over 25 min. Breaks: fully grown. */
 function gardenProgress(v: FocusV | null): number | null {
   if (v?.pomo) {
-    if (v.pomo.phase !== "focus") return 1;
+    if (v.pomo.phase !== "focus") return lastBloomed ? 1 : null;
     const left = v.pomo.paused ?? v.pomo.ends - Date.now();
     return clamp(1 - left / Math.max(1, v.pomo.length), 0, 1);
   }
@@ -1396,7 +1408,63 @@ function gardenProgress(v: FocusV | null): number | null {
   return null;
 }
 
+/** Follows the sprint: a bloom when it runs out (or Count up reaches 25 min), withered if stopped early. */
+function trackSprint(v: FocusV | null) {
+  const pomo = v?.pomo?.phase === "focus" ? v.pomo : null;
+  const watch = !v?.pomo ? v?.watch : null;
+  if (pomo || watch) {
+    const kind = pomo ? "pomo" : "watch";
+    const p = gardenProgress(v) ?? 0;
+    const min = pomo ? (pomo.length * p) / 60000 : (watch!.paused ?? Date.now() - watch!.start) / 60000;
+    const left = pomo ? (pomo.paused ?? pomo.ends - Date.now()) : Infinity;
+    if (sprint && (sprint.kind !== kind || p < sprint.p - 0.2)) endSprint();
+    if (!sprint) (sprint = { flower: garden.flower, kind, p, min, left, done: false }), (lastBloomed = false);
+    Object.assign(sprint, { p, min, left });
+    if (kind === "watch" && p >= 1 && !sprint.done) {
+      sprint.done = lastBloomed = true;
+      addGrown({ t: Date.now(), flower: sprint.flower, min: 25, dead: false });
+    }
+  } else if (sprint) endSprint();
+}
+
+function endSprint() {
+  const s = sprint!;
+  sprint = null;
+  if (s.done || s.min < 1) return; // already counted, or just a slip of the finger
+  const bloomed = s.p >= 0.95 || s.left < 8000;
+  lastBloomed = bloomed;
+  addGrown({ t: Date.now(), flower: s.flower, min: Math.round(bloomed && s.kind === "pomo" ? s.min / s.p : s.min), dead: !bloomed });
+  if (!bloomed) wither(s.flower);
+}
+
+/** It didn't make it: the plant wilts in its pot and he cries over it. */
+function wither(flower: string) {
+  garden.dead = { flower, stage: clamp(garden.stage, 2, LAST_STAGE) };
+  dirty();
+  if (visible && !carried && !menuOpen && !onFire) run(mourn);
+  window.setTimeout(() => ((garden.dead = null), dirty()), 11000);
+}
+
+async function mourn() {
+  await toGarden();
+  setPose({ eyes: "down", wings: "fold" });
+  await wait(700);
+  say(fresh("garden.dead", GARDEN_DEAD), 3.2);
+  for (let i = 0; i < 12; i++) {
+    setPose({ eyes: "closed", hy: i % 2 });
+    if (i % 2 === 0) {
+      const h = headTop();
+      addFx("drop", h.x + kiwi.face * 3, h.y + 6, 0.5, 7, kiwi.face * 0.25);
+      addFx("drop", h.x - kiwi.face * 2, h.y + 6, 0.5, 7, -kiwi.face * 0.25);
+    }
+    await wait(360);
+  }
+  setPose({ eyes: "down", hy: 0 });
+  await sit(rand(2500, 4000));
+}
+
 function gardenTick() {
+  trackSprint(focusView);
   const p = gardenProgress(focusView);
   if (p === null) {
     if (garden.on) {
@@ -1414,14 +1482,21 @@ function gardenTick() {
   if (!garden.synced) (garden.synced = true), (garden.stage = p < 0.05 ? -1 : due);
   else if (due < garden.stage - 1) garden.stage = -1; // the next round, after a bloom
   garden.due = due;
-  if (garden.stage < due && (garden.staying || started) && visible && !carried && !menuOpen && !onFire) run(gardenCare);
+  if (garden.stage < due && !garden.dead && (garden.staying || started) && visible && !carried && !menuOpen && !onFire) run(gardenCare);
 }
 
 function paintGarden() {
+  if (garden.dead) {
+    const rows = flowerRows(garden.dead.flower, garden.dead.stage, true, true);
+    paint(ctx, rows, POT_X, SH - rows.length, false, deadPalette(garden.dead.flower));
+    deskKeep.push([POT_X, SH - rows.length, POT_W, rows.length]);
+    return;
+  }
   let ink = potInk.get(garden.flower);
   if (!ink) potInk.set(garden.flower, (ink = flowerPalette(garden.flower)));
   const rows = flowerRows(garden.flower, garden.stage);
   paint(ctx, rows, POT_X, SH - rows.length, false, ink);
+  deskKeep.push([POT_X, SH - rows.length, POT_W, rows.length]);
 }
 
 async function toGarden() {
@@ -1704,7 +1779,7 @@ function chooseActivity(): () => Promise<void> {
   if (forced) return forced;
   // Teaching: he stands still by the card.
   if (tourActive()) return () => sit(6000);
-  if (garden.on && !props.apple) return garden.stage < garden.due ? gardenCare : gardenStay;
+  if (garden.on && !props.apple) return garden.stage < garden.due && !garden.dead ? gardenCare : gardenStay;
   const hour = new Date().getHours();
   const night = hour >= 23 || hour < 6;
   const morning = hour >= 6 && hour < 11;

@@ -591,3 +591,11 @@ mark.cz.on{background:rgba(126,217,87,.3);color:inherit;border-radius:3px;paddin
 .tb .flowers button:hover { transform: translateY(-2px); border-color: var(--edge); }
 .tb .flowers button.on { border-color: var(--accent); background: var(--accent-soft); }
 .tb .flowers canvas { width: 39px; height: 96px; image-rendering: pixelated; }
+/* The garden in Stats: a strip of sky over a meadow, one flower per sprint. */
+.tb .garden { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 3px; margin-top: 8px; padding: 14px 12px 12px; min-height: 136px; max-height: 420px; overflow-y: auto; border-radius: var(--r); box-shadow: var(--box-sm); background: linear-gradient(#9fd8ff, #d9f1ff 70px, #8ccf5c 70px, #74bd47 70%, #5fa83a); }
+.tb .garden span { display: flex; align-items: flex-end; height: 96px; cursor: default; transition: transform .12s; }
+.tb .garden span:hover { transform: translateY(-3px) scale(1.08); }
+.tb .garden canvas { image-rendering: pixelated; }
+.tb .garden p { margin: auto; padding: 0 12px; text-align: center; font: 600 12.5px "Pixelify Sans", sans-serif; color: #2e5a1c; }
+.tb .garden-sum { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.tb .garden-sum b { color: var(--text); }

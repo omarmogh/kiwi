@@ -903,7 +903,7 @@ fn kiwi_menu_open(on: bool) {
 
 /// Where the bird is, so clicks land on him and pass through elsewhere.
 #[tauri::command]
-fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
+fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>, avoid: Option<Vec<[f64; 4]>>) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let moved = {
         let mut hit = state.hit.lock().unwrap();
@@ -914,6 +914,7 @@ fn set_hit_rects(app: AppHandle, rects: Vec<[f64; 4]>) {
         *hit = rects;
         moved
     };
+    let moved = island::set_avoid(avoid.unwrap_or_default()) || moved;
     // The island follows the bird within his window too.
     if moved {
         island::place(&app);

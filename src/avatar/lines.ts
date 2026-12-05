@@ -284,3 +284,12 @@ export const GARDEN_BLOOM = [
   "Fully grown. So are you, a little.",
   "Bloom! Worth every minute.",
 ];
+
+/** The timer stopped early: the flower withers and he's heartbroken. */
+export const GARDEN_DEAD = [
+  "Oh no... it didn't make it.",
+  "My little flower...",
+  "It was almost there...",
+  "Next one will make it. Sniff.",
+  "Goodbye, little sprout.",
+];

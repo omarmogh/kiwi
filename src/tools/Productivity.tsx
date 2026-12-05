@@ -7,7 +7,7 @@ import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs 
 import { Px } from "../shared/Px";
 import { emitTo } from "@tauri-apps/api/event";
 import { paint } from "../avatar/sprite";
-import { FLOWERS, flowerPalette, flowerRows, LAST_STAGE, readFlower } from "../avatar/garden";
+import { deadPalette, flowerOf, FLOWERS, flowerPalette, flowerRows, GARDEN_LOG, LAST_STAGE, readFlower, readGarden } from "../avatar/garden";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
 export type Mode = "pomo" | "watch" | "stats";
@@ -50,6 +50,7 @@ function Stats({ f }: { f: FocusView | null }) {
         <div className="stat"><b className="num">{f.today.pomodoros}</b><span>pomodoros</span></div>
         <div className="stat"><b className="num">{f.streak}<Px id="flame" size={18} /></b><span>day streak</span></div>
       </div>
+      <Garden f={f} />
       <h4>This week · {minutes(week)}</h4>
       <div className="bars">
         {f.week.map(([d, m], i) => (
@@ -61,6 +62,50 @@ function Stats({ f }: { f: FocusView | null }) {
       </div>
       <p className="ref">Pomodoro focus time and count-up sessions over a minute both count here.</p>
       <Heatmap />
+    </>
+  );
+}
+
+const RANGES = [["7 days", 7], ["28 days", 28], ["3 months", 91], ["All time", 0]] as const;
+
+/** Every flower Kiwi grew with you, bloomed or withered (like a forest of focus). */
+function Garden({ f }: { f: FocusView }) {
+  const [range, setRange] = useState(7);
+  const [log, setLog] = useState(readGarden);
+  useEffect(() => setLog(readGarden()), [f]);
+  useEffect(() => {
+    const on = (e: StorageEvent) => e.key === GARDEN_LOG && setLog(readGarden());
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
+  const from = range ? Date.now() - range * 86_400_000 : 0;
+  const shown = log.filter((g) => g.t >= from);
+  const grown = shown.filter((g) => !g.dead).length;
+  const lost = shown.length - grown;
+  const total = shown.reduce((a, g) => a + g.min, 0);
+  const when = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return (
+    <>
+      <h4>Garden</h4>
+      <div className="seg">
+        {RANGES.map(([name, d]) => (
+          <button key={d} className={range === d ? "on" : ""} onClick={() => setRange(d)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="garden">
+        {shown.length === 0 && <p>Nothing here yet. Finish a focus timer and Kiwi plants its flower here.</p>}
+        {shown.map((g) => (
+          <span key={g.t} title={g.dead ? `Withered after ${minutes(g.min)} · ${when(g.t)}` : `${flowerOf(g.flower).name} · ${minutes(g.min)} focused · ${when(g.t)}`}>
+            <FlowerArt id={g.flower} dead={g.dead} pot={false} />
+          </span>
+        ))}
+      </div>
+      <p className="garden-sum">
+        Focused for <b>{minutes(total)}</b> and planted <b>{grown}</b> {grown === 1 ? "flower" : "flowers"}
+        {lost > 0 && <> · {lost} withered</>}
+      </p>
     </>
   );
 }
@@ -246,7 +291,6 @@ function Pomodoro({ f, set }: P) {
         )}
       </div>
 
-      <FlowerPick />
 
       {ask && (
         <div className="reflect">
@@ -293,6 +337,7 @@ function Pomodoro({ f, set }: P) {
         <input type="checkbox" checked={prefs.auto_start} onChange={(e) => setPrefs({ auto_start: e.target.checked })} />
       </label>
       <p className="ref">Tip: type "&gt; pomodoro" in Spotlight to start one. Changes apply from the next phase.</p>
+      <FlowerPick />
     </>
   );
 }
@@ -390,14 +435,15 @@ function FlowerPick() {
   );
 }
 
-function FlowerArt({ id }: { id: string }) {
+function FlowerArt({ id, dead = false, pot = true }: { id: string; dead?: boolean; pot?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const rows = flowerRows(id, LAST_STAGE);
+  const rows = flowerRows(id, dead ? 4 : LAST_STAGE, pot, dead);
+  const h = pot ? 32 : rows.length;
   useEffect(() => {
     const g = ref.current?.getContext("2d");
     if (!g) return;
-    g.clearRect(0, 0, 13, 32);
-    paint(g, rows, 0, 32 - rows.length, false, flowerPalette(id));
-  }, [id]);
-  return <canvas ref={ref} width={13} height={32} />;
+    g.clearRect(0, 0, 13, h);
+    paint(g, rows, 0, h - rows.length, false, dead ? deadPalette(id) : flowerPalette(id));
+  }, [id, dead, pot]);
+  return <canvas ref={ref} width={13} height={h} style={pot ? undefined : { width: 39, height: h * 3 }} />;
 }

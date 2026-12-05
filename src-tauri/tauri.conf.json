@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kiwi",
+  "productName": "Kiwiti",
   "version": "0.5.2",
   "identifier": "com.kiwi.companion",
   "build": {
@@ -111,7 +111,8 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "headerImage": "icons/installer-header.bmp",
-        "sidebarImage": "icons/installer-sidebar.bmp"
+        "sidebarImage": "icons/installer-sidebar.bmp",
+        "installerHooks": "windows/hooks.nsh"
       }
     }
   },

@@ -1256,6 +1256,14 @@ pub fn run() {
             activity::start(app.handle());
             context::start(app.handle());
             supporter::start(app.handle());
+            // The startup entry is named after the program, which was renamed from
+            // Kiwi to Kiwiti: re-register it so a turned-on setting keeps working.
+            if settings.launch_at_startup {
+                let al = app.autolaunch();
+                if !al.is_enabled().unwrap_or(false) {
+                    let _ = al.enable();
+                }
+            }
 
             let handle = app.handle().clone();
             let [show_key, snip_key, tools_key, spot_key, night_key, card_key] = register_startup_shortcuts(&handle, &settings);

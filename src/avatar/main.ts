@@ -14,7 +14,7 @@ import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerR
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { savedSkin, skinPalette, SKINS, SUPPORTER_KEY, wearSkin } from "./skins";
-import { COIN, COIN_EDGE, CROWN, CROWN_AT, DIAMOND_WOOD, GEM, GOLD_WOOD, INGOT, PRISM, diamondPerch, goldPerch } from "./regal";
+import { COIN, COIN_EDGE, CROWN, CROWN_AT, CROWN_PIVOT, DIAMOND_WOOD, GEM, GOLD_WOOD, INGOT, PRISM, diamondPerch, goldPerch } from "./regal";
 import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
@@ -311,7 +311,7 @@ const crownOn = () => skinNow === "diamond" && !tourActive() && !garden.hat && !
 /** Diamond's crown. */
 function paintRegal(p: Pose) {
   if (crownOn()) {
-    if (crownUp) paintTurned(CROWN, 3, 2, CROWN_AT.x + 3 + p.hx, CROWN_AT.y + 2 + p.hy - crownUp.dy, crownUp.turn);
+    if (crownUp) paintTurned(CROWN, CROWN_PIVOT.c, CROWN_PIVOT.r, CROWN_AT.x + CROWN_PIVOT.c + p.hx, CROWN_AT.y + CROWN_PIVOT.r + p.hy - crownUp.dy, crownUp.turn);
     else paintOn(CROWN, CROWN_AT.x + p.hx, CROWN_AT.y + p.hy);
   }
 }
@@ -3513,6 +3513,8 @@ addEventListener("mousedown", (e) => {
   if (e.button === 0 && catchFeather(e)) return;
   if (orbitOpen && !overBird(e)) return hideOrbit();
   if (e.button !== 0 || !overBird(e)) return;
+  // Ctrl+V in the next few seconds lands on him (his window never takes the keyboard).
+  void invoke("paste_arm").catch(() => {});
   if (modifierHeld(e)) {
     e.preventDefault();
     endGesture();
@@ -3893,7 +3895,12 @@ function dropItems(p: string): MenuItem[] {
   const ext = extOf(p);
   const tryIt = (f: () => Promise<unknown>) => () => void f().catch((e) => say(String(e).replace(/^Error: /, ""), 5, true));
   return [
-    ...(IMAGE_EXT.includes(ext) ? [{ label: t("drop.pin"), icon: "pin", act: tryIt(() => pinFile(p)) }] : []),
+    ...(IMAGE_EXT.includes(ext)
+      ? [
+          { label: t("drop.snip"), icon: "scissors", act: tryIt(() => invoke("snip_file", { path: p })) },
+          { label: t("drop.pin"), icon: "pin", act: tryIt(() => pinFile(p)) },
+        ]
+      : []),
     ...(ext === "url" || ext === "txt" ? [{ label: t("drop.qr"), icon: "phone", act: tryIt(() => qrFile(p)) }] : []),
     ...(ext === "pdf" ? [{ label: t("drop.read"), icon: "book", act: () => void invoke("open_reader", { path: p }) }] : []),
     { label: t("drop.phone"), icon: "phone", act: tryIt(async () => say(t("drop.sent", { name: (await invoke<string>("phone_send", { path: p })) ?? "it" }), 5, true)) },
@@ -4338,6 +4345,18 @@ async function connectTauri() {
     if (e.payload.type === "enter") onDragOver(true);
     else if (e.payload.type === "leave") onDragOver(false);
     else if (e.payload.type === "drop") onDrop(e.payload.paths);
+  });
+  // Ctrl+V just after clicking him: what you copied lands on him like a drop.
+  await listen("kiwi://paste", async () => {
+    const p = await invoke<string | null>("paste_take").catch(() => null);
+    if (p === null) return say(t("drop.nothing"), 3, true);
+    if (p === "") {
+      setPose({ eyes: "happy", wings: "up" });
+      sfx.chirp();
+      setTimeout(() => setPose({}), 600);
+      return;
+    }
+    onDrop([p as string]);
   });
   await listen<boolean>("kiwi://dance", (e) => setDance(e.payload));
   await listen("kiwi://outside", () => closeMenu());

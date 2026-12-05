@@ -82,3 +82,20 @@ Google Apps Script (`mailer.gs`) on your Google account, which can send up to
    MAIL_URL` and paste it.
 
 Until `MAIL_URL` is set, nothing is emailed; everything else still works.
+
+## Donor database
+
+Every Ko-fi donation lands in the D1 database `kiwi-donors` (tables in
+`schema.sql`): Kiwi ID, email, name, amount, message, tier, refund status and
+your own notes. It also hands out Kiwi IDs, one per computer, never repeated,
+and records every code it signs so a refund can switch one off.
+
+Admin key, once (kept out of git):
+
+    node -e "console.log(require('crypto').randomBytes(24).toString('hex'))" > ~/.kiwi-release/admin-key.txt
+    npx wrangler secret put ADMIN_KEY   # paste the same text
+
+Then `node scripts/donors.mjs` with `list`, `give <email> <ID>`,
+`refund <tx>` or `note <tx> <text>`. Refunds: Ko-fi leaves them to the creator
+(full refund on Ko-fi for up to 180 days). Kiwi's policy is 7 days; refund the
+money on Ko-fi, then run `refund` to take the look back.

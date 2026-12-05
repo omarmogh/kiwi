@@ -76,7 +76,7 @@ export const SKINS: Record<SkinId, Skin> = {
     name: "Diamond",
     need: 4,
     shimmer: true,
-    ink: { o: "#1b3550", G: "#c8f1ff", H: "#ffffff", S: "#93dcf5", D: "#5aaedc", Y: "#e8fbff", N: "#b9e6ff", T: "#9fd8f5", U: "#7f8ff0" },
+    ink: { o: "#13304f", G: "#9fe4ff", H: "#f4fdff", S: "#5fc2f0", D: "#2f8fd0", Y: "#d6f6ff", N: "#c9b8ff", T: "#6fc0f2", U: "#8a6ff0" },
   },
 };
 

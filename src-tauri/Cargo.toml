@@ -25,7 +25,7 @@ ureq = { version = "2", features = ["json"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 pdfium-render = { version = "0.9", default-features = false, features = ["pdfium_latest", "thread_safe", "image_latest"] }
 # JPEG in/out for the PDF tools (photos to PDF, shrink scans).
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 epub = "2"
 tauri-plugin-dialog = "2"
 # Screen snips: clipboard bitmap to PNG for the vault, pins and Lens.

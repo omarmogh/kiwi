@@ -47,6 +47,12 @@ pub fn start(app: &AppHandle) {
     start_to(app, false);
 }
 
+/// Windows' own Print Screen overlay is open (it owns the key): wait for its
+/// snip like ours and show the bar for it.
+pub fn follow(app: &AppHandle) {
+    begin(app, false, false);
+}
+
 /// Friendly tag for the app you were in.
 fn app_tag(exe: &str) -> String {
     let t = match exe {
@@ -63,6 +69,10 @@ fn app_tag(exe: &str) -> String {
 
 /// `vault`: skip the bar and keep the snip straight away.
 pub fn start_to(app: &AppHandle, vault: bool) {
+    begin(app, vault, true);
+}
+
+fn begin(app: &AppHandle, vault: bool, open_overlay: bool) {
     if WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -71,7 +81,8 @@ pub fn start_to(app: &AppHandle, vault: bool) {
     if let Some(w) = app.get_webview_window("snipbar") {
         let _ = w.hide();
     }
-    if let Err(e) = std::process::Command::new("explorer.exe").arg("ms-screenclip:").spawn() {
+    let opened = if open_overlay { std::process::Command::new("explorer.exe").arg("ms-screenclip:").spawn().map(drop) } else { Ok(()) };
+    if let Err(e) = opened {
         eprintln!("snip: couldn't open the snipping overlay ({e})");
         WAITING.store(false, Ordering::SeqCst);
         return;
@@ -128,6 +139,47 @@ fn show_bar(app: &AppHandle) {
     let _ = tauri::Emitter::emit_to(app, "snipbar", "snip://ready", ());
     let _ = win.show();
     let _ = win.set_focus();
+}
+
+/// Something pasted onto Kiwi (Ctrl+V right after clicking him). A picture
+/// opens the snip bar (copy its text, Lens, vault, pin) and gives back "";
+/// copied files give back the first one's path; text is saved as a small
+/// file (a link as a .url) and its path given back. None: nothing to paste.
+#[tauri::command]
+pub fn paste_take(app: AppHandle) -> Option<String> {
+    if let Some(p) = clipboard::files().into_iter().next() {
+        return Some(p);
+    }
+    if let Some((w, h, rgb)) = clipboard::image() {
+        *PENDING.lock().unwrap() = Some(Pending { w, h, rgb, app: String::new() });
+        show_bar(&app);
+        return Some(String::new());
+    }
+    let text = clipboard::text()?;
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let dir = app.path().app_cache_dir().ok()?.join("pasted");
+    std::fs::create_dir_all(&dir).ok()?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let link = (t.starts_with("http://") || t.starts_with("https://")) && !t.contains(char::is_whitespace);
+    let f = dir.join(format!("pasted-{stamp}.{}", if link { "url" } else { "txt" }));
+    let body = if link { format!("[InternetShortcut]
+URL={t}
+") } else { t.to_string() };
+    std::fs::write(&f, body).ok()?;
+    Some(f.to_string_lossy().into_owned())
+}
+
+/// A picture file dropped or pasted on Kiwi, into the snip bar (copy its text, Lens, vault, pin).
+#[tauri::command]
+pub fn snip_file(app: AppHandle, path: String) -> Result<(), String> {
+    let img = image::open(&path).map_err(|_| "Couldn't open that picture.".to_string())?.to_rgb8();
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    *PENDING.lock().unwrap() = Some(Pending { w, h, rgb: img.into_raw(), app: String::new() });
+    show_bar(&app);
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -416,6 +468,58 @@ mod clipboard {
         fn GlobalFree(h: *mut c_void) -> *mut c_void;
     }
     const CF_DIB: u32 = 8;
+    const CF_HDROP: u32 = 15;
+    const CF_UNICODETEXT: u32 = 13;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn DragQueryFileW(drop: *mut c_void, i: u32, buf: *mut u16, len: u32) -> u32;
+    }
+
+    /// Files copied in Explorer.
+    pub fn files() -> Vec<String> {
+        let mut out = Vec::new();
+        unsafe {
+            if IsClipboardFormatAvailable(CF_HDROP) == 0 || !open() {
+                return out;
+            }
+            let h = GetClipboardData(CF_HDROP);
+            if !h.is_null() {
+                let n = DragQueryFileW(h, u32::MAX, std::ptr::null_mut(), 0);
+                for i in 0..n.min(32) {
+                    let len = DragQueryFileW(h, i, std::ptr::null_mut(), 0);
+                    let mut buf = vec![0u16; len as usize + 1];
+                    DragQueryFileW(h, i, buf.as_mut_ptr(), len + 1);
+                    out.push(String::from_utf16_lossy(&buf[..len as usize]));
+                }
+            }
+            CloseClipboard();
+        }
+        out
+    }
+
+    /// Plain text on the clipboard.
+    pub fn text() -> Option<String> {
+        unsafe {
+            if IsClipboardFormatAvailable(CF_UNICODETEXT) == 0 || !open() {
+                return None;
+            }
+            let mut out = None;
+            let h = GetClipboardData(CF_UNICODETEXT);
+            if !h.is_null() {
+                let p = GlobalLock(h) as *const u16;
+                if !p.is_null() {
+                    let n = GlobalSize(h) / 2;
+                    let s = std::slice::from_raw_parts(p, n);
+                    let end = s.iter().position(|&c| c == 0).unwrap_or(n);
+                    out = Some(String::from_utf16_lossy(&s[..end]));
+                    GlobalUnlock(h);
+                }
+            }
+            CloseClipboard();
+            out
+        }
+    }
 
     pub fn sequence() -> u32 {
         unsafe { GetClipboardSequenceNumber() }
@@ -489,6 +593,12 @@ mod clipboard {
         0
     }
     pub fn image() -> Option<(usize, usize, Vec<u8>)> {
+        None
+    }
+    pub fn files() -> Vec<String> {
+        Vec::new()
+    }
+    pub fn text() -> Option<String> {
         None
     }
     pub fn set_text(_: &str) -> bool {

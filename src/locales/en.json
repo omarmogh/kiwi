@@ -14,6 +14,8 @@
   "menu.hide": "Hide Kiwi",
   "menu.mute": "Mute sounds",
   "menu.soundOn": "Sounds on",
+  "drop.snip": "Copy its text, Lens or keep it",
+  "drop.nothing": "Copy something first, then click me and press Ctrl+V.",
   "drop.pin": "Pin it on screen",
   "drop.qr": "QR code for the link",
   "drop.read": "Read it here",

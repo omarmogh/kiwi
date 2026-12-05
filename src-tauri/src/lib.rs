@@ -37,6 +37,7 @@ mod desk;
 mod lens;
 mod kit;
 mod supporter;
+mod keys;
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -462,6 +463,10 @@ fn watch_cursor(app: AppHandle) {
         let mut solid = false;
         let mut kiwi_at = std::time::Instant::now() - Duration::from_secs(60);
         let mut looked: Option<(i32, i32)> = None;
+        // A drag (a file from Explorer, say) that started away from him: his
+        // whole window takes the drop, not just the bird.
+        let mut drag_was_down = false;
+        let mut drag_from_him = false;
         loop {
             let state = app.state::<AppState>();
             if !state.shown.load(Ordering::SeqCst) {
@@ -512,6 +517,14 @@ fn watch_cursor(app: AppHandle) {
                 let inside = c.x >= wx && c.y >= wy && c.x < wx + ww && c.y < wy + wh;
                 let rects = if i == 0 { state.hit.lock().unwrap().clone() } else { island::hit() };
                 let mut over = inside && rects.iter().any(|r| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]);
+                if i == 0 {
+                    let down = sys::mouse_down();
+                    if down && !drag_was_down {
+                        drag_from_him = over || MENU_OPEN.load(Ordering::SeqCst);
+                    }
+                    drag_was_down = down;
+                    over |= down && !drag_from_him && inside;
+                }
                 if i == 0 && over {
                     kiwi_at = std::time::Instant::now();
                 }
@@ -940,6 +953,10 @@ fn open_settings(app: AppHandle) {
 /// screen key to open screen capture"), which beats Kiwi to the key.
 #[tauri::command]
 fn prtsc_taken() -> bool {
+    windows_owns_prtsc()
+}
+
+fn windows_owns_prtsc() -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -959,7 +976,7 @@ fn prtsc_taken() -> bool {
 
 /// Turns that Windows setting off; only ever run from its button in Settings.
 #[tauri::command]
-fn free_prtsc() -> Result<(), String> {
+fn free_prtsc(app: AppHandle) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -979,6 +996,7 @@ fn free_prtsc() -> Result<(), String> {
             let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, windows::Win32::Foundation::WPARAM(0), windows::Win32::Foundation::LPARAM(area.as_ptr() as isize), SMTO_ABORTIFHUNG, 500, None);
         }
     }
+    keys::refresh(&app);
     Ok(())
 }
 
@@ -1262,6 +1280,7 @@ pub fn run() {
             apply_theme(&handle, &theme);
             pin::restore(&handle);
             snip::setup(&handle);
+            keys::start(&handle);
             updates::watch(&handle);
             phone::init(&handle, settings.phone);
             if settings.shown {
@@ -1299,6 +1318,9 @@ pub fn run() {
             snip::snip_preview,
             snip::snip_dismiss,
             snip::snip_act,
+            snip::paste_take,
+            snip::snip_file,
+            keys::paste_arm,
             pin::pin_image,
             pin::pin_zoom,
             pin::pin_close,

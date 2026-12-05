@@ -1421,7 +1421,7 @@ pub fn run() {
             island::island_open,
             island::island_hit,
             supporter::supporter_tier,
-            supporter::supporter_redeem,
+            supporter::supporter_redeem, supporter::supporter_id, supporter::supporter_claim,
             phone::phone_info,
             phone::phone_new_code,
             phone::phone_hop,

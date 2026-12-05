@@ -43,3 +43,21 @@ How it behaves:
 Someone's PC died and they can't wait 30 days: in the Cloudflare dashboard,
 Workers & Pages → KV → SEATS, delete their entry (the key is the SHA-256 of
 their code: `node -e "console.log(require('crypto').createHash('sha256').update(process.argv[1]).digest('hex'))" KIWI-...`).
+
+## Automatic codes from Ko-fi
+
+Live at `https://kiwi-supporter.kiwi-pet.workers.dev`. Settings → Support shows each
+computer's Kiwi ID (XXXX-XXXX). A donor puts it in the Ko-fi message; Ko-fi calls
+`/kofi`, the Worker adds the amount to that ID's total ($1 flower, $10 silver,
+$50 golden), signs a code bound to the Ko-fi email, and Kiwi picks it up via
+`/claim` (Settings checks every 15 s while open, Kiwi itself 30 s after start and
+every 6 h).
+
+Secrets (never in the repo):
+
+    npx wrangler secret put SUPPORTER_KEY < ~/.kiwi-release/supporter.key
+    npx wrangler secret put KOFI_TOKEN      # Ko-fi → Settings → API → Verification Token
+
+Ko-fi → Settings → API → Webhook URL: `https://kiwi-supporter.kiwi-pet.workers.dev/kofi`.
+A donation without a Kiwi ID still counts nowhere: make that donor a code by hand
+with `node scripts/supporter-code.mjs`.

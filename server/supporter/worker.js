@@ -8,6 +8,17 @@
 //   { ok: true, moved: true }            the seat moved here (old one loses it)
 //   { ok: false, until }                 another computer holds it; can move after `until`
 //   400 { error }                        not a real code
+//
+// Automatic codes after a Ko-fi donation (Ko-fi → Settings → API → webhook URL
+// https://<worker>/kofi). Kiwi shows a "Kiwi ID" made from the computer's hash;
+// the donor puts it in their Ko-fi message. Each donation adds to that ID's
+// total, and the code for the total so far (signed here with the SUPPORTER_KEY
+// secret, bound to the donor's Ko-fi email) waits until Kiwi picks it up:
+//
+// POST /kofi  form data={...}  (Ko-fi; checked with the KOFI_TOKEN secret)
+// POST /claim { device } →
+//   { code, email, tier }                a code is waiting for this computer
+//   { none: true }                       nothing yet
 
 const PUBLIC = "9f94cf184e1940e5f8b5f8e78b31a8eabc27bf9a2aa29f00fff8a3e0fa4d277e";
 /** A seat can move to a new computer once per this long (a new PC, a lost one). */
@@ -33,9 +44,67 @@ async function realCode(code) {
   }
 }
 
+const ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const sha = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+
+/** The Kiwi ID for a computer: 8 letters/digits from its hash, shown as XXXX-XXXX. */
+async function kiwiId(device) {
+  const b = await sha("kiwi-id:" + device);
+  let n = 0n;
+  for (const x of b.slice(0, 5)) n = (n << 8n) | BigInt(x);
+  let s = "";
+  for (let i = 0; i < 8; i++) s = ABC[Number(n & 31n)] + s, (n >>= 5n);
+  return s;
+}
+
+const tierFor = (usd) => (usd >= 50 ? 3 : usd >= 10 ? 2 : usd >= 1 ? 1 : 0);
+
+async function signCode(env, tier, email) {
+  const pem = env.SUPPORTER_KEY.replace(/-----[^-]+-----|\s/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "Ed25519" }, false, ["sign"]);
+  const day = Math.floor((Date.now() - Date.UTC(2026, 0, 1)) / 86_400_000);
+  const mail = (await sha(email.trim().toLowerCase())).slice(0, 8);
+  const payload = new Uint8Array([2, tier, day & 255, day >> 8, ...mail]);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, key, payload));
+  const all = String.fromCharCode(...payload, ...sig);
+  return "KIWI-" + btoa(all).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function kofi(req, env) {
+  let d;
+  try {
+    d = JSON.parse((await req.formData()).get("data"));
+  } catch {
+    return json({ error: "bad request" }, 400);
+  }
+  if (!env.KOFI_TOKEN || d?.verification_token !== env.KOFI_TOKEN) return json({ error: "forbidden" }, 403);
+  const tx = String(d.kofi_transaction_id ?? "");
+  if (tx && (await env.SEATS.get("tx:" + tx))) return json({ ok: true, repeat: true });
+  const email = String(d.email ?? "").trim().toLowerCase();
+  const amount = Number(d.amount) || 0;
+  const m = String(d.message ?? "").toUpperCase().match(/\b([2-9A-HJ-NP-Z]{4})-?([2-9A-HJ-NP-Z]{4})\b/);
+  if (tx) await env.SEATS.put("tx:" + tx, "1");
+  if (!m || !email.includes("@")) return json({ ok: true, id: null });
+  const id = m[1] + m[2];
+  const old = (await env.SEATS.get("id:" + id, "json")) ?? { usd: 0 };
+  const usd = old.usd + amount;
+  const tier = tierFor(usd);
+  const rec = { usd, email, tier, code: tier ? await signCode(env, tier, email) : null };
+  await env.SEATS.put("id:" + id, JSON.stringify(rec));
+  return json({ ok: true, id, tier });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (req.method === "POST" && url.pathname === "/kofi") return kofi(req, env);
+    if (req.method === "POST" && url.pathname === "/claim") {
+      const device = (await req.json().catch(() => null))?.device;
+      if (typeof device !== "string" || !/^[0-9a-f]{64}$/.test(device)) return json({ error: "bad request" }, 400);
+      const rec = await env.SEATS.get("id:" + (await kiwiId(device)), "json");
+      return json(rec?.code ? { code: rec.code, email: rec.email, tier: rec.tier } : { none: true });
+    }
     if (req.method !== "POST" || url.pathname !== "/check") return json({ error: "not found" }, 404);
     let body;
     try {

@@ -340,6 +340,7 @@
 /* Support: perks, the unlock form and the look picker. */
 .tb .cfg .perks { margin: 4px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.7; }
 .tb .cfg .redeem { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 6px; }
+.tb .cfg .kiwi-id { font: 600 15px/1 ui-monospace, Consolas, monospace; letter-spacing: 0.08em; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, currentColor 8%, transparent); user-select: all; }
 .tb .cfg .redeem input { padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
 .tb .cfg .redeem button { justify-self: end; }
 .tb .cfg .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }

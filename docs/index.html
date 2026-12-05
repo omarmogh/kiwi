@@ -86,7 +86,7 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
   opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
 .desk .bubble.on { opacity: 1; transform: none; }
 .desk .bubble::after { content: ""; position: absolute; right: 26%; bottom: -12px; border: 9px solid transparent; border-top-color: var(--ink); border-bottom: 0; }
-.desk .pill { position: absolute; right: 6%; top: 6%; display: flex; gap: 8px; align-items: center; padding: 5px 12px; background: var(--night); color: #fff; border-radius: 99px; font: 500 clamp(11px, 1.3vw, 14px) var(--px); }
+.desk .pill { position: absolute; right: 6%; top: 6%; display: flex; gap: 8px; align-items: center; padding: 5px 12px; background: var(--night); color: #fff; border-radius: 99px; font: 600 clamp(11px, 1.3vw, 14px) var(--sans); font-variant-numeric: tabular-nums; }
 .desk .pill b { color: var(--leaf); font-weight: 500; }
 .hop { animation: hop .5s steps(3) 2; }
 @keyframes hop { 50% { transform: translateY(-14%); } }
@@ -97,7 +97,7 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
 .play .head { grid-column: 1 / -1; text-align: center; margin-bottom: 8px; }
 .play .head .lede { margin: 16px auto 0; }
 .room { position: relative; border: 3px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: linear-gradient(#cfe8f4, #eef7fb 72%, #e7d6b4 72%, #d9c39a); aspect-ratio: 64 / 56; width: 100%; max-width: calc(76vh * 64 / 56); margin: 0 auto; }
-@media (max-width: 880px) { .play .room { position: sticky; top: 74px; z-index: 3; width: min(100%, 320px); } }
+@media (max-width: 880px) { .play .room { width: min(100%, 300px); } }
 .room canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; image-rendering: pixelated; }
 .room .say { position: absolute; left: 50%; top: 3%; transform: translate(-50%, 6px); padding: 8px 14px; background: #fff; border: 3px solid var(--ink); font: 500 clamp(14px, 1.8vw, 18px)/1.2 var(--px); white-space: nowrap; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
 .room .say.on { opacity: 1; transform: translate(-50%, 0); }
@@ -114,7 +114,7 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
 .skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 8px; }
 .skins button { position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 2px 4px; font-size: 12px; }
 .skins canvas { width: 40px; height: 40px; image-rendering: pixelated; }
-.skins i { position: absolute; top: -9px; right: -6px; font: 500 11px var(--px); font-style: normal; padding: 1px 5px; background: var(--sun); border: 2px solid var(--ink); }
+.skins i { position: absolute; top: -9px; right: -6px; font: 700 11.5px var(--sans); font-variant-numeric: tabular-nums; font-style: normal; padding: 1px 5px; background: var(--sun); border: 2px solid var(--ink); }
 
 /* ---------- story: a letter on the desk ---------- */
 .story { background: var(--paper-2); border-block: 3px solid var(--ink); }
@@ -123,8 +123,8 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
 .polaroid { background: #fff; padding: 14px 14px 18px; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); transform: rotate(-3deg); width: 100%; max-width: 300px; justify-self: center; margin-top: 8px; }
 .polaroid.r.in { transform: rotate(-3deg); }
 @media (max-width: 880px) { .polaroid { max-width: 230px; margin: 0 auto 8px; } }
-.polaroid .pic { aspect-ratio: 1; background: radial-gradient(circle at 50% 70%, #c9e8a8, #9fd17c 60%, #78b85a); display: grid; place-items: center; }
-.polaroid .pic img { width: 70%; }
+.polaroid .pic { aspect-ratio: 1; background: #dcd8d0; overflow: hidden; }
+.polaroid .pic img { width: 100%; height: 100%; object-fit: cover; object-position: 30% 45%; image-rendering: auto; }
 .polaroid p { margin: 12px 0 0; font: italic 20px var(--serif); text-align: center; color: var(--ink-2); }
 .letter { font: 400 clamp(19px, 1.9vw, 22px)/1.7 var(--serif); max-width: 60ch; }
 .letter p { margin: 0 0 1.1em; }
@@ -139,7 +139,7 @@ nav .btn { padding: 7px 14px; font-size: 15px; box-shadow: 3px 3px 0 var(--ink);
 .why li:nth-child(odd) { border-right: 3px solid var(--ink); }
 .why li:nth-child(even) { padding-left: 30px; }
 @media (max-width: 760px) { .why li:nth-child(odd) { border-right: 0; } .why li:nth-child(even) { padding-left: 0; } }
-.why .n { font: 700 56px/1 var(--px); color: var(--green); }
+.why .n { font: 800 52px/1 var(--sans); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--green); }
 .why h3 { font-size: 26px; margin-bottom: 8px; }
 .why p { margin: 0; color: var(--ink-2); }
 
@@ -190,7 +190,7 @@ kbd { font: 500 14px var(--px); padding: 2px 7px; border: 2px solid var(--ink); 
 .look .stage img { width: 120px; height: auto; position: relative; z-index: 1; }
 .look .stage::after { content: ""; position: absolute; bottom: -6px; left: 50%; width: 120px; height: 14px; transform: translateX(-50%); background: radial-gradient(#000a, transparent 70%); }
 .look h3 { font-size: 24px; margin-top: 18px; }
-.look .price { font: 700 18px var(--px); color: var(--sun); margin: 4px 0 10px; }
+.look .price { font: 800 22px var(--sans); font-variant-numeric: tabular-nums; color: var(--sun); margin: 4px 0 10px; }
 .look p { margin: 0; font-size: 14.5px; color: #c9c0aa; }
 .look.silver .stage img { filter: drop-shadow(0 0 10px #dfe8ff88); }
 .look.golden .stage img { filter: drop-shadow(0 0 14px #ffd76caa); }
@@ -202,7 +202,7 @@ kbd { font: 500 14px var(--px); padding: 2px 7px; border: 2px solid var(--ink); 
 @media (max-width: 880px) { .how { grid-template-columns: 1fr; } }
 .how div { padding: 22px; border-top: 3px solid var(--sun); }
 .how b { display: block; font: 700 20px var(--px); margin-bottom: 6px; color: #fff; }
-.how b::before { counter-increment: s; content: counter(s) ". "; color: var(--sun); }
+.how b::before { counter-increment: s; content: counter(s) ". "; font-family: var(--sans); font-weight: 800; color: var(--sun); }
 .how p { margin: 0; color: #c9c0aa; font-size: 16px; }
 .looks .row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-top: 40px; }
 .looks .fine { font-size: 14px; color: #9c937f; }
@@ -218,6 +218,7 @@ kbd { font: 500 14px var(--px); padding: 2px 7px; border: 2px solid var(--ink); 
 @media (max-width: 880px) { .steps { grid-template-columns: 1fr; } }
 .steps div { padding: 22px; background: #fff; border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
 .steps b { display: block; font: 700 20px var(--px); margin-bottom: 6px; }
+.steps .num { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 10px; background: var(--sun); border: 2px solid var(--ink); font: 800 16px var(--sans); vertical-align: 2px; }
 .steps p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
 footer { border-top: 3px solid var(--ink); padding: 34px 0 44px; font-size: 14px; color: var(--ink-2); }
 footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
@@ -291,7 +292,7 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
         <button data-hat="none" class="on">None</button><button data-hat="grad">Grad cap</button><button data-hat="night">Nightcap</button><button data-hat="straw">Straw hat</button><button data-hat="phones">Headphones</button><button data-specs>Glasses</button>
       </div></div>
       <div class="set"><h3>Colours</h3><div class="skins">
-        <button data-skin="green" class="on"><canvas></canvas>Green</button><button data-skin="blue"><canvas></canvas>Blue</button><button data-skin="lutino"><canvas></canvas>Lutino</button><button data-skin="albino"><canvas></canvas>Albino</button><button data-skin="turquoise"><canvas></canvas>Turquoise</button><button data-skin="grey"><canvas></canvas>Grey</button><button data-skin="violet"><canvas></canvas>Violet</button>
+        <button data-skin="green" class="on"><canvas></canvas>Green</button>
         <button data-skin="silver"><i>$10</i><canvas></canvas>Silver</button><button data-skin="golden"><i>$50</i><canvas></canvas>Golden</button><button data-skin="diamond"><i>$100</i><canvas></canvas>Diamond</button>
       </div></div>
     </div>
@@ -301,10 +302,10 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
 <!-- ============ Story ============ -->
 <section class="story" id="story">
   <div class="wrap">
-    <div class="polaroid r"><div class="pic px"><img src="img/look-green.png" alt="Kiwi"></div><p>Kiwi, who started it all</p></div>
+    <div class="polaroid r"><div class="pic"><img src="img/kiwi-real.jpg" alt="The real Kiwi" width="700" height="805" loading="lazy"></div><p>Kiwi, who started it all</p></div>
     <div class="letter">
       <div class="kick r">Where he came from</div>
-      <h2 class="r d1">A med student and his green bird.</h2>
+      <h2 class="r d1">A med student and a green bird.</h2>
       <p class="first r d1">I'm a medical student. That means long nights, a lot of PDFs, and a laptop that already has too much open. On my desk there's a small green bird called Kiwi, and he's the best study partner I've had. He doesn't help with pharmacology, but he makes the room feel less empty at 2 AM.</p>
       <p class="r d2">I wanted everyone to have that: a little pet on the screen that's good company and actually useful. Something that times your focus, finds your files and opens your books. Something that feels smooth and friendly instead of another heavy app with a subscription.</p>
       <p class="r d2">So I drew Kiwi in pixels and taught him to live on the desktop. He naps when you're away, dances when your music changes, and grows a flower with you every time you focus. He's light enough for the thin laptop I study on, and he's free.</p>
@@ -416,9 +417,9 @@ footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wr
       <div class="meta" id="dl-meta">Checking the latest version…</div>
     </div>
     <div class="steps">
-      <div class="r"><b>1. Install</b><p>Run the installer. Windows may say "Windows protected your PC" because Kiwi is new: click <b>More info</b>, then <b>Run anyway</b>.</p></div>
-      <div class="r d1"><b>2. Say hi</b><p>Kiwi lands in a corner of your screen. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> for his toolbox, or right-click him for Settings.</p></div>
-      <div class="r d2"><b>3. Plant a flower</b><p>Open Focus, pick a flower in the Garden tab and start a Pomodoro. Kiwi handles the watering.</p></div>
+      <div class="r"><b><span class="num">1</span>Install</b><p>Run the installer. Windows may say "Windows protected your PC" because Kiwi is new: click <b>More info</b>, then <b>Run anyway</b>.</p></div>
+      <div class="r d1"><b><span class="num">2</span>Say hi</b><p>Kiwi lands in a corner of your screen. Press <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>T</kbd> for his toolbox, or right-click him for Settings.</p></div>
+      <div class="r d2"><b><span class="num">3</span>Plant a flower</b><p>Open Focus, pick a flower in the Garden tab and start a Pomodoro. Kiwi handles the watering.</p></div>
     </div>
   </div>
 </section>

@@ -31,7 +31,11 @@ export function mount(root: HTMLElement) {
   let busy = 0;
 
   const set = (p: Partial<Pose>) => (pose = { ...restPose(), ...p });
-  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  // A newer press cancels the running action at its next step, so two never fight over the pose.
+  const wait = (ms: number) => {
+    const me = busy;
+    return new Promise<void>((ok, stop) => setTimeout(() => (me === busy ? ok() : stop(0)), ms));
+  };
   const puff = (k: string, n: number, x = BX + 12, y = BY + 2) => {
     for (let i = 0; i < n; i++) fx.push({ rows: PROPS[k], x: x + (Math.random() - 0.5) * 14, y: y + Math.random() * 4, vx: (Math.random() - 0.5) * 3, vy: -6 - Math.random() * 5, t: -i * 0.25 });
   };
@@ -124,7 +128,11 @@ export function mount(root: HTMLElement) {
     big = null;
     held = null;
     dy = 0;
-    await ACTS[name]?.();
+    try {
+      await ACTS[name]?.();
+    } catch {
+      return;
+    }
     if (me !== busy) return;
     big = null;
     held = null;

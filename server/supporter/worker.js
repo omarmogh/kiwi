@@ -15,6 +15,11 @@
 // total, and the code for the total so far (signed here with the SUPPORTER_KEY
 // secret, bound to the donor's Ko-fi email) waits until Kiwi picks it up:
 //
+// Every donation also adds to the donor's email total, so a donor who forgot
+// the Kiwi ID still gets a code. When their code goes up a tier, it is emailed
+// to them (MAIL_URL: a Google Apps Script web app, see mailer.gs; MAIL_SECRET
+// guards it) so they can keep it for a new computer.
+//
 // POST /kofi  form data={...}  (Ko-fi; checked with the KOFI_TOKEN secret)
 // POST /claim { device } →
 //   { code, email, tier }                a code is waiting for this computer
@@ -71,7 +76,19 @@ async function signCode(env, tier, email) {
   return "KIWI-" + btoa(all).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function kofi(req, env) {
+const TIER_NAMES = ["", "Supporter", "Silver Kiwi", "Golden Kiwi", "Diamond Kiwi"];
+
+/** Emails the donor their code (only if the mailer is set up). */
+async function mail(env, to, tier, code) {
+  if (!env.MAIL_URL || !env.MAIL_SECRET) return;
+  await fetch(env.MAIL_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: env.MAIL_SECRET, to, tier, name: TIER_NAMES[tier], code }),
+  }).catch(() => {});
+}
+
+async function kofi(req, env, ctx) {
   let d;
   try {
     d = JSON.parse((await req.formData()).get("data"));
@@ -85,20 +102,27 @@ async function kofi(req, env) {
   const amount = Number(d.amount) || 0;
   const m = String(d.message ?? "").toUpperCase().match(/\b([2-9A-HJ-NP-Z]{4})-?([2-9A-HJ-NP-Z]{4})\b/);
   if (tx) await env.SEATS.put("tx:" + tx, "1");
-  if (!m || !email.includes("@")) return json({ ok: true, id: null });
-  const id = m[1] + m[2];
-  const old = (await env.SEATS.get("id:" + id, "json")) ?? { usd: 0 };
-  const usd = old.usd + amount;
+  if (!email.includes("@")) return json({ ok: true, id: null });
+  // The donor's own total (by email), and this computer's (by Kiwi ID).
+  const mine = (await env.SEATS.get("em:" + email, "json")) ?? { usd: 0, tier: 0 };
+  mine.usd += amount;
+  const id = m ? m[1] + m[2] : null;
+  const old = id ? ((await env.SEATS.get("id:" + id, "json")) ?? { usd: 0 }) : null;
+  const usd = Math.max(mine.usd, old ? old.usd + amount : 0);
   const tier = tierFor(usd);
-  const rec = { usd, email, tier, code: tier ? await signCode(env, tier, email) : null };
-  await env.SEATS.put("id:" + id, JSON.stringify(rec));
-  return json({ ok: true, id, tier });
+  const code = tier ? await signCode(env, tier, email) : null;
+  if (id) await env.SEATS.put("id:" + id, JSON.stringify({ usd: old.usd + amount, email, tier, code }));
+  const up = tier > mine.tier;
+  mine.tier = Math.max(mine.tier, tier);
+  await env.SEATS.put("em:" + email, JSON.stringify(mine));
+  if (up && code) ctx.waitUntil(mail(env, email, tier, code));
+  return json({ ok: true, id, tier, mailed: up && !!env.MAIL_URL });
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (req.method === "POST" && url.pathname === "/kofi") return kofi(req, env);
+    if (req.method === "POST" && url.pathname === "/kofi") return kofi(req, env, ctx);
     if (req.method === "POST" && url.pathname === "/claim") {
       const device = (await req.json().catch(() => null))?.device;
       if (typeof device !== "string" || !/^[0-9a-f]{64}$/.test(device)) return json({ error: "bad request" }, 400);

@@ -47,7 +47,7 @@ export const PALETTE: Record<string, string> = {
   J: "#ffe27a", // gold shine
   V: "#b05cff", // gem
   I: "#c7d0d9", // dumbbell bar
-  // diamond (Diamond Kiwi's crown, sceptre and gems)
+  // diamond (Diamond Kiwi's crown, perch and gems)
   B: "#bff4ff", // diamond light
   C: "#6fd8ff", // diamond
   K: "#3a8fd9", // diamond deep
@@ -543,6 +543,8 @@ export function bench(w: number): string[] {
 
 /** The palette `paint` uses when given none: PALETTE re-inked by the chosen skin. */
 let skinInk: Record<string, string> = PALETTE;
+/** The ink Kiwi is drawn in right now. */
+export const inkNow = () => skinInk;
 
 /** Re-inks Kiwi everywhere `paint` draws without its own palette (see skins.ts). */
 export function useInk(pal: Record<string, string>) {

@@ -1,30 +1,54 @@
-// The supporter looks' extras: Golden Kiwi's ebony cane, Diamond Kiwi's crown
-// and scepter, and the little things they show off with (coins, gold bars,
+// The supporter looks' extras: Golden Kiwi's gilded perch, Diamond Kiwi's crown
+// and crystal perch, and the little things they show off with (coins, gold bars,
 // falling diamonds, the diamond that circles him). Palette letters: j/J gold,
 // k ebony, B/C/K diamond, E white, a ruby, V amethyst, o outline.
 
-/** Ebony cane with a gold knob and tip, held upright at his front wing. */
-export const CANE = [".J.", "JjJ", ".j.", ".k.", ".k.", ".k.", ".k.", ".k.", ".j.", ".k.", ".k.", ".k.", ".k.", ".k.", ".J."];
-/** Gold sceptre topped with a diamond. */
-export const SCEPTER = [
-  "..E..",
-  ".BEB.",
-  "BBECK",
-  ".CCK.",
-  "..K..",
-  ".JjJ.",
-  "..j..",
-  "..J..",
-  "..j..",
-  "..j..",
-  "..J..",
-  "..j..",
-  "..j..",
-  "..j..",
-  ".JjJ.",
-];
-/** Where the held stick goes (art faces right), and the column of its shaft. */
-export const STICK_AT = { cane: { x: 19, y: 7, col: 1 }, scepter: { x: 18, y: 6, col: 2 } };
+/**
+ * Golden Kiwi's perch: a gilded bar with curled ends, scrolled braces and a
+ * ruby collar on the stem. 18 wide like the phoenix's rod; top surface row 2.
+ */
+export function goldPerch(height: number): string[] {
+  const rows = [
+    ".J..............J.",
+    "JjJ............JjJ",
+    "jJJJJJJJJJJJJJJJJj",
+    "ojjjjjjjjjjjjjjjjo",
+    "..oJo..oJjo..oJo..",
+    "...oJo.oJjo.oJo...",
+    "....oJooJjooJo....",
+    ".....ooJJjjoo.....",
+  ];
+  const pole = height + 2 - rows.length - 4;
+  for (let i = 0; i < pole; i++) rows.push(i === Math.floor(pole / 2) ? "......ojaaJo......" : ".......oJjo.......");
+  rows.push(".......oJjo.......", ".....ojJJJjjo.....", "...ojJJJJJJjjjo...", "..oooooooooooooo..");
+  return rows;
+}
+
+/**
+ * Diamond Kiwi's perch: a crystal bar with diamond finials and a gold trim,
+ * a diamond hanging under it, gems set in the stem and the foot. 18 wide.
+ */
+export function diamondPerch(height: number): string[] {
+  const rows = [
+    ".E..............E.",
+    "BCB............BCB",
+    "JBBEBBBBBBBBBBEBBJ",
+    "oCCKCCCCCCCCCCKCCo",
+    ".oooojJJjjJJjoooo.",
+    "......oBCCKo......",
+    ".......oBKo.......",
+  ];
+  const pole = height + 2 - rows.length - 4;
+  const mid = Math.floor(pole / 2);
+  for (let i = 0; i < pole; i++)
+    rows.push(i === mid ? "......oBECKo......" : Math.abs(i - mid) === 1 ? "......ojJJjo......" : ".......oCKo.......");
+  rows.push("......ojJJjo......", "....oBBEBCCKKo....", "...ojJJJJJJjjjo...", "..oooooooooooooo..");
+  return rows;
+}
+
+/** Wood re-inked: gold for Golden Kiwi, crystal for Diamond (edge stick and bench). */
+export const GOLD_WOOD = { m: "#c98a12", w: "#ffe27a" };
+export const DIAMOND_WOOD = { m: "#3a8fd9", w: "#bff4ff" };
 
 /** A small crown with a ruby, sapphires and an amethyst. */
 export const CROWN = ["J..J..J", "jJ.j.Jj", "jjjjjjj", "jBjajBj", "jjjVjjj"];

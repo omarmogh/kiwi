@@ -6,8 +6,8 @@
  * on one computer at a time; a reinstall on the same computer keeps it.
  *   $1+  Heartbloom flower in Focus, and Kiwi's thank-you
  *   $10+ Silver Kiwi (shimmers)
- *   $50+ Golden Kiwi (and Silver): sparkles, a cane, his own elegant moves
- *   $100+ Diamond Kiwi (and every look before): crown, scepter, prism aura, the grandest moves
+ *   $50+ Golden Kiwi (and Silver): sparkles, a gilded perch, his own elegant moves
+ *   $100+ Diamond Kiwi (and every look before): crown, crystal perch, prism aura, the grandest moves
  */
 import { useEffect, useRef, useState } from "react";
 import { bird, paint, restPose } from "../avatar/sprite";
@@ -15,17 +15,17 @@ import { chooseSkin, savedSkin, skinPalette, SKINS, SUPPORTER_KEY, supporterTier
 import { call, Card, inTauri, Row, type Say } from "./parts";
 
 /** Where donations go. Empty hides the button until the page exists. */
-export const DONATE_URL = "";
+export const DONATE_URL = "https://ko-fi.com/kiwiti";
 /** How often the page looks for a code from a donation while it is open. */
 const POLL = 15_000;
 
 type Supporter = { tier: number; email: string; code?: string; lostDays?: number | null };
 const TIERS = ["", "Supporter", "Silver supporter", "Golden supporter", "Diamond supporter"];
-const LOOKS: [SkinId, number, string][] = [
-  ["green", 0, "Classic"],
-  ["silver", 2, "$10+"],
-  ["golden", 3, "$50+"],
-  ["diamond", 4, "$100+"],
+const LOOKS: [SkinId, number, string, string][] = [
+  ["green", 0, "Free", "The classic"],
+  ["silver", 2, "$10", "Shimmery"],
+  ["golden", 3, "$50", "Gold perch, sparkles, fancy moves"],
+  ["diamond", 4, "$100", "Crown, crystal perch, everything"],
 ];
 
 /** Mirror the tier for every window, and tell Kiwi to say thank you on a new one. */
@@ -88,58 +88,66 @@ export function SupportPage({ say }: { say: Say }) {
     setLook(id);
   };
 
+  /** Copies the Kiwi ID (so it's ready to paste in the message) and opens Ko-fi. */
+  const donate = () => {
+    if (id) void navigator.clipboard.writeText(id).catch(() => {});
+    void call("reader_open_url", { url: DONATE_URL });
+    if (id) say("ok", `Kiwi ID ${id} copied. Paste it in your Ko-fi message.`);
+  };
+
   return (
     <>
-      <Card title="Keep Kiwi running">
-        <p className="hint">Kiwi is free and has no ads. If he's made your days a little better, a donation keeps the project going. Donors get a thank-you that stays with them:</p>
-        <ul className="perks">
-          <li><b>$1+</b> the Heartbloom flower in Focus, and a thank-you from Kiwi</li>
-          <li><b>$10+</b> Silver Kiwi, shimmery</li>
-          <li><b>$50+</b> Golden Kiwi with a golden glow, sparkles, an ebony cane and his own elegant moves, plus Silver Kiwi</li>
-          <li><b>$100+</b> Diamond Kiwi: a crown, a diamond scepter, a prism aura, a diamond that orbits him and the grandest moves of all, plus every look before</li>
-        </ul>
-        {id && (
-          <Row title="Your Kiwi ID" desc="Put it in your donation message. Your thanks then unlocks here by itself, usually within a minute, and adds up over donations.">
-            <code className="kiwi-id">{id}</code>
-            <button onClick={() => navigator.clipboard.writeText(id).then(() => say("ok", "Kiwi ID copied"))}>Copy</button>
-          </Row>
-        )}
-        {DONATE_URL && (
-          <Row title="Donate" desc="Opens Ko-fi in your browser. Remember your Kiwi ID in the message.">
-            <button className="primary" onClick={() => call("reader_open_url", { url: DONATE_URL })}>Donate</button>
-          </Row>
-        )}
+      <Card title={me.tier ? `${TIERS[me.tier]}. Thank you!` : "Make Kiwi shine"}>
+        <p className="hint">
+          {me.tier
+            ? "You're keeping Kiwi free for everyone. Pick your look below."
+            : "Kiwi is free and made by one person. Chip in to keep him going, and he'll dress up for you."}
+        </p>
+        <div className="looks">
+          {LOOKS.map(([lid, need, price, what]) => {
+            const open = me.tier >= need;
+            return (
+              <button key={lid} className={`${look === lid ? "on" : ""} ${SKINS[lid].shimmer ? "shimmer" : ""} ${open ? "" : "locked"}`} onClick={() => (open ? wear(lid) : donate())} title={open ? `Wear ${SKINS[lid].name}` : `Unlocks with ${price}+ in total`}>
+                <Swatch id={lid} />
+                <b>{lid === "green" ? "Green" : SKINS[lid].name}</b>
+                <span>{open ? (look === lid ? "Wearing" : "Wear") : `${price}+`}</span>
+                <small>{what}</small>
+              </button>
+            );
+          })}
+        </div>
+        <p className="hint small">Every donation from $1 also grows the Heartbloom flower in Focus. Donations add up.</p>
       </Card>
-      <Card title={me.tier ? TIERS[me.tier] : "Have a code?"}>
-        {me.tier > 0 && <p className="hint">Unlocked for {me.email || "you"}. Thank you for keeping the project running!</p>}
+      {me.tier < 4 && (
+        <Card title="How to unlock">
+          <ol className="steps">
+            <li>
+              Click <b>Donate</b>. It copies your Kiwi ID{id && <> (<code className="kiwi-id">{id}</code>)</>} and opens Ko-fi.
+            </li>
+            <li>Paste the ID into the message box, then pay.</li>
+            <li>Your look unlocks here within a minute, and we email you your code to keep.</li>
+          </ol>
+          <div className="cta">
+            <button className="primary big" onClick={donate}>Donate on Ko-fi</button>
+          </div>
+        </Card>
+      )}
+      <Card title="Have a code?">
         {me.tier > 0 && me.code && (
-          <Row title="Your code" desc="Keep it with your email for a new computer. Moving is allowed once every 30 days.">
+          <Row title="Your code" desc="Moving to a new computer? Use this code there. It's also in your email.">
             <button onClick={() => navigator.clipboard.writeText(me.code!).then(() => say("ok", "Code copied"))}>Copy code</button>
           </Row>
         )}
         {!me.tier && me.lostDays && (
-          <p className="hint warn">Your supporter code is now being used on another computer, so it left this one. Each code works on one computer at a time; it can move back here in {me.lostDays} day{me.lostDays === 1 ? "" : "s"}.</p>
+          <p className="hint warn">Your code is in use on another computer. It can come back here in {me.lostDays} day{me.lostDays === 1 ? "" : "s"}.</p>
         )}
-        <p className="hint">Forgot the Kiwi ID, or moving to a new computer? Enter the email you donated with and your code (copy it from the old computer's Support page). Each code works on one computer at a time. Reinstalling on the same computer keeps it; moving to a new computer is allowed once every 30 days.</p>
+        <p className="hint">New computer, or forgot the ID? Enter your email and the code from your thank-you email.</p>
         <div className="redeem">
           <input type="email" placeholder="Email you donated with" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input placeholder="KIWI-..." value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} />
           <button className="primary" disabled={busy || !email.includes("@") || code.trim().length < 20} onClick={unlock}>Unlock</button>
         </div>
-      </Card>
-      <Card title="Kiwi's look">
-        <div className="looks">
-          {LOOKS.map(([id, need, note]) => {
-            const open = me.tier >= need;
-            return (
-              <button key={id} className={`${look === id ? "on" : ""} ${SKINS[id].shimmer ? "shimmer" : ""}`} disabled={!open} onClick={() => wear(id)} title={open ? `Wear ${SKINS[id].name}` : `Unlocks with a ${note} donation`}>
-                <Swatch id={id} />
-                <b>{id === "green" ? "Green" : SKINS[id].name}</b>
-                <span>{open ? (look === id ? "Wearing" : note) : `Locked · ${note}`}</span>
-              </button>
-            );
-          })}
-        </div>
+        <p className="hint small">A code works on one computer at a time and can move once every 30 days.</p>
       </Card>
     </>
   );

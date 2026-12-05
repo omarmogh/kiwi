@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS donations (
   message TEXT,                 -- whatever they wrote
   type TEXT,                    -- Donation, Subscription, Shop Order...
   tier INTEGER,                 -- their tier after this donation
+  mailed TEXT,                  -- their code email: sent, failed, not needed...
   status TEXT NOT NULL DEFAULT 'paid',  -- paid | refunded
   refunded_at TEXT,
   note TEXT                     -- your own notes

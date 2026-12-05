@@ -1,6 +1,6 @@
-// Kiwi's focus garden: a pot with the flower you picked in Focus. It grows in
+// Kiwiti's focus garden: a pot with the flower you picked in Focus. It grows in
 // stages over the timer (seed, sprout, leaves, bud, opening bud, bloom), and
-// before each stage Kiwi waters it and feeds it compost. Shared by the avatar
+// before each stage Kiwiti waters it and feeds it compost. Shared by the avatar
 // (draws and tends it) and the toolbox (the picker).
 import { PALETTE } from "./sprite";
 
@@ -86,7 +86,7 @@ export const FLOWERS: Flower[] = [
 
 export const flowerOf = (id: string | null | undefined) => FLOWERS.find((f) => f.id === id) ?? FLOWERS[0];
 
-/** Its colours on top of Kiwi's palette, plus the terracotta pot (5 shade, 6 clay, 7 shine). */
+/** Its colours on top of Kiwiti's palette, plus the terracotta pot (5 shade, 6 clay, 7 shine). */
 export function flowerPalette(id: string): Record<string, string> {
   const f = flowerOf(id);
   return { ...PALETTE, "1": f.ink[0], "2": f.ink[1], "3": f.ink[2], "4": f.ink[3], "5": "#a8452a", "6": "#d9693f", "7": "#f6a676" };
@@ -118,7 +118,7 @@ export function deadPalette(id: string): Record<string, string> {
   };
 }
 
-/** The pot and plant at a stage, outlined like Kiwi, bottom-aligned (13 wide).
+/** The pot and plant at a stage, outlined like Kiwiti, bottom-aligned (13 wide).
  * `pot = false`: just the plant, for the garden in Stats. `wilt`: the head hangs. */
 export function flowerRows(id: string, stage: number, pot = true, wilt = false): string[] {
   const key = `${id}:${stage}:${pot}:${wilt}`;
@@ -166,7 +166,7 @@ export function flowerRows(id: string, stage: number, pot = true, wilt = false):
     const x0 = Math.round(mid - (row.length - 1) / 2) + (wilt ? 2 : 0);
     [...row].forEach((c, x) => c !== "." && set(x0 + x, top + y, c));
   });
-  // Outline everything, like Kiwi.
+  // Outline everything, like Kiwiti.
   const out = g.map((r) => [...r]);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++)

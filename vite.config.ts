@@ -14,7 +14,7 @@ export default defineConfig({
     target: "es2021",
     minify: "esbuild",
     sourcemap: false,
-    // The desktop app, and the phone holder page Kiwi serves over Wi-Fi.
+    // The desktop app, and the phone holder page Kiwiti serves over Wi-Fi.
     rollupOptions: { input: { main: "index.html", phone: "phone.html" } },
   },
 });

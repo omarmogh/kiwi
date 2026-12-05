@@ -63,7 +63,7 @@ export function Scope() {
   return (
     <>
       <h3>Measure the screen</h3>
-      <p className="small muted">Kiwi lays a clear sheet over every screen. Press <kbd>Esc</kbd> to hand the mouse back.</p>
+      <p className="small muted">Kiwiti lays a clear sheet over every screen. Press <kbd>Esc</kbd> to hand the mouse back.</p>
       <div className="row wrap">
         <button className="btn pri" onClick={() => open("ruler")}><Px id="scope" size={16} /> Ruler</button>
         <button className="btn" onClick={() => open("guide")}>Guides</button>

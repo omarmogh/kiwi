@@ -1,10 +1,10 @@
-// The supporter looks' extras: Golden Kiwi's gilded perch, Diamond Kiwi's crown
+// The supporter looks' extras: Golden Kiwiti's gilded perch, Diamond Kiwiti's crown
 // and crystal perch, and the little things they show off with (coins, gold bars,
 // falling diamonds, the diamond that circles him). Palette letters: j/J gold,
 // k ebony, B/C/K diamond, E white, a ruby, V amethyst, o outline.
 
 /**
- * Golden Kiwi's perch: a gilded bar with curled ends, scrolled braces and a
+ * Golden Kiwiti's perch: a gilded bar with curled ends, scrolled braces and a
  * ruby collar on the stem. 18 wide like the phoenix's rod; top surface row 2.
  */
 export function goldPerch(height: number): string[] {
@@ -25,7 +25,7 @@ export function goldPerch(height: number): string[] {
 }
 
 /**
- * Diamond Kiwi's perch: a crystal bar with diamond finials and a gold trim,
+ * Diamond Kiwiti's perch: a crystal bar with diamond finials and a gold trim,
  * a diamond hanging under it, gems set in the stem and the foot. 18 wide.
  */
 export function diamondPerch(height: number): string[] {
@@ -46,12 +46,12 @@ export function diamondPerch(height: number): string[] {
   return rows;
 }
 
-/** Wood re-inked: gold for Golden Kiwi, crystal for Diamond (edge stick and bench). */
+/** Wood re-inked: gold for Golden Kiwiti, crystal for Diamond (edge stick and bench). */
 export const GOLD_WOOD = { m: "#c98a12", w: "#ffe27a" };
 export const DIAMOND_WOOD = { m: "#3a8fd9", w: "#bff4ff" };
 
 /**
- * Diamond Kiwi's crown: gold with a dark-gold rim, velvet inside, pearl-tipped points, a big
+ * Diamond Kiwiti's crown: gold with a dark-gold rim, velvet inside, pearl-tipped points, a big
  * diamond up the middle and a band of ruby and diamonds.
  */
 export const CROWN = [
@@ -72,7 +72,7 @@ export const COIN_EDGE = ["j", "J", "j", "j"];
 export const INGOT = [".ooooo.", "oJJJJjo", "ojjjjjo", "ooooooo"];
 export const GEM = [".B.", "BEC", ".K."];
 
-/** Prism colours Diamond Kiwi's sparkles and shine cycle through. */
+/** Prism colours Diamond Kiwiti's sparkles and shine cycle through. */
 export const PRISM = ["#9be7ff", "#ffb3f0", "#c8ffb0", "#fff3a0", "#c9b6ff"];
 
 // ---- their desk lamps (same 9 x 9 footprint as the plain one)

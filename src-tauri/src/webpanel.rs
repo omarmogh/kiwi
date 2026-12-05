@@ -1,6 +1,6 @@
 //! The real Google / Bing results page, docked over the panel beside
 //! Spotlight (Settings → Spotlight → Web results). It's a plain browser
-//! window with no access to Kiwi's commands; clicking a result opens it in
+//! window with no access to Kiwiti's commands; clicking a result opens it in
 //! your normal browser. Made when needed and closed with Spotlight, so it
 //! costs nothing the rest of the time.
 

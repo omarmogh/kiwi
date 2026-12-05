@@ -1,4 +1,4 @@
-// Kiwi pixel icons (16x16). Generated; each letter is a palette colour, "." is transparent.
+// Kiwiti pixel icons (16x16). Generated; each letter is a palette colour, "." is transparent.
 
 const PAL: Record<string, string> = {"o": "#2b2335", "W": "#ffffff", "c": "#fff4d8", "C": "#f1dfb4", "g": "#c9c4cf", "G": "#8a8494", "r": "#e5493f", "R": "#ff8a72", "d": "#a3283a", "n": "#5fbf45", "N": "#a6e05a", "v": "#2f7d3a", "b": "#3d7be0", "B": "#8cc6ff", "i": "#27408f", "y": "#ffd23f", "Y": "#fff09a", "O": "#f39a2e", "p": "#ff8fc0", "P": "#9b6be0", "L": "#c9a8ff", "m": "#8a5a33", "w": "#c98d52", "t": "#3fbfae", "T": "#9ff0e0"};
 

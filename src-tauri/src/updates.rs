@@ -1,8 +1,8 @@
-//! Keeping Kiwi current: a quiet check for a new release (GitHub Releases,
+//! Keeping Kiwiti current: a quiet check for a new release (GitHub Releases,
 //! signed, installed from Settings).
 //!
 //! A release published with `release.ps1 -Urgent` (its notes start with
-//! "URGENT") is treated differently: Kiwi opens Settings on the update as
+//! "URGENT") is treated differently: Kiwiti opens Settings on the update as
 //! soon as it sees it, instead of just mentioning it.
 
 use std::{thread, time::Duration};

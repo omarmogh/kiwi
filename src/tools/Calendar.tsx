@@ -1,6 +1,6 @@
 /**
  * Calendar: a month at a glance with your exams, dated tasks and reminders,
- * plus simple events of its own. Everything stays in Kiwi's folder.
+ * plus simple events of its own. Everything stays in Kiwiti's folder.
  */
 import { useMemo, useState } from "react";
 import { uid, useAgenda, useStore } from "./shared";

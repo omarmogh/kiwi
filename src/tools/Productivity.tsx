@@ -74,7 +74,7 @@ function Stats({ f }: { f: FocusView | null }) {
 
 const RANGES = [["7 days", 7], ["28 days", 28], ["3 months", 91], ["All time", 0]] as const;
 
-/** Every flower Kiwi grew with you, bloomed or withered (like a forest of focus). */
+/** Every flower Kiwiti grew with you, bloomed or withered (like a forest of focus). */
 function Garden({ f }: { f: FocusView | null }) {
   const [range, setRange] = useState(7);
   const [log, setLog] = useState(readGarden);
@@ -273,7 +273,7 @@ function Pomodoro({ f, set }: P) {
             {recent.length > 0 && !goal && (
               <div className="chips">{recent.map((r) => <button key={r} className="chip" onClick={() => setGoal(r)}>{r}</button>)}</div>
             )}
-            <div className="row target" title="Kiwi counts it for you while you focus">
+            <div className="row target" title="Kiwiti counts it for you while you focus">
               <span className="small muted">Aim for</span>
               <span className="seg mini">
                 <button className={!target.kind ? "on" : ""} onClick={() => setTarget({ ...target, kind: "" })}>No target</button>
@@ -453,7 +453,7 @@ function SeedChip({ f, go }: { f: FocusView | null; go: () => void }) {
       ? last.dead
         ? `Your ${flowerOf(last.flower).name.toLowerCase()} withered`
         : `Your ${flowerOf(last.flower).name.toLowerCase()} bloomed`
-      : `Start and Kiwi plants a ${flower.name.toLowerCase()}`;
+      : `Start and Kiwiti plants a ${flower.name.toLowerCase()}`;
   return (
     <button className={`seedchip ${last?.dead && !now ? "dead" : ""}`} onClick={go} title="Open the garden">
       <FlowerArt id={last && !now ? last.flower : flower.id} dead={!now && !!last?.dead} stage={now ? stageOf(now.p) : last ? undefined : 0} pot={false} />
@@ -495,12 +495,12 @@ function GardenTab({ f }: { f: FocusView | null }) {
           ) : last ? (
             <>
               <b>{last.dead ? `Your ${flowerOf(last.flower).name.toLowerCase()} withered` : `Your ${flowerOf(last.flower).name.toLowerCase()} bloomed`}</b>
-              <span>{last.dead ? `The timer stopped after ${minutes(last.min)}. Kiwi kept it in the garden. Try again?` : `${minutes(last.min)} of focus, now in your garden below.`}</span>
+              <span>{last.dead ? `The timer stopped after ${minutes(last.min)}. Kiwiti kept it in the garden. Try again?` : `${minutes(last.min)} of focus, now in your garden below.`}</span>
             </>
           ) : (
             <>
               <b>An empty pot</b>
-              <span>Start a Pomodoro or Count up and Kiwi plants your {flower.name.toLowerCase()} beside him. Finish to see it bloom. Stop early and it withers.</span>
+              <span>Start a Pomodoro or Count up and Kiwiti plants your {flower.name.toLowerCase()} beside him. Finish to see it bloom. Stop early and it withers.</span>
             </>
           )}
         </div>
@@ -511,7 +511,7 @@ function GardenTab({ f }: { f: FocusView | null }) {
   );
 }
 
-/** Which flower Kiwi grows beside him while a focus timer runs. */
+/** Which flower Kiwiti grows beside him while a focus timer runs. */
 function FlowerPick() {
   const [pick, setPick] = useState(readFlower);
   const choose = (id: string) => {

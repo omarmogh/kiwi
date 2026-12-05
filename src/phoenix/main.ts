@@ -1,4 +1,4 @@
-// The phoenix transformation, full screen. Kiwi streaks to the middle of the
+// The phoenix transformation, full screen. Kiwiti streaks to the middle of the
 // monitor, the world goes dark, he trembles while fire gathers into him, the
 // screen cracks and whites out, and the phoenix screams over everything.
 // Then he dives back to his spot and this window closes itself.
@@ -38,7 +38,7 @@ function size() {
 size();
 addEventListener("resize", size);
 
-// Where Kiwi is (CSS px within this window); default: lower right.
+// Where Kiwiti is (CSS px within this window); default: lower right.
 const home = {
   x: q.has("x") ? Number(q.get("x")) / dpr : W * 0.85,
   y: q.has("y") ? Number(q.get("y")) / dpr : H * 0.85,

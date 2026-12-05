@@ -426,7 +426,7 @@ pub async fn reader_pick(app: AppHandle) -> Option<String> {
     app.dialog().file().set_title("Open a PDF").add_filter("PDF", &["pdf"]).blocking_pick_file().and_then(|f| f.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
-/// The file Kiwi was asked to open (from Explorer, the library...), once.
+/// The file Kiwiti was asked to open (from Explorer, the library...), once.
 #[tauri::command]
 pub fn reader_pending() -> Option<(String, i64)> {
     PENDING.lock().unwrap().take()
@@ -481,13 +481,13 @@ pub fn from_args(args: &[String]) -> Option<(String, i64)> {
     Some((file, page))
 }
 
-/// Whether PDFs open in Kiwi now.
+/// Whether PDFs open in Kiwiti now.
 #[tauri::command]
 pub fn reader_is_default() -> bool {
     crate::sys::assoc_exe(".pdf").map(|e| e.to_lowercase().contains("kiwi")).unwrap_or(false)
 }
 
-/// Offers Kiwi as a PDF app (for this Windows user only), then opens
+/// Offers Kiwiti as a PDF app (for this Windows user only), then opens
 /// Windows' Default apps page, where the student picks it: Windows lets
 /// only the user change the default.
 #[tauri::command]
@@ -504,7 +504,7 @@ pub fn reader_make_default() -> Result<(), String> {
             &["HKCU\\Software\\Classes\\Kiwi.PDF\\shell\\open\\command", "/ve", "/d", &open_cmd],
             &["HKCU\\Software\\Classes\\.pdf\\OpenWithProgids", "/v", "Kiwi.PDF", "/t", "REG_NONE"],
             &["HKCU\\Software\\Classes\\Applications\\kiwi.exe\\SupportedTypes", "/v", ".pdf", "/t", "REG_SZ", "/d", ""],
-            &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationName", "/d", "Kiwi"],
+            &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationName", "/d", "Kiwiti"],
             &["HKCU\\Software\\Kiwi\\Capabilities", "/v", "ApplicationDescription", "/d", "Kiwiti Reader, a light PDF reader"],
             &["HKCU\\Software\\Kiwi\\Capabilities\\FileAssociations", "/v", ".pdf", "/d", "Kiwi.PDF"],
             &["HKCU\\Software\\RegisteredApplications", "/v", "Kiwi", "/d", "Software\\Kiwi\\Capabilities"],

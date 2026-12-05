@@ -1,6 +1,6 @@
-/* Kiwi's phone holder. Black like an always-on display: an OLED screen spends
-   nothing on black pixels. Landscape: widgets left, Kiwi right (like StandBy).
-   Portrait: widgets on top, Kiwi below. */
+/* Kiwiti's phone holder. Black like an always-on display: an OLED screen spends
+   nothing on black pixels. Landscape: widgets left, Kiwiti right (like StandBy).
+   Portrait: widgets on top, Kiwiti below. */
 :root {
   --ink: #f4f6f1;
   --dim: rgba(244, 246, 241, 0.6);
@@ -184,7 +184,7 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 #toast .txt b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #toast .txt span { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---------------------------------------------------------------- Kiwi's side */
+/* ---------------------------------------------------------------- Kiwiti's side */
 #nest { position: relative; min-height: 0; pointer-events: none; }
 #toys {
   position: absolute;

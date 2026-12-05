@@ -40,7 +40,7 @@ export const lang = () => Object.keys(LANGS).find((k) => LANGS[k] === dict) ?? "
 /** Languages with a translation file, for a picker. */
 export const languages = () => Object.keys(LANGS).sort();
 
-/** Switch language (every Kiwi window shares localStorage; reload to apply). */
+/** Switch language (every Kiwiti window shares localStorage; reload to apply). */
 export function setLang(l: string) {
   try {
     localStorage.setItem("kiwi.lang", l);

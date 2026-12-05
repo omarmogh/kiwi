@@ -1,4 +1,4 @@
-//! The island: a small pill next to Kiwi that shows what's live (a timer,
+//! The island: a small pill next to Kiwiti that shows what's live (a timer,
 //! the Pomodoro, the stopwatch, the song playing) and opens into a widget
 //! when clicked. The window has room for the biggest widget and lets clicks
 //! through around whatever is drawn; it sits on his desk beside him, on the
@@ -34,7 +34,7 @@ pub fn hit() -> Vec<[f64; 4]> {
 pub fn island_hit(rects: Vec<[f64; 4]>) {
     *HIT.lock().unwrap() = rects;
 }
-/// How far the island tucks in under the edge of Kiwi's window, logical
+/// How far the island tucks in under the edge of Kiwiti's window, logical
 /// pixels (when the bird's own box isn't known).
 const TUCK: f64 = 34.0;
 /// Gap above the taskbar, logical pixels.
@@ -92,7 +92,7 @@ pub fn place(app: &AppHandle) {
     let on = state.settings.lock().unwrap().island;
     let main = crate::main_window(app);
     let shown = state.shown.load(Ordering::SeqCst) && main.as_ref().is_some_and(|m| m.is_visible().unwrap_or(false));
-    // While Kiwi is over on the phone, the phone shows all of it.
+    // While Kiwiti is over on the phone, the phone shows all of it.
     if w < 1.0 || h < 1.0 || !on || !shown || crate::phone::away() {
         let _ = win.hide();
         return;
@@ -124,7 +124,7 @@ pub fn place(app: &AppHandle) {
     }
 }
 
-/// Which side of Kiwi the island is on, so the page can grow away from him.
+/// Which side of Kiwiti the island is on, so the page can grow away from him.
 #[tauri::command]
 pub fn island_fit(app: AppHandle, w: f64, h: f64) -> &'static str {
     *SIZE.lock().unwrap() = (w.max(0.0), h.max(0.0));

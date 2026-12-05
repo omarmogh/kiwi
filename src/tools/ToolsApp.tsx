@@ -528,7 +528,7 @@ export function ToolsApp() {
                   <span className="nm">{name}</span>
                   <span
                     className={`star ${starred ? "on" : ""}`}
-                    title={starred ? `Unstar (slot ${fav.indexOf(id) + 1})` : "Star: a favourite around Kiwi, and Ctrl+number here"}
+                    title={starred ? `Unstar (slot ${fav.indexOf(id) + 1})` : "Star: a favourite around Kiwiti, and Ctrl+number here"}
                     onClick={(e) => {
                       e.stopPropagation();
                       void flipFav(id).then((ok) => { if (!ok) { setFull5(true); setTimeout(() => setFull5(false), 1800); } });

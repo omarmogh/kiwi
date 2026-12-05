@@ -1,9 +1,9 @@
 /**
- * Kiwi Spotlight: one box for apps, files, your textbooks and
+ * Kiwiti Spotlight: one box for apps, files, your textbooks and
  * Google suggestions, plus instant answers (maths, units, bedside
  * formulas). Plain DOM, no AI. Each lane answers on its own, so fast ones
  * show at once and a slow one never holds the rest up. Starting with ">"
- * (or "/") lists Kiwi's own commands instead (see commands.ts).
+ * (or "/") lists Kiwiti's own commands instead (see commands.ts).
  */
 import "../shared/pixel.css";
 import "./spotlight.css";

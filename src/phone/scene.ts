@@ -11,7 +11,7 @@ const loadPhoenix = () => {
 };
 
 /**
- * Kiwi's side of the phone: a tiny canvas in art pixels, scaled up with
+ * Kiwiti's side of the phone: a tiny canvas in art pixels, scaled up with
  * `image-rendering: pixelated`. It only draws as often as something moves:
  * ~20 fps while he flies or a ball bounces, ~12 while he walks, 4 while he
  * stands about and about 1 while he sleeps. Nothing runs while the page is
@@ -51,7 +51,7 @@ export class Scene {
   private perchX = 0;
   private perchTop = 0;
 
-  // Kiwi. `x` is the sprite's left edge, `y` the row under his feet.
+  // Kiwiti. `x` is the sprite's left edge, `y` the row under his feet.
   private x = 0;
   private y = 0;
   private face = 1;
@@ -672,7 +672,7 @@ export class Scene {
     const dt = Math.min(1.2, (now - this.last) / 1000);
     this.last = now;
 
-    // Kiwi.
+    // Kiwiti.
     this.pose = restPose();
     this.moving = "";
     if (this.here) {

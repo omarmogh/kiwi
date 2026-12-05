@@ -1,5 +1,5 @@
 /**
- * Spotlight commands: start the query with ">" (or "/") to drive Kiwi in a
+ * Spotlight commands: start the query with ">" (or "/") to drive Kiwiti in a
  * word or two ("> pomo", "> snip", "> pdf", "> next"). Each command is a
  * Tauri call; nothing here needs the network.
  */
@@ -47,8 +47,8 @@ export const COMMANDS: Command[] = [
   music("toggle", "Play / pause music", "play pause toggle"),
   music("next", "Next song", "next skip"),
   music("prev", "Previous song", "previous prev back"),
-  kiwi("toggle", "Show / hide Kiwi", "The bird on your desktop", "kiwi hide show bird toggle"),
-  kiwi("reset", "Bring Kiwi back", "Reset his spot", "kiwi reset home position"),
+  kiwi("toggle", "Show / hide Kiwiti", "The bird on your desktop", "kiwi hide show bird toggle"),
+  kiwi("reset", "Bring Kiwiti back", "Reset his spot", "kiwi reset home position"),
   { title: "Kiwiti settings", sub: "Shortcuts, reminders, focus", cmd: "open_settings", words: "settings preferences options" },
 ];
 

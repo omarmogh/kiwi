@@ -1,4 +1,4 @@
-// Everything Kiwi says on his own, grouped by moment. `fresh()` picks one he
+// Everything Kiwiti says on his own, grouped by moment. `fresh()` picks one he
 // hasn't said lately (remembered across days), so he keeps cycling instead of
 // repeating the same two or three.
 
@@ -294,7 +294,7 @@ export const GARDEN_DEAD = [
   "Goodbye, little sprout.",
 ];
 
-/** Golden Kiwi, after his twirl and bow. */
+/** Golden Kiwiti, after his twirl and bow. */
 export const GOLD_LINES = [
   "Thank you, thank you.",
   "Pure gold, darling.",

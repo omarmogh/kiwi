@@ -1,7 +1,7 @@
-//! Two keys Kiwi listens for without owning them:
+//! Two keys Kiwiti listens for without owning them:
 //! - Print Screen, when Windows' own snipping has the key ("Use the Print
 //!   screen key to open screen capture"): Windows opens its overlay as usual
-//!   and Kiwi shows his snip bar for the result, so it just works either way.
+//!   and Kiwiti shows his snip bar for the result, so it just works either way.
 //! - Ctrl+V for a few seconds after you click him (his window never takes the
 //!   keyboard): whatever you copied lands on him, as if dropped.
 //!
@@ -18,9 +18,9 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
-/// Windows' snipping owns Print Screen, and Kiwi's snip key is Print Screen.
+/// Windows' snipping owns Print Screen, and Kiwiti's snip key is Print Screen.
 static FOLLOW_PRTSC: AtomicBool = AtomicBool::new(false);
-/// Ctrl+V goes to Kiwi until this time (ms since 1970).
+/// Ctrl+V goes to Kiwiti until this time (ms since 1970).
 static PASTE_UNTIL: AtomicU64 = AtomicU64::new(0);
 /// How long after a click on him Ctrl+V is his.
 const PASTE_FOR: u64 = 8_000;
@@ -29,7 +29,7 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// You clicked Kiwi: the next Ctrl+V (within a few seconds) is for him.
+/// You clicked Kiwiti: the next Ctrl+V (within a few seconds) is for him.
 #[tauri::command]
 pub fn paste_arm() {
     PASTE_UNTIL.store(now_ms() + PASTE_FOR, Ordering::SeqCst);

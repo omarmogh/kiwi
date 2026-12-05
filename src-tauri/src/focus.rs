@@ -1,5 +1,5 @@
 //! Pomodoro and the stopwatch (count-up), plus how long you studied each day.
-//! Kept in `focus.json`; ticks once a second; when a phase ends Kiwi tells
+//! Kept in `focus.json`; ticks once a second; when a phase ends Kiwiti tells
 //! you and the next one starts (or waits, if auto-start is off).
 
 use crate::sys;
@@ -76,13 +76,13 @@ struct State {
     /// Flashcards answered by weekday x hour.
     cards: Vec<u32>,
     /// Last time the clock thread ran (UTC ms). A jump past this means the
-    /// computer slept or Kiwi was closed: running timers skip that gap.
+    /// computer slept or Kiwiti was closed: running timers skip that gap.
     seen: i64,
     /// Data repairs already applied (1: impossible days from sleep, Dec 2026).
     fixed: u32,
 }
 
-/// Longer than this between ticks and the computer was asleep (or Kiwi closed).
+/// Longer than this between ticks and the computer was asleep (or Kiwiti closed).
 const GAP_MS: i64 = 15_000;
 /// Nobody focuses this long in one go: anything above is a clock glitch.
 const MAX_CREDIT_MS: i64 = 16 * 3_600_000;
@@ -209,7 +209,7 @@ fn credit(st: &mut State, ms: i64, pomodoro: bool) {
     }
 }
 
-/// Sleep, hibernate or Kiwi being closed must not count as focus: a running
+/// Sleep, hibernate or Kiwiti being closed must not count as focus: a running
 /// Pomodoro or stopwatch picks up where it was when the computer went quiet.
 fn skip_gap() {
     let now = sys::now_ms();
@@ -329,7 +329,7 @@ fn tick() {
         if let Some(app) = APP.get() {
             crate::show(app);
             if sprint {
-                // A finished focus round: Kiwi gets a treat on the desk.
+                // A finished focus round: Kiwiti gets a treat on the desk.
                 let _ = app.emit_to("main", "kiwi://sprint", ());
             }
             let _ = app.emit_to("main", "kiwi://alarm", Alarm { id: 0, kind: "focus".into(), text, late });
@@ -519,7 +519,7 @@ fn count(i: usize) {
     }
 }
 
-/// A page read in Kiwi's reader.
+/// A page read in Kiwiti's reader.
 #[tauri::command]
 pub fn focus_page() {
     count(1);

@@ -1,4 +1,4 @@
-//! The phoenix easter egg's big moment: a click-through window over Kiwi's
+//! The phoenix easter egg's big moment: a click-through window over Kiwiti's
 //! whole monitor where he rises, burns, and becomes the phoenix. It lives for
 //! a few seconds, then closes itself and tells the parrot window to land.
 
@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 
 const LABEL: &str = "phoenix";
 
-/// `x`, `y`: Kiwi's position on screen (physical px).
+/// `x`, `y`: Kiwiti's position on screen (physical px).
 /// Async on purpose: building a window inside a sync command deadlocks the
 /// UI thread on Windows.
 #[tauri::command]

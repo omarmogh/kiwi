@@ -28,7 +28,7 @@ fn build(app: &AppHandle) {
     let (p, s) = (m.position(), m.size());
     let h = (6.0 * m.scale_factor()).round().max(4.0) as u32;
     let Ok(w) = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#edge".into()))
-        .title("Kiwi progress thread")
+        .title("Kiwiti progress thread")
         .transparent(true)
         .decorations(false)
         .shadow(false)

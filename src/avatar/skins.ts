@@ -1,5 +1,5 @@
 /**
- * Kiwi's colours. Every drawing of him (desk, chubby, buff, phone, tray,
+ * Kiwiti's colours. Every drawing of him (desk, chubby, buff, phone, tray,
  * Settings) is palette letters, so a skin only re-inks the body letters and
  * every pose and animation follows for free. Props keep their own colours.
  *
@@ -11,7 +11,7 @@
  */
 import { PALETTE, useInk } from "./sprite";
 
-/** The letters that are Kiwi himself (see PALETTE in sprite.ts). */
+/** The letters that are Kiwiti himself (see PALETTE in sprite.ts). */
 export type BodyLetter = "o" | "G" | "H" | "S" | "D" | "Y" | "N" | "T" | "U";
 
 export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "silver" | "golden" | "diamond";
@@ -117,7 +117,7 @@ export function savedSkin(): SkinId {
   return "green";
 }
 
-/** Picks a skin for every Kiwi window (they share localStorage). */
+/** Picks a skin for every Kiwiti window (they share localStorage). */
 export function chooseSkin(id: SkinId) {
   try {
     localStorage.setItem(KEY, id);
@@ -126,7 +126,7 @@ export function chooseSkin(id: SkinId) {
 }
 
 /**
- * Call once per window that draws Kiwi. Applies the saved skin now and
+ * Call once per window that draws Kiwiti. Applies the saved skin now and
  * whenever another window picks one; `redraw` repaints after a change.
  */
 export function wearSkin(redraw?: () => void) {

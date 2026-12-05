@@ -1,13 +1,13 @@
 /**
- * Support Kiwi: a donate link and this computer's Kiwi ID. A donor puts the ID
+ * Support Kiwiti: a donate link and this computer's Kiwiti ID. A donor puts the ID
  * in their Ko-fi message; the service (server/supporter) makes their code and
- * Kiwi picks it up by itself. A code can also be typed in by hand. Codes are
+ * Kiwiti picks it up by itself. A code can also be typed in by hand. Codes are
  * signed and bound to the donor's email (src-tauri/src/supporter.rs) and work
  * on one computer at a time; a reinstall on the same computer keeps it.
- *   $1+  Heartbloom flower in Focus, and Kiwi's thank-you
- *   $10+ Silver Kiwi (shimmers)
- *   $50+ Golden Kiwi (and Silver): sparkles, a gilded perch, his own elegant moves
- *   $100+ Diamond Kiwi (and every look before): crown, crystal perch, prism aura, the grandest moves
+ *   $1+  Heartbloom flower in Focus, and Kiwiti's thank-you
+ *   $10+ Silver Kiwiti (shimmers)
+ *   $50+ Golden Kiwiti (and Silver): sparkles, a gilded perch, his own elegant moves
+ *   $100+ Diamond Kiwiti (and every look before): crown, crystal perch, prism aura, the grandest moves
  */
 import { useEffect, useRef, useState } from "react";
 import { stage, STAGE } from "../avatar/showcase";
@@ -28,7 +28,7 @@ const LOOKS: [SkinId, number, string, string][] = [
   ["diamond", 4, "$100", "Crown, crystal perch, everything"],
 ];
 
-/** Mirror the tier for every window, and tell Kiwi to say thank you on a new one. */
+/** Mirror the tier for every window, and tell Kiwiti to say thank you on a new one. */
 function remember(s: Supporter, fresh: boolean) {
   const before = supporterTier();
   try {
@@ -90,7 +90,7 @@ export function SupportPage({ say }: { say: Say }) {
   };
 
   /**
-   * Copies the Kiwi ID (so it's ready to paste in the message) and opens Ko-fi.
+   * Copies the Kiwiti ID (so it's ready to paste in the message) and opens Ko-fi.
    * Ko-fi can't pre-fill an amount from a link, so a look's tile says what to type.
    */
   const donate = (price?: string, name?: string) => {
@@ -102,7 +102,7 @@ export function SupportPage({ say }: { say: Say }) {
 
   return (
     <>
-      <Card title={me.tier ? `${TIERS[me.tier]}. Thank you!` : "Make Kiwi shine"}>
+      <Card title={me.tier ? `${TIERS[me.tier]}. Thank you!` : "Make Kiwiti shine"}>
         <p className="hint">
           {me.tier
             ? "You're keeping Kiwiti free for everyone. Pick your look below."

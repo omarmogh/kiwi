@@ -1,4 +1,4 @@
-//! Kiwi Spotlight: one search box for apps, files, your textbooks, browser
+//! Kiwiti Spotlight: one search box for apps, files, your textbooks, browser
 //! history and bookmarks, and Google suggestions. No AI: every lane is a
 //! plain lookup, so it's instant and free.
 //!
@@ -54,7 +54,7 @@ pub fn setup(app: &AppHandle) {
     });
 }
 
-/// Opens Spotlight (Ctrl+click on Kiwi). It's usually a quick search, so he stays put.
+/// Opens Spotlight (Ctrl+click on Kiwiti). It's usually a quick search, so he stays put.
 pub fn open(app: &AppHandle) {
     let Some(w) = app.get_webview_window("spotlight") else { return };
     if !w.is_visible().unwrap_or(false) {

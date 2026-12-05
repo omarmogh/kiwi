@@ -1,4 +1,4 @@
-// A live little stage for each look on the Support page: Kiwi on his perch
+// A live little stage for each look on the Support page: Kiwiti on his perch
 // with everything that look brings (shimmer, glow, sparkles, the gold or
 // crystal perch, the crown, the orbiting diamond), so you can see it before
 // you have it.

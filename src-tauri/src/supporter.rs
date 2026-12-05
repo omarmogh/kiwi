@@ -1,6 +1,6 @@
 //! Supporter codes: someone donates, gets a code (made with
 //! `scripts/supporter-code.mjs`), pastes it into Settings, and their reward
-//! unlocks: 1 the thank-you flower, 2 silver Kiwi, 3 golden Kiwi.
+//! unlocks: 1 the thank-you flower, 2 silver Kiwiti, 3 golden Kiwiti.
 //!
 //! The code carries its own proof (an Ed25519 signature), checked here offline
 //! against the public key below, and it's bound to the donor's email (a hash
@@ -8,7 +8,7 @@
 //! Settings shows (masked). No account or server: email + code work after a
 //! reinstall or on another computer. Both are kept in the config folder.
 //!
-//! One computer at a time: when online, Kiwi asks the seat service
+//! One computer at a time: when online, Kiwiti asks the seat service
 //! (server/supporter, a free Cloudflare Worker) whether this computer holds
 //! the code's seat. A seat can move to a new computer once every 30 days (a
 //! new or lost PC); the computer it left loses the code at its next check.
@@ -30,7 +30,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// The supporter service (server/supporter): seats, and codes from Ko-fi.
 const SERVICE: &str = "https://kiwi-supporter.kiwi-pet.workers.dev";
-/// How often a held seat is re-checked while Kiwi runs.
+/// How often a held seat is re-checked while Kiwiti runs.
 const RECHECK: Duration = Duration::from_secs(6 * 3600);
 
 /// Set when this computer's seat was taken: days until it can move back.
@@ -43,7 +43,8 @@ const PUBLIC: [u8; 32] = [
 
 /// The tier a code unlocks for this email (1..=3), or None if it isn't a real one.
 fn tier_of(email: &str, code: &str) -> Option<u8> {
-    let body = code.trim().strip_prefix("KIWI-").unwrap_or(code.trim());
+    let c = code.trim();
+    let body = c.strip_prefix("KIWITI-").or_else(|| c.strip_prefix("KIWI-")).unwrap_or(c);
     let bytes = URL_SAFE_NO_PAD.decode(body.chars().filter(|c| !c.is_whitespace()).collect::<String>()).ok()?;
     if bytes.len() != 12 + 64 || bytes[0] != 2 || !(1..=4).contains(&bytes[1]) {
         return None;
@@ -128,7 +129,7 @@ fn ask(path: &str, body: serde_json::Value) -> Option<serde_json::Value> {
     res.ok().and_then(|r| r.into_json().ok())
 }
 
-/// This computer's Kiwi ID (XXXX-XXXX): donors put it in their Ko-fi message so
+/// This computer's Kiwiti ID (XXXX-XXXX): donors put it in their Ko-fi message so
 /// their code finds its way here. Same sum as the service's kiwiId().
 fn kiwi_id(device: &str) -> String {
     const ABC: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -212,7 +213,7 @@ pub fn supporter_tier(app: AppHandle) -> Supporter {
     }
 }
 
-/// This computer's Kiwi ID, for the Ko-fi message.
+/// This computer's Kiwiti ID, for the Ko-fi message.
 #[tauri::command]
 pub fn supporter_id(app: AppHandle) -> String {
     id_file(&app).and_then(|f| fs::read_to_string(f).ok()).filter(|s| s.len() == 9).unwrap_or_else(|| kiwi_id(&device(&app)))

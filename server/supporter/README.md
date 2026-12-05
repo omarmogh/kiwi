@@ -61,3 +61,24 @@ Secrets (never in the repo):
 Ko-fi → Settings → API → Webhook URL: `https://kiwi-supporter.kiwi-pet.workers.dev/kofi`.
 A donation without a Kiwi ID still counts nowhere: make that donor a code by hand
 with `node scripts/supporter-code.mjs`.
+
+## Email donors their code (free, from your Gmail)
+
+Every time a donor's total reaches a new tier, the Worker emails them their
+code, so they can keep it for a new computer. The email comes from a free
+Google Apps Script (`mailer.gs`) on your Google account, which can send up to
+100 a day.
+
+1. Go to https://script.google.com and click **New project**. Delete what's
+   there, paste in all of `mailer.gs`, and save.
+2. Go to **Project Settings** (the gear icon), then **Script properties**, and
+   add `SECRET`. Its value is the text in
+   `C:\Users\omarm\.kiwi-release\mail-secret.txt`; the Worker already has the
+   same value as `MAIL_SECRET`.
+3. Click **Deploy**, then **New deployment**, then the gear, then **Web app**.
+   Set *Execute as* to **Me** and *Who has access* to **Anyone**. Click
+   **Deploy**, allow it to send email as you, and copy the **Web app URL**.
+4. Give the Worker that URL: in this folder, run `npx wrangler secret put
+   MAIL_URL` and paste it.
+
+Until `MAIL_URL` is set, nothing is emailed; everything else still works.

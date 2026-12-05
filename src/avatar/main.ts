@@ -4,7 +4,7 @@ import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
 import {
-  bench, bird, useInk, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
+  bench, bird, inkNow, useInk, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
   FEET_ROW, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
@@ -14,7 +14,7 @@ import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerR
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { savedSkin, skinPalette, SKINS, SUPPORTER_KEY, wearSkin } from "./skins";
-import { CANE, COIN, COIN_EDGE, CROWN, CROWN_AT, GEM, INGOT, PRISM, SCEPTER, STICK_AT } from "./regal";
+import { COIN, COIN_EDGE, CROWN, CROWN_AT, DIAMOND_WOOD, GEM, GOLD_WOOD, INGOT, PRISM, diamondPerch, goldPerch } from "./regal";
 import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
@@ -231,8 +231,8 @@ function paintShine(rows: string[][] | string[], x: number, y: number, flip: boo
   }
 }
 
-// ---- Golden and Diamond Kiwi's extras: a glow, sparkles, the cane or crown and
-// sceptre, the diamond that circles him, and the things his moves show off.
+// ---- Golden and Diamond Kiwi's extras: a glow, sparkles, gold or crystal perches, the crown and
+// the diamond that circles him, and the things his moves show off.
 const regal = () => skinNow === "golden" || skinNow === "diamond";
 type Glint = { x: number; y: number; t: number; ink: string };
 let glints: Glint[] = [];
@@ -258,8 +258,7 @@ function paintGlints() {
   }
 }
 let gemTurn = 0;
-/** The cane or sceptre mid-twirl (radians), the crown mid-toss, a flipped coin, gold bars on the desk. */
-let stickTurn: number | null = null;
+/** The crown mid-toss, a flipped coin, gold bars on the desk. */
 let crownUp: { dy: number; turn: number } | null = null;
 let coin: { x: number; y: number; edge: boolean } | null = null;
 let ingots = 0;
@@ -309,20 +308,17 @@ function paintTurned(rows: string[], pc: number, pr: number, ox: number, oy: num
 
 const crownOn = () => skinNow === "diamond" && !tourActive() && !garden.hat && !listening && !isNight();
 
-/** The cane (Golden) or sceptre (Diamond) when his wings are free, and Diamond's crown. */
+/** Diamond's crown. */
 function paintRegal(p: Pose) {
-  const dia = skinNow === "diamond";
   if (crownOn()) {
     if (crownUp) paintTurned(CROWN, 3, 2, CROWN_AT.x + 3 + p.hx, CROWN_AT.y + 2 + p.hy - crownUp.dy, crownUp.turn);
     else paintOn(CROWN, CROWN_AT.x + p.hx, CROWN_AT.y + p.hy);
   }
-  if (wear.book || wear.cup || tourActive() || garden.tool || props.phone !== null) return;
-  const art = dia ? SCEPTER : CANE;
-  const at = dia ? STICK_AT.scepter : STICK_AT.cane;
-  if (stickTurn !== null) paintTurned(art, at.col, 7, at.x + at.col, at.y + 7, stickTurn);
-  else paintOn(art, at.x, at.y);
-  paintOn(WING_GRIP, at.x + at.col - 1, at.y + 6);
 }
+
+/** His wood, re-inked gold or crystal for the supporter looks. */
+const woodInk = () =>
+  skinNow === "diamond" ? { ...inkNow(), ...DIAMOND_WOOD } : skinNow === "golden" ? { ...inkNow(), ...GOLD_WOOD } : inkNow();
 
 function dirty() {
   if (!frame) frame = requestAnimationFrame(paintScene);
@@ -359,11 +355,12 @@ function paintScene() {
   const atHome = !home && !carried;
   if (atHome && props.perch) {
     if (phoenix) paint(ctx, rod(PERCH_H + 2), PERCH_X - 1, SH - PERCH_H - 2);
+    else if (regal()) paint(ctx, (skinNow === "diamond" ? diamondPerch : goldPerch)(PERCH_H), PERCH_X - 1, SH - PERCH_H - 2);
     else paint(ctx, perch(PERCH_H), PERCH_X, SH - PERCH_H);
   }
   if (edge) {
     const e = edge;
-    paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip);
+    paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip, woodInk());
   }
   if (onFire) paintFire(false);
   deskKeep.length = 0;
@@ -616,7 +613,7 @@ function wait(ms: number): Promise<void> {
 function cancel() {
   token++;
   splat = false;
-  stickTurn = crownUp = coin = null;
+  crownUp = coin = null;
   ingots = 0;
   for (const [id, reject] of pending) {
     clearTimeout(id);
@@ -895,6 +892,16 @@ async function stroll() {
 
 async function perchTime() {
   await flyToPerch();
+  if (regal()) {
+    // Showing off the fancy perch: a little shower of sparkles along the bar.
+    setPose({ eyes: "happy" });
+    for (let i = 0; i < 8; i++) {
+      glint(PERCH_X + rand(0, 15), SH - PERCH_H + rand(-1, 3));
+      await wait(110);
+    }
+    say(regalLine(), 2.4);
+    setPose({});
+  }
   const nap = Math.random() < 0.4;
   const end = Date.now() + rand(40000, 120000);
   while (Date.now() < end) {
@@ -1950,7 +1957,6 @@ function chooseActivity(): () => Promise<void> {
     [peekaboo, 3],
     [nap, night ? 40 : 9],
     [flourish, regal() && !night ? 6 : 0],
-    [caneTwirl, regal() && !night ? 5 : 0],
     [coinFlip, regal() && !night ? 4 : 0],
     [goldStack, regal() && !night ? 3 : 0],
     [levitate, skinNow === "diamond" && !night ? 4 : 0],
@@ -1996,29 +2002,6 @@ async function flourish() {
 const regalLine = () => (skinNow === "diamond" ? fresh("diamond", DIAMOND_LINES) : fresh("gold", GOLD_LINES));
 /** Where his front wing is, on screen. */
 const frontX = () => Math.round(kiwi.x) + (kiwi.face < 0 ? 3 : SIZE - 4);
-
-/** Two full twirls of the cane (or sceptre), sparks flying, then two smart taps on the desk. */
-async function caneTwirl() {
-  setPose({ eyes: "happy" });
-  await wait(300);
-  for (let i = 0; i <= 26; i++) {
-    stickTurn = (i / 26) * Math.PI * 4;
-    if (i % 5 === 0) glint(frontX() + rand(-5, 5), kiwi.y + rand(2, 18));
-    setPose({ eyes: "happy", hy: i % 8 < 4 ? 0 : -1 });
-    await wait(55);
-  }
-  stickTurn = null;
-  for (let i = 0; i < 2; i++) {
-    setPose({ eyes: "happy", hy: -1 });
-    await wait(160);
-    setPose({ eyes: "happy" });
-    sfx.tap();
-    glint(frontX(), Math.round(kiwi.y) + 21);
-    await wait(240);
-  }
-  say(regalLine(), 2.4);
-  await sit(rand(3000, 6000));
-}
 
 /** Flips a gold coin high, watches it spin, catches it. */
 async function coinFlip() {

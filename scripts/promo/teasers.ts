@@ -72,7 +72,7 @@ function peek(g: CanvasRenderingContext2D, t: number) {
     const look = t < 2.4 ? 0 : t < 3.0 ? -1 : 1;
     const eyes = blink(t, [2.25, 3.45]) ? "closed" : t > 3.0 && t < 3.4 ? "happy" : "open";
     const beak = t > 3.05 && t < 3.3 ? "open" : "shut";
-    kiwi(g, { eyes, beak, hx: look, hy: t > 3.0 && t < 3.4 ? -1 : 0 }, W / 2 - 12 * s - 40, y, s);
+    kiwi(g, { eyes, beak, hx: look }, W / 2 - 12 * s - 40, y, s);
   }
   // From the right edge, sideways: 4.9 in, 6.6 out.
   if (t > 4.9 && t < 6.9) {
@@ -196,7 +196,7 @@ function desktop(g: CanvasRenderingContext2D, t: number) {
     x = -24 * s + (W / 2 + 4 * s);
     y = feet(TASK);
     const hi = t > 3.3 && t < 3.9;
-    p = { eyes: hi ? "happy" : "open", beak: t > 3.35 && t < 3.55 ? "open" : "shut", hy: hi ? -1 : 0 };
+    p = { eyes: hi ? "happy" : "open", beak: t > 3.35 && t < 3.55 ? "open" : "shut" };
   } else if (t < 4.6) {
     // Hops up onto the window's title bar.
     const k = inOut(seg(t, 4.0, 4.6));
@@ -258,7 +258,8 @@ function dark(g: CanvasRenderingContext2D, t: number) {
     r.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = r;
     g.fillRect(0, 0, W, H);
-    const bob = t > 7.8 ? Math.round(Math.sin((t - 7.8) * 5) * 0.6) : 0;
+    // Only ever down: lifting the head without raised wings opens a gap at the neck.
+    const bob = t > 7.8 ? Math.max(0, Math.round(Math.sin((t - 7.8) * 5) * 0.6)) : 0;
     kiwi(g, { eyes: blink(t, [9.2]) ? "closed" : "happy", hy: bob }, x, y, s, { alpha: light });
   }
   text(g, "Kiwi", y + 26 * s, 170, "#8fd63a", seg(t, 8.0, 8.7));

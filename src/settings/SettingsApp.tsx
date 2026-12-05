@@ -457,7 +457,7 @@ function AboutPage() {
     <>
       <Updates />
       <Card title="Privacy">
-        <p className="hint">Kiwi has no account and no AI (a supporter code is checked on this computer, nothing is sent). Settings, notes, cards and your library stay in this computer's app folders. The only things that go online are Google suggestions (if on), the weather city, Google Lens when you ask for it, and the one-time dictionary download.</p>
+        <p className="hint">Kiwi has no account and no AI (a supporter code is checked on this computer; when online, Kiwi sends the code and a scrambled id of this computer, nothing else, so it works on one computer at a time). Settings, notes, cards and your library stay in this computer's app folders. The only things that go online are Google suggestions (if on), the weather city, Google Lens when you ask for it, and the one-time dictionary download.</p>
       </Card>
     </>
   );

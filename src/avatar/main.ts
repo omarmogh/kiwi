@@ -4112,6 +4112,15 @@ async function connectTauri() {
   await listen("kiwi://stretch", () => onStretch());
   await listen<number>("kiwi://welcome", (e) => onWelcome(e.payload ?? 0));
   await listen<number>("kiwi://thanks", () => run(thanks));
+  // His supporter code moved to another computer: back to green, gently.
+  await listen<number>("kiwi://supporter", (e) => {
+    localStorage.setItem(SUPPORTER_KEY, String(e.payload));
+    skinNow = savedSkin();
+    useInk(skinPalette(skinNow));
+    shimmer();
+    dirty();
+    if (visible) say("Your supporter code is being used on another computer now, so it left this one. Settings, Support has the details.", 7, false, true);
+  });
   await listen<string>("kiwi://say", (e) => {
     if (visible && !onPhone) say(e.payload, 4, false, true);
   });

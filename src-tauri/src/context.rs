@@ -66,7 +66,9 @@ fn screens_of(app: &AppHandle) -> Vec<(i32, i32, u32, u32)> {
 }
 
 fn fullscreen(app: &AppHandle) {
-    let busy = win::fullscreen_busy() || win::mic_in_use();
+    // Fullscreen alone isn't enough (a maximised editor, a fullscreen browser):
+    // only a game, a slideshow, a video playing fullscreen, or a call.
+    let busy = win::mic_in_use() || win::game_or_slides() || (win::fullscreen_busy() && crate::music::video_playing());
     let Some(main) = crate::main_window(app) else { return };
     if busy && !QUIET.load(Ordering::Relaxed) {
         if !main.is_visible().unwrap_or(false) {
@@ -192,15 +194,17 @@ mod win {
         flags: u32,
     }
 
-    /// A game, a video or a slideshow really fills the screen. Not Windows'
+    /// A Direct3D game or presentation mode.
+    pub fn game_or_slides() -> bool {
+        // QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4.
+        let mut st = 0;
+        unsafe { SHQueryUserNotificationState(&mut st) == 0 && (3..=4).contains(&st) }
+    }
+
+    /// A window really fills the screen. Not Windows'
     /// "busy" flag alone: Do Not Disturb and Focus sessions set that too, and
     /// he shouldn't vanish just because you're focusing.
     pub fn fullscreen_busy() -> bool {
-        // QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4.
-        let mut st = 0;
-        if unsafe { SHQueryUserNotificationState(&mut st) == 0 } && (3..=4).contains(&st) {
-            return true;
-        }
         unsafe {
             let h = GetForegroundWindow();
             if h == 0 {
@@ -235,6 +239,9 @@ mod win {
         false
     }
     pub fn fullscreen_busy() -> bool {
+        false
+    }
+    pub fn game_or_slides() -> bool {
         false
     }
     pub fn mic_in_use() -> bool {

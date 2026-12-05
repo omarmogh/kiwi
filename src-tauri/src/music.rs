@@ -259,6 +259,18 @@ mod win {
         found.into_iter().nth(i)
     }
 
+    /// Something that isn't music is playing (a video, a stream, a movie).
+    pub fn video_playing() -> bool {
+        let Some((_, list)) = sessions() else { return false };
+        list.iter().any(|s| {
+            let Ok(info) = s.GetPlaybackInfo() else { return false };
+            let playing = info.PlaybackStatus().ok() == Some(Status::Playing);
+            let kind = info.PlaybackType().ok().and_then(|r| r.Value().ok());
+            let id = app_id(s);
+            playing && kind != Some(MediaPlaybackType::Music) && !MUSIC_APPS.iter().any(|a| id.contains(a))
+        })
+    }
+
     pub fn sample() -> Option<NowPlaying> {
         pick().map(|f| f.np)
     }
@@ -327,6 +339,13 @@ mod win {
 
 #[cfg(windows)]
 use win::{art, control, sample};
+#[cfg(windows)]
+pub use win::video_playing;
+
+#[cfg(not(windows))]
+pub fn video_playing() -> bool {
+    false
+}
 
 #[cfg(not(windows))]
 fn sample() -> Option<NowPlaying> {

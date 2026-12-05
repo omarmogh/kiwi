@@ -1,5 +1,5 @@
-import { earned } from "../shared/reward";
-import { useState } from "react";
+import { earned, tasksOnFire } from "../shared/reward";
+import { useEffect, useState } from "react";
 import { call, fmt, uid, useStore, useTick, type Item } from "./shared";
 import { examDays, examLeft, examOver, examStart, examWhen, upcoming, type Exam } from "../shared/exams";
 import { Px } from "../shared/Px";
@@ -113,11 +113,14 @@ export function Tasks({ items }: { items: Item[] }) {
   const open = tasks.filter((t) => !t.done).sort((a, b) => (a.due ?? 9e15) - (b.due ?? 9e15) || a.created - b.created);
   const done = tasks.filter((t) => t.done);
   const now = Date.now();
+  // Looking at a long list: Kiwi sits in the fire, calm as anything.
+  useEffect(() => tasksOnFire(open.length, "view"), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async () => {
     setErr("");
     try {
       await call("agenda_add", { kind: remind ? "reminder" : "task", text, when: due.trim() || null });
+      if (!remind && open.length + 1 === 3) tasksOnFire(3, "add");
       setText("");
       setDue("");
     } catch (e) {

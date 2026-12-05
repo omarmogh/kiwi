@@ -128,7 +128,7 @@ export const SIZE = 24;
 export const FEET_ROW = 20;
 export const HIT = { x: 1, y: 1, w: 20, h: 21 };
 
-export type Eyes = "open" | "closed" | "happy" | "up" | "down" | "cross";
+export type Eyes = "open" | "closed" | "happy" | "up" | "down" | "cross" | "swirl" | "glare";
 export type Wings = "fold" | "up" | "down";
 export type Feet = "stand" | "stepA" | "stepB" | "tuck";
 
@@ -190,6 +190,17 @@ function head(p: Pose): string[] {
     case "down":
       set(11, 5, "O"), set(12, 5, "O"), set(11, 8, "k"), set(12, 8, "k");
       set(12, 6, "E");
+      break;
+    case "swirl": { // dizzy: a little spiral where the eye was
+      for (const y of [4, 5, 6, 7]) for (const x of [10, 11, 12, 13]) if (h[y][x] !== "o") set(x, y, "E");
+      const spiral = [".kk.", "k..k", "k.kk", ".k.."];
+      spiral.forEach((r, y) => [...r].forEach((c, x) => c === "k" && set(10 + x, 4 + y, "k")));
+      break;
+    }
+    case "glare": // a flat, heavy lid staring you down
+      for (const x of [10, 11, 12, 13]) if (h[4][x] !== "o") set(x, 4, "o");
+      for (const x of [10, 11, 12, 13]) if (h[5][x] !== "o") set(x, 5, "G");
+      set(11, 6, "k"), set(12, 6, "k");
       break;
     case "cross": // grumpy brow
       set(10, 4, "o"), set(11, 4, "o"), set(12, 4, "G"), set(13, 4, "G");
@@ -265,7 +276,8 @@ const WING_DOWN = [
 export function bird(p: Pose): Grid {
   const g = blank();
   stamp(g, body(p), 0, 12);
-  stamp(g, head(p), p.hx, p.hy);
+  // The head art has one empty row on top: any higher and his crown gets cut off.
+  stamp(g, head(p), p.hx, Math.max(-1, p.hy));
   // The near wing, spread, drawn over the back.
   if (p.wings === "up") stamp(g, WING_UP, 0, 6);
   if (p.wings === "down") stamp(g, WING_DOWN, 0, 12);

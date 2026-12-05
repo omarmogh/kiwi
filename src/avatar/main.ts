@@ -6,9 +6,10 @@ import { pxImg } from "../shared/pxicons";
 import {
   bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
-  PALETTE, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
+  FEET_ROW, PALETTE, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
+import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
 import { wearSkin } from "./skins";
@@ -221,7 +222,7 @@ function paintScene() {
   frame = 0;
   ctx.clearRect(0, 0, SW, SH);
   // His desk things stay at home while he's off at an edge.
-  const atHome = !home;
+  const atHome = !home && !carried;
   if (atHome && props.perch) {
     if (phoenix) paint(ctx, rod(PERCH_H + 2), PERCH_X - 1, SH - PERCH_H - 2);
     else paint(ctx, perch(PERCH_H), PERCH_X, SH - PERCH_H);
@@ -230,13 +231,14 @@ function paintScene() {
     const e = edge;
     paint(ctx, e.rows, e.x + Math.round(e.dx * e.off), e.y + Math.round(e.dy * e.off), e.flip);
   }
+  if (onFire) paintFire(false);
   const lamp = atHome && deskLife ? lampState() : null;
   if (lamp) paintLamp(lamp === "on");
-  if (atHome && deskLife && !phoenix) paintPlant();
+  if (atHome && deskLife && !phoenix && focusing) paintPlant();
   if (atHome && props.book) paint(ctx, props.book.page ? PROPS.book2 : PROPS.book, props.book.x, SH - 5);
   if (atHome && props.ball) paint(ctx, PROPS.ball, Math.round(props.ball.x), SH - 4);
   const flip = kiwi.face < 0;
-  if (props.glass) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
+  if (props.glass && !carried) paint(ctx, PROPS[`glass${props.glass.level}`], props.glass.x, SH - 6);
   if (atHome && props.pad) paint(ctx, props.pad.page ? PROPS.pad2 : PROPS.pad, props.pad.x, SH - 5);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, false);
   if (!kiwi.hidden && phoenix) {
@@ -247,7 +249,12 @@ function paintScene() {
     paint(ctx, bird(shownPose()), bx, by, flip, PHOENIX);
     paint(ctx, CREST[flame % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, by + p.hy - 4, flip, PHOENIX);
   } else if (!kiwi.hidden && fat) paintFat();
-  else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  else if (!kiwi.hidden && splat) {
+    // Face down on the ground, beak first.
+    const rows = trim(rot90(bird(shownPose()).map((r) => r.join(""))));
+    paint(ctx, rows, Math.round(kiwi.x), Math.round(kiwi.y) + FEET_ROW + 1 - rows.length, flip);
+  } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  if (onFire) paintFire(true);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
   if (props.rope && !kiwi.hidden) {
     const rx = ropeX();
@@ -255,7 +262,7 @@ function paintScene() {
     ctx.fillStyle = "#7a4a24";
     ctx.fillRect(rx, Math.round(props.rope.y) + 5, 1, Math.max(0, Math.round(props.rope.len)));
   }
-  if (!kiwi.hidden && !phoenix && !fat) paintWear();
+  if (!kiwi.hidden && !phoenix && !fat && !carried && !splat) paintWear();
   if (props.phone !== null && !kiwi.hidden)
     paint(ctx, props.phone ? PROPS.phone2 : PROPS.phone, Math.round(kiwi.x) + (flip ? 6 : 14), Math.round(kiwi.y) + 13);
   if (props.candy) paint(ctx, PROPS.candy, Math.round(props.candy.x), Math.round(props.candy.y));
@@ -591,11 +598,96 @@ async function fidget() {
 
 // ---------------------------------------------------------------- activities
 
+// ---------------------------------------------------------------- this is fine
+
+/** Three or more tasks open: the room burns, he sips his coffee. */
+let onFire = false;
+let fireT = 0;
+const FIRE = ["#7a1c0c", "#d8401a", "#ff8a1f", "#ffd34a", "#fff2b0"];
+/** Pixel flames: a back row behind him (front = false) and low licks in front. */
+function paintFire(front: boolean) {
+  const t = fireT;
+  const hash = (x: number, k: number) => {
+    const v = Math.sin(x * 12.9898 + k * 78.233) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const bx = Math.round(kiwi.x);
+  for (let x = 0; x < SW; x++) {
+    const nearHim = x > bx - 2 && x < bx + SIZE - 2;
+    // Behind: tall flames everywhere but right where he sits. In front: short ones at the sides.
+    if (front && (nearHim || (x > 10 && x < SW - 10))) continue;
+    const base = front ? 4 : nearHim ? 6 : 14;
+    const wave = Math.sin(x * 0.7 + t * 0.9) * 2 + Math.sin(x * 0.31 - t * 1.3) * 3;
+    const h = Math.max(2, Math.round(base + wave + hash(x, Math.floor(t)) * 4));
+    for (let y = 0; y < h; y++) {
+      const k = y / h;
+      const c = k < 0.25 ? FIRE[1] : k < 0.55 ? FIRE[2] : k < 0.85 ? FIRE[3] : FIRE[4];
+      ctx.fillStyle = y === h - 1 && hash(x, t) < 0.5 ? FIRE[2] : c;
+      ctx.fillRect(x, SH - 1 - y, 1, 1);
+    }
+    if (!front) {
+      ctx.fillStyle = FIRE[0];
+      ctx.fillRect(x, SH - 1, 1, 1);
+    }
+  }
+  if (!front) {
+    // Smoke drifting up near the top.
+    ctx.fillStyle = "rgba(60,56,60,0.55)";
+    for (let i = 0; i < 9; i++) {
+      const sx = Math.round((i * 9 + t * 1.5) % SW);
+      const sy = Math.round(8 + ((i * 7 + t * 0.6) % 18));
+      ctx.fillRect(sx, sy, 3, 2);
+      ctx.fillRect(sx + 1, sy - 1, 2, 1);
+    }
+  }
+}
+
+async function thisIsFine() {
+  if (kiwi.where !== "ground") await flyDown(HOME_X);
+  await walkTo(HOME_X);
+  onFire = true;
+  const ticker = window.setInterval(() => {
+    fireT += 1;
+    dirty();
+  }, saver ? 240 : 120);
+  try {
+    wear.cup = { tea: false, sip: false };
+    kiwi.face = -1;
+    setPose({ eyes: "happy" });
+    sfx.rumble();
+    await wait(900);
+    say(fresh("fire", ON_FIRE), 4);
+    const end = Date.now() + 14000;
+    while (Date.now() < end) {
+      wear.cup = { tea: false, sip: true };
+      sfx.sip();
+      setPose({ eyes: "closed", hy: 0 });
+      await wait(1400);
+      wear.cup = { tea: false, sip: false };
+      setPose({ eyes: "happy" });
+      await wait(rand(1800, 2800));
+    }
+  } finally {
+    clearInterval(ticker);
+    onFire = false;
+    wear.cup = null;
+    dirty();
+  }
+  if (Math.random() < 0.5) say(fresh("fireout", FIRE_OUT), 2.5);
+  await sit(rand(6000, 12000));
+}
+
+let chattedAt = Date.now();
 async function sit(ms = rand(20000, 60000)) {
   setPose({});
   const end = Date.now() + ms;
   while (Date.now() < end) {
     await wait(rand(4000, 11000));
+    // Now and then a thought: never the same one twice in a row, at most every ~6 minutes.
+    if (Date.now() - chattedAt > 6 * 60000 && Math.random() < 0.25 && visible && !tourActive() && !onFire) {
+      chattedAt = Date.now();
+      say(idleLine(), 3.5);
+    }
     await fidget();
   }
 }
@@ -944,7 +1036,7 @@ async function ropeDown() {
       dirty();
       await wait(70);
     }
-    say(pick(["What a trip.", "I'm back!", "Did you miss me?", "Ground. Lovely ground."]), 2.5);
+    say(fresh("home", BACK_HOME), 2.5);
   } finally {
     props.rope = null;
     kiwi.where = "ground";
@@ -1205,40 +1297,60 @@ function lampState(): "on" | "off" | null {
 function paintLamp(on: boolean) {
   const y = SH - PROPS.lamp.length;
   if (on) {
-    // A warm pool of light, in soft pixel rings.
-    for (const [r, a] of [[14, 0.06], [10, 0.08], [6, 0.1]] as const) {
-      ctx.fillStyle = `rgba(255, 214, 120, ${a})`;
-      ctx.beginPath();
-      ctx.arc(LAMP_X + 4.5, y + 4, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // A warm pool of light that fades out before the window's edge (no hard cut).
+    const cx = LAMP_X + 4.5;
+    const cy = y + 4;
+    const r = Math.max(4, Math.min(16, cx - 0.5, SW - cx - 0.5, cy - 0.5));
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    glow.addColorStop(0, "rgba(255, 214, 120, 0.26)");
+    glow.addColorStop(0.5, "rgba(255, 214, 120, 0.1)");
+    glow.addColorStop(1, "rgba(255, 214, 120, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
   paint(ctx, on ? PROPS.lamp : PROPS.lampOff, LAMP_X, y);
 }
 
 // ---- the desk plant: a leaf per active day (tasks, cards, focus), see shared/reward.ts
 const PLANT_X = 1;
+/** A focus sprint is on (Pomodoro focus phase or the stopwatch): the plant is out on the desk. */
+let focusing = false;
+function onFocusView(v: { pomo?: { phase: string; paused?: number | null } | null; watch?: unknown } | undefined) {
+  const now = !!v && ((v.pomo?.phase === "focus" && !v.pomo.paused) || !!v.watch);
+  if (now !== focusing) {
+    focusing = now;
+    dirty();
+  }
+}
 let plant = growth();
 const plantCache = new Map<string, string[]>();
-/** Pot plus stem, a leaf a side at a time; drooping leaves hang down. A flower at 8. */
+/** A terracotta pot, a stem, and a three-pixel leaf a side at a time (two rows
+ * apart); drooping leaves hang down. Full (8): a pink flower on top. */
 function plantRows(leaves: number, droop: boolean): string[] {
   const key = `${leaves}${droop}`;
   const hit = plantCache.get(key);
   if (hit) return hit;
-  const h = Math.max(2, leaves + 2);
-  const g = Array.from({ length: h }, () => ".......".split(""));
-  for (let r = 1; r < h; r++) g[r][3] = "D";
-  g[0][3] = leaves >= 8 && !droop ? "h" : "l";
-  for (let k = 0; k < leaves; k++) {
-    const r = h - 2 - k;
-    const right = k % 2 === 0;
-    const near = right ? 4 : 2;
-    const far = right ? 5 : 1;
-    // A two-pixel leaf reaching up and out; a drooping one hangs down instead.
-    g[r][near] = "S";
-    g[Math.max(0, Math.min(h - 1, droop ? r + 1 : r - 1))][far] = "l";
+  const n = Math.max(1, leaves);
+  const bloom = leaves >= 8 && !droop;
+  const h = n * 2 + (bloom ? 4 : 2);
+  const g = Array.from({ length: h }, () => ".........".split(""));
+  const set = (x: number, y: number, c: string) => y >= 0 && y < h && (g[y][x] = c);
+  const top = bloom ? 3 : 1;
+  for (let r = top; r < h; r++) set(4, r, "D");
+  if (bloom) {
+    set(4, 0, "h"), set(3, 1, "h"), set(5, 1, "h"), set(4, 2, "h"), set(4, 1, "y");
+  } else set(4, 0, "l");
+  for (let k = 0; k < n; k++) {
+    const r = h - 2 - k * 2;
+    const dir = k % 2 === 0 ? 1 : -1;
+    const dy = droop ? 1 : -1;
+    set(4 + dir, r, "S");
+    set(4 + dir * 2, r + dy, "l");
+    set(4 + dir * 3, r + dy, "G");
+    if (!droop) set(4 + dir * 2, r + dy * 2, "H");
   }
-  const rows = [...g.map((r) => r.join("")), "ooooooo", ".owwwo.", ".omwmo.", "..ooo.."];
+  const pot = ["ooooooooo", "oOJOOOOmo", "ooooooooo", ".oJOOOmo.", ".oOOOOmo.", "..oOOmo..", "..ooooo.."];
+  const rows = [...g.map((r) => r.join("")), ...pot];
   plantCache.set(key, rows);
   return rows;
 }
@@ -2762,6 +2874,7 @@ function poke() {
       setPose({ eyes: "open", feet: "tuck" });
       addFx("bang", h.x + kiwi.face * 5, kiwi.y - 4, -0.3, 6);
       sfx.squeak();
+      if (Math.random() < 0.3) say(fresh("poked", POKED), 1.6);
       await wait(130);
       kiwi.y = y;
       setPose({});
@@ -2774,6 +2887,7 @@ function poke() {
 let scratchUntil = 0;
 let scratchRunning = false;
 function scratch() {
+  if (carried) return;
   tourSaw("scratch");
   scratchUntil = Date.now() + 1200;
   if (scratchRunning) return;
@@ -2921,7 +3035,7 @@ addEventListener("mousemove", async (e) => {
     }
     return;
   }
-  if (!overBird(e)) return;
+  if (carried || !overBird(e)) return;
   const dx = e.clientX - rub.lastX;
   rub.lastX = e.clientX;
   if (Math.abs(dx) < 2) return;
@@ -2940,9 +3054,33 @@ addEventListener("contextmenu", (e) => {
 });
 
 let settleTimer = 0;
+/** Picked up: his desk things stay put, and he drops whatever he was doing. */
+let carried = false;
+/** Lying face down after a throw. */
+let splat = false;
+/** What he was up to when you grabbed him, for the complaint. */
+function interrupted(): string {
+  if (wear.book || props.book || props.pad) return fresh("pick.reading", PICKUP.reading);
+  if (kiwi.pose.eyes === "closed" && kiwi.pose.fluff) return fresh("pick.sleeping", PICKUP.sleeping);
+  if (wear.cup) return fresh("pick.drinking", PICKUP.drinking);
+  if (props.apple || props.candy) return fresh("pick.eating", PICKUP.eating);
+  if (listening) return fresh("pick.music", PICKUP.music);
+  if (props.ball) return fresh("pick.playing", PICKUP.playing);
+  return fresh("pick.any", PICKUP.any);
+}
 async function carry() {
   if (!inTauri) return;
+  const gripe = interrupted();
   cancel();
+  carried = true;
+  wear.book = null;
+  wear.cup = null;
+  props.apple = null;
+  props.candy = null;
+  props.ball = null;
+  props.phone = null;
+  if (!tourActive() && Math.random() < 0.8) say(gripe, 2.4);
+  dirty();
   let was: Where = kiwi.where === "perch" ? "perch" : "ground";
   if (home) {
     // Dropped somewhere new: that's home now (and he gets off the window).
@@ -2955,27 +3093,43 @@ async function carry() {
   }
   setPose({ wings: "up", feet: "tuck" });
   let flap = 0;
+  // Swing him round in circles and he loses his balance.
+  let turned = 0;
+  let heading: number | null = null;
+  let dizzy = false;
   const flapper = window.setInterval(() => {
-    setPose({ wings: flap++ % 2 ? "up" : "down", feet: "tuck" });
+    setPose({ wings: flap++ % 2 ? "up" : "down", feet: "tuck", eyes: dizzy ? "swirl" : "open", hx: dizzy ? (flap % 4) - 2 : 0 });
   }, 110);
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   const w = getCurrentWindow();
-  const land = () => {
+  const land = (thrown = false) => {
     clearInterval(flapper);
     unlisten?.();
     kiwi.where = was;
     setPose({});
-    run(() => sit(rand(5000, 12000)));
+    const after = thrown ? getUpAngry : dizzy ? wobble : () => sit(rand(5000, 12000));
+    if (!thrown) {
+      carried = false;
+      run(after);
+    }
     // His spot is a bottom corner: he glides to the nearer one and saves it.
     if (!home) {
       void (async () => {
         const c = await invoke<[number, number] | null>("home_corner");
-        if (!c) return;
-        const p = await w.outerPosition();
-        win = { x: p.x, y: p.y };
-        if (Math.hypot(c[0] - p.x, c[1] - p.y) > 4) await glide(c[0], c[1]);
+        if (c) {
+          const p = await w.outerPosition();
+          win = { x: p.x, y: p.y };
+          if (Math.hypot(c[0] - p.x, c[1] - p.y) > 4) await glide(c[0], c[1]);
+        }
         setPose({});
+        if (thrown) {
+          carried = false;
+          run(after);
+        }
       })();
+    } else if (thrown) {
+      carried = false;
+      run(after);
     }
   };
   let unlisten: (() => void) | undefined;
@@ -2983,19 +3137,38 @@ async function carry() {
   unlisten = await w.onMoved((e) => {
     const t = performance.now();
     trail.push({ x: e.payload.x, y: e.payload.y, t });
+    const last = trail[trail.length - 2];
+    if (last) {
+      const dx = e.payload.x - last.x;
+      const dy = e.payload.y - last.y;
+      if (Math.hypot(dx, dy) > 6) {
+        const h = Math.atan2(dy, dx);
+        if (heading !== null) {
+          let d = h - heading;
+          while (d > Math.PI) d -= 2 * Math.PI;
+          while (d < -Math.PI) d += 2 * Math.PI;
+          turned = turned * 0.97 + Math.abs(d);
+        }
+        heading = h;
+        if (!dizzy && turned > Math.PI * 3) {
+          dizzy = true;
+          say(fresh("dizzy", DIZZY), 2);
+        }
+      }
+    }
     while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
     const a = trail[0];
     const fast = trail.length > 1 && Math.hypot(e.payload.x - a.x, e.payload.y - a.y) / Math.max(1, t - a.t) > 1.2;
     clearTimeout(settleTimer);
     // Let go mid-swing: off he goes with that speed. Else the usual settle.
-    settleTimer = window.setTimeout(fast ? () => void toss(trail, land, flapper) : land, fast ? 90 : 350);
+    settleTimer = window.setTimeout(fast ? () => void toss(trail, land, flapper) : () => land(), fast ? 90 : 350);
   });
-  settleTimer = window.setTimeout(land, 1500);
+  settleTimer = window.setTimeout(() => land(), 1500);
   await w.startDragging();
 }
 
 /** Thrown: he tumbles on with the speed you let go at, bounces off the screen edges, then flies home. */
-async function toss(trail: { x: number; y: number; t: number }[], land: () => void, flapper: number) {
+async function toss(trail: { x: number; y: number; t: number }[], land: (thrown?: boolean) => void, flapper: number) {
   const a = trail[0];
   const b = trail[trail.length - 1];
   const dt = Math.max(1, b.t - a.t);
@@ -3035,9 +3208,43 @@ async function toss(trail: { x: number; y: number; t: number }[], land: () => vo
     setPose({ wings: f % 2 ? "up" : "down", feet: "tuck", eyes: f % 6 < 3 ? "closed" : "up", beak: "open" });
     await wait(16);
   }
+  land(true);
+}
+
+/** Thrown: face first into the floor, then up, a long stare at you, and a grumpy stomp back. */
+async function getUpAngry() {
+  splat = true;
+  setPose({ eyes: "closed", wings: "down", feet: "tuck" });
+  sfx.thud();
+  await wait(1100);
+  setPose({ eyes: "swirl", wings: "down", feet: "tuck" });
+  await wait(700);
+  splat = false;
+  setPose({ eyes: "glare", wings: "fold" });
+  faceTo(look ? look.x : kiwi.x + 20);
+  say(fresh("thrown", THROWN), 2.6);
+  await wait(1500);
+  const back = HOME_X;
+  if (Math.abs(back - kiwi.x) > 3) {
+    await walkTo(back);
+    faceTo(look ? look.x : kiwi.x + 20);
+  }
+  setPose({ eyes: "glare", wings: "fold" });
+  await wait(1200);
   setPose({ eyes: "cross" });
-  await wait(350);
-  land();
+  await sit(rand(3000, 6000));
+}
+
+/** Swung round too much: a wobbly few seconds before he finds his feet. */
+async function wobble() {
+  for (let i = 0; i < 6; i++) {
+    setPose({ eyes: "swirl", hx: i % 2 ? 1 : -1, feet: i % 2 ? "stepA" : "stepB" });
+    await wait(260);
+  }
+  setPose({ eyes: "closed" });
+  await wait(400);
+  if (Math.random() < 0.7) say(fresh("dizzy2", DIZZY_AFTER), 2.2);
+  await sit(rand(4000, 9000));
 }
 
 // Right-click menu, drawn in his own window in the same pixel style as the
@@ -3513,6 +3720,11 @@ async function connectTauri() {
     treat();
   });
   await listen<{ first?: boolean; record?: boolean }>("kiwi://grow", (e) => onGrow(e.payload ?? {}));
+  await listen<Parameters<typeof onFocusView>[0]>("kiwi://focus", (e) => onFocusView(e.payload));
+  onFocusView(await invoke("focus_state"));
+  await listen("kiwi://fire", () => {
+    if (visible && !onPhone && !phoenix && !chubby && !onFire && !carried) run(thisIsFine);
+  });
   await listen<[number, number] | null>("kiwi://look", (e) => {
     const was = !!look;
     look = e.payload ? { x: (e.payload[0] - left) / s, y: (e.payload[1] - top) / s } : null;
@@ -3578,6 +3790,7 @@ function browserDemo() {
     else if (e.key === "j") onPlaying(!listening);
     else if (e.key === "v") { sfx.chord(); earned("sprint"); treat(); onGrow({ first: true }); }
     else if (e.key === "m") showMenu();
+    else if (e.key === "f") run(thisIsFine);
     else if (e.key === "p") poke();
     else if (e.key === "x") (phoenix ? run(cooldown) : run(ignite));
     else if (e.key === "k") run(peekaboo);

@@ -281,7 +281,7 @@ function setMaster(v: number) {
   notify();
 }
 
-function stopAll() {
+export function stopAll() {
   [...playing.keys()].forEach(toggle);
 }
 

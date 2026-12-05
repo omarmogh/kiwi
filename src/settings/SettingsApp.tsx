@@ -13,6 +13,7 @@ import { HotkeyInput, keyLabel } from "./HotkeyInput";
 import { Updates } from "./Updates";
 import { setSoundStyle, soundStyle, SOUND_STYLES, tap, type SoundStyle } from "../avatar/sfx";
 import { PhonePairing } from "./Phone";
+import { SupportPage } from "./Support";
 import { Avatar, call, Card, inTauri, Minutes, Row, Slider, Switch, ToastView, useSettings, type Say, type SetSetting } from "./parts";
 
 type Book = { id: number; title: string; path: string; pages: number; passages: number; status: string };
@@ -24,6 +25,7 @@ export const PAGES = [
   ["fav", "star", "Favourites", `Up to ${MAX_FAVOURITES} tools that pop out in little circles when you hold Ctrl and point at Kiwi.`],
   ["spot", "search", "Spotlight", "One box for apps, files, PDFs, words and quick answers."],
   ["phone", "phone", "Phone", "Your phone as Kiwi's stand on the home Wi-Fi."],
+  ["support", "sparkle", "Support", "Help keep Kiwi free. Donors get a thank-you flower, or a shimmery silver or golden me."],
   ["about", "info", "About", "Version, updates and privacy."],
 ] as const;
 export type Page = (typeof PAGES)[number][0];
@@ -38,6 +40,7 @@ const MOODS: Record<string, Partial<Pose>> = {
   fav: { eyes: "happy", wings: "up", beak: "open" },
   spot: { eyes: "up" },
   phone: { eyes: "open", beak: "open" },
+  support: { eyes: "happy", wings: "up" },
   about: { eyes: "happy" },
 };
 
@@ -69,6 +72,7 @@ export function SettingsPanel({ page, go }: { page: Page; go: (p: Page) => void 
         {page === "fav" && <FavPage st={st} set={set} say={say} />}
         {page === "spot" && <SpotPage st={st} set={set} />}
         {page === "phone" && <PhonePage st={st} set={set} />}
+        {page === "support" && <SupportPage say={say} />}
         {page === "about" && <AboutPage />}
         <small className="local"><Px id="lock" size={14} /> Everything stays on this computer</small>
       </div>
@@ -453,7 +457,7 @@ function AboutPage() {
     <>
       <Updates />
       <Card title="Privacy">
-        <p className="hint">Kiwi has no account and no AI. Settings, notes, cards and your library stay in this computer's app folders. The only things that go online are Google suggestions (if on), the weather city, Google Lens when you ask for it, and the one-time dictionary download.</p>
+        <p className="hint">Kiwi has no account and no AI (a supporter code is checked on this computer, nothing is sent). Settings, notes, cards and your library stay in this computer's app folders. The only things that go online are Google suggestions (if on), the weather city, Google Lens when you ask for it, and the one-time dictionary download.</p>
       </Card>
     </>
   );

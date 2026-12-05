@@ -336,3 +336,18 @@
 .tb .cfg.in-tool { background: none; flex: none; display: block; }
 .tb .next-prayer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--accent-soft); box-shadow: var(--box-sm); font-size: 14px; }
 .tb .next-prayer .at { margin-left: auto; font: 600 16px/1 "Pixelify Sans", sans-serif; }
+
+/* Support: perks, the unlock form and the look picker. */
+.tb .cfg .perks { margin: 4px 0 10px; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.tb .cfg .redeem { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 6px; }
+.tb .cfg .redeem input { padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
+.tb .cfg .redeem button { justify-self: end; }
+.tb .cfg .looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tb .cfg .looks button { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px 8px; border: 2px solid var(--line); border-radius: var(--r, 12px); background: var(--card); color: var(--text); box-shadow: var(--box-sm); cursor: pointer; }
+.tb .cfg .looks button.on { border-color: var(--accent); }
+.tb .cfg .looks button:disabled { cursor: default; opacity: .55; filter: grayscale(.6); }
+.tb .cfg .looks canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.tb .cfg .looks b { font: 600 13px "Pixelify Sans", sans-serif; }
+.tb .cfg .looks span { font-size: 11.5px; color: var(--muted); }
+.tb .cfg .looks button.shimmer:not(:disabled)::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-15deg); animation: kiwi-shine 3.2s ease-in-out infinite; pointer-events: none; }
+@keyframes kiwi-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }

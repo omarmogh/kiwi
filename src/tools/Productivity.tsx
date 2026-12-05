@@ -7,6 +7,7 @@ import { call, fmt, inTauri, minutes, Ring, useTick, type FocusView, type Prefs 
 import { Px } from "../shared/Px";
 import { emitTo } from "@tauri-apps/api/event";
 import { paint } from "../avatar/sprite";
+import { supporterTier } from "../avatar/skins";
 import { deadPalette, flowerOf, FLOWERS, flowerPalette, flowerRows, GARDEN_LOG, LAST_STAGE, readFlower, readGarden } from "../avatar/garden";
 
 type P = { f: FocusView | null; set: (f: FocusView) => void };
@@ -424,7 +425,7 @@ function FlowerPick() {
       <h4>Kiwi's garden</h4>
       <p className="ref">While a timer runs, Kiwi plants this beside him, then waters and feeds it before each growth stage. It blooms as the focus block ends (the Count up timer takes 25 minutes).</p>
       <div className="flowers">
-        {FLOWERS.map((f) => (
+        {FLOWERS.filter((f) => supporterTier() >= (f.need ?? 0)).map((f) => (
           <button key={f.id} className={pick === f.id ? "on" : ""} onClick={() => choose(f.id)} title={`Grow a ${f.name.toLowerCase()}`}>
             <FlowerArt id={f.id} />
             <span>{f.name}</span>

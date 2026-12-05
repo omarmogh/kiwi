@@ -4,16 +4,16 @@ import * as sfx from "./sfx";
 import { FAV_CHOICES } from "../shared/tools";
 import { pxImg } from "../shared/pxicons";
 import {
-  bench, bird, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
+  bench, bird, useInk, branch, buffKiwi, fatKiwi, glasses, paint, perch, recolor, restPose, rod, rot90, trim, type FatArms, type FatFace,
   BOOK_COVERS, CLOSED_BOOK, CLOUD, CREST, GLASSES_AT, GRADCAP, GRADCAP_AT, HEADPHONES, HEADPHONES_AT, HELD_BOOK_AT, HELD_CUP_AT, WING_GRIP, HIT, NIGHTCAP_AT,
   FEET_ROW, PHOENIX, POINTER_AT, POINTER_OUT, POINTER_UP, PROPS, BALLOON, BASKET, SIZE, TAILFIRE, type Pose,
 } from "./sprite";
 import { countryMethod, type Place } from "../shared/places";
-import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_DEAD, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
+import { BACK_HOME, DIZZY, DIZZY_AFTER, FIRE_OUT, GARDEN_BLOOM, GARDEN_DEAD, GOLD_LINES, GARDEN_GROW, GARDEN_PLANT, ON_FIRE, PICKUP, POKED, THROWN, fresh, idleLine } from "./lines";
 import { BAG, BAG_AT, CAN, CAN_AT, addGrown, deadPalette, flowerPalette, flowerRows, LAST_STAGE, POT_H, POT_W, readFlower, stageAt, STRAW_HAT, STRAW_HAT_AT } from "./garden";
 import { isMethod, prayerTimes, type MethodId, type PrayerName } from "../shared/prayer";
 import { startTour, stopTour, tourActive, tourDone, tourEl, tourSaw, tourWaits } from "./tour";
-import { wearSkin } from "./skins";
+import { savedSkin, skinPalette, SKINS, SUPPORTER_KEY, wearSkin } from "./skins";
 import { t } from "../shared/i18n";
 import { earned, growth } from "../shared/reward";
 
@@ -191,7 +191,38 @@ function setSaver(on: boolean) {
   if (listening) onPlaying(true);
 }
 // Before the first frame: his colours, and a repaint if another window changes them.
-wearSkin(() => dirty());
+let skinNow = savedSkin();
+wearSkin(() => ((skinNow = savedSkin()), shimmer(), dirty()));
+
+// ---- supporter skins shimmer: a band of light sweeps over him every few seconds
+let shineAt = -40;
+let shineTimer = 0;
+const SHINY = new Set(["G", "H", "S", "D", "Y", "N", "T", "U"]);
+function shimmer() {
+  const on = !!SKINS[skinNow].shimmer;
+  if (on && !shineTimer)
+    shineTimer = window.setInterval(() => {
+      if (!visible || kiwi.hidden) return;
+      shineAt = shineAt > SIZE + 10 ? -40 : shineAt + 1;
+      if (shineAt > -6 && shineAt < SIZE + 6) dirty();
+      // Golden Kiwi twinkles now and then.
+      if (skinNow === "golden" && Math.random() < 0.012) addFx("dot", kiwi.x + rand(4, SIZE - 4), kiwi.y + rand(2, 14), -0.25, 5);
+    }, 70);
+  else if (!on && shineTimer) (window.clearInterval(shineTimer), (shineTimer = 0));
+}
+shimmer();
+
+function paintShine(rows: string[][] | string[], x: number, y: number, flip: boolean) {
+  if (!shineTimer || shineAt < -6 || shineAt > SIZE + 6) return;
+  ctx.fillStyle = skinNow === "golden" ? "rgba(255, 252, 220, 0.75)" : "rgba(255, 255, 255, 0.7)";
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const d = c + r * 0.5 - shineAt;
+      if (d >= 0 && d < 2.5 && SHINY.has(row[c])) ctx.fillRect(x + (flip ? row.length - 1 - c : c), y + r, 1, 1);
+    }
+  }
+}
 
 function dirty() {
   if (!frame) frame = requestAnimationFrame(paintScene);
@@ -271,7 +302,11 @@ function paintScene() {
         paint(ctx, STAR3, Math.round(hx + Math.cos(a) * 8) - 1, Math.round(base - 5 + Math.sin(a) * 2) - 1);
       }
     }
-  } else if (!kiwi.hidden) paint(ctx, bird(shownPose()), Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  } else if (!kiwi.hidden) {
+    const rows = bird(shownPose());
+    paint(ctx, rows, Math.round(kiwi.x), Math.round(kiwi.y), flip);
+    paintShine(rows, Math.round(kiwi.x), Math.round(kiwi.y), flip);
+  }
   if (onFire) paintFire(true);
   if (props.balloon && !kiwi.hidden) paintBalloon(flip, true);
   if (props.rope && !kiwi.hidden) {
@@ -1802,11 +1837,57 @@ function chooseActivity(): () => Promise<void> {
     [preen, 10],
     [peekaboo, 3],
     [nap, night ? 40 : 9],
+    [flourish, skinNow === "golden" && !night ? 9 : 0],
   ];
   const total = options.reduce((t, o) => t + o[1], 0);
   let r = Math.random() * total;
   for (const [f, w] of options) if ((r -= w) < 0) return f;
   return () => sit();
+}
+
+/** Golden Kiwi's own moves: a twirl, a sparkle, a deep bow, then a proud little strut. */
+async function flourish() {
+  setPose({ eyes: "happy", wings: "up" });
+  for (let i = 0; i < 6; i++) {
+    kiwi.face = kiwi.face > 0 ? -1 : 1;
+    setPose({ hy: i % 2 ? -1 : -2, wings: i % 2 ? "up" : "down" });
+    if (i % 2 === 0) addFx("dot", kiwi.x + rand(2, SIZE - 2), kiwi.y + rand(0, 10), -0.4, 6);
+    await wait(150);
+  }
+  setPose({ hy: 0, wings: "fold" });
+  for (let i = 0; i < 4; i++) addFx("dot", kiwi.x + rand(0, SIZE), kiwi.y + rand(-4, 12), -0.35, 7);
+  sfx.tap();
+  await wait(400);
+  say(fresh("gold", GOLD_LINES), 2.6);
+  // A slow, deep bow.
+  for (const hy of [1, 2, 3, 3, 3]) {
+    setPose({ hy, hx: 1, eyes: "closed" });
+    await wait(220);
+  }
+  await wait(500);
+  setPose({ hy: 0, hx: 0, eyes: "happy" });
+  await wait(400);
+  // A strut: chest out, little steps.
+  const to = clamp(kiwi.x + (kiwi.x > (MIN_X + MAX_X) / 2 ? -14 : 14), MIN_X, MAX_X);
+  setPose({ wings: "up", eyes: "happy" });
+  await walkTo(to);
+  setPose({ wings: "fold", eyes: "open" });
+  await sit(rand(4000, 8000));
+}
+
+/** Someone just donated: hearts, a happy hop, and a thank-you. */
+async function thanks() {
+  if (home) await returnHome();
+  setPose({ eyes: "happy", wings: "up" });
+  say("Thank you for keeping the project running!", 4.5, true);
+  for (let i = 0; i < 3; i++) {
+    setPose({ hy: -2 });
+    addFx("heart", kiwi.x + rand(2, SIZE - 6), kiwi.y - 2, -0.5, 9);
+    await wait(220);
+    setPose({ hy: 0 });
+    await wait(260);
+  }
+  await sit(rand(3000, 5000));
 }
 
 function next() {
@@ -2945,7 +3026,7 @@ function pages(lines: string[], per = 3): string[][] {
   return out;
 }
 
-type Line = { text: string; secs: number };
+type Line = { text: string; secs: number; keep: boolean };
 const lineQueue: Line[] = [];
 let typing = false;
 let bubbleTimers: number[] = [];
@@ -2956,10 +3037,14 @@ function bubbleLater(ms: number, f: () => void) {
 }
 
 /** What he says, in the bubble over his head (reminders, alarms, hellos). */
-function say(text: string, secs: number, force = false) {
+function say(text: string, secs: number, force = false, keep = force) {
   // During the tour the card does the talking.
   if (!text.trim() || (tourActive() && !force)) return;
-  lineQueue.push({ text: text.trim(), secs: Math.max(0.6, secs) });
+  // Chatter never piles up: the one showing, plus at most the newest one
+  // waiting (spin him five times and he doesn't recite five lines after).
+  // Messages for you (reminders, alarms, news) always wait their turn.
+  if (!keep) for (let i = lineQueue.length - 1; i >= 0; i--) if (!lineQueue[i].keep) lineQueue.splice(i, 1);
+  lineQueue.push({ text: text.trim(), secs: Math.max(0.6, secs), keep });
   if (!typing) {
     typing = true;
     fontReady.then(typeNext);
@@ -3993,6 +4078,18 @@ async function connectTauri() {
   await listen<FocusV>("kiwi://focus", (e) => ((focusView = e.payload), gardenTick()));
   await listen<string>("kiwi://flower", (e) => ((garden.flower = e.payload), dirty()));
   if (inTauri) focusView = (await invoke<FocusV>("focus_state")) ?? null;
+  // The supporter code lives in the config folder: re-read it, so a donor's
+  // look survives a cleared cache (other windows follow via storage).
+  if (inTauri)
+    void invoke<{ tier: number }>("supporter_tier")
+      .then((t) => {
+        if (String(t?.tier ?? 0) !== (localStorage.getItem(SUPPORTER_KEY) ?? "0")) localStorage.setItem(SUPPORTER_KEY, String(t?.tier ?? 0));
+        skinNow = savedSkin();
+        useInk(skinPalette(skinNow));
+        shimmer();
+        dirty();
+      })
+      .catch(() => {});
   gardenTick();
   window.setInterval(gardenTick, 3000);
   await listen("kiwi://fire", () => {
@@ -4014,13 +4111,14 @@ async function connectTauri() {
   await listen<boolean>("kiwi://scribble", (e) => onScribble(e.payload));
   await listen("kiwi://stretch", () => onStretch());
   await listen<number>("kiwi://welcome", (e) => onWelcome(e.payload ?? 0));
+  await listen<number>("kiwi://thanks", () => run(thanks));
   await listen<string>("kiwi://say", (e) => {
-    if (visible && !onPhone) say(e.payload, 4);
+    if (visible && !onPhone) say(e.payload, 4, false, true);
   });
   await listen<Alarm>("kiwi://alarm", (e) => onAlarm(e.payload));
   // A new version is out: he mentions it once (installing is in Settings).
   await listen<string>("kiwi://update", (e) => {
-    if (visible) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7);
+    if (visible) say(`Kiwi ${e.payload} is out! Right-click me, then Settings, to update.`, 7, false, true);
   });
   await listen<string>("kiwi://update-urgent", (e) => {
     if (visible) say(`An important fix is out (Kiwi ${e.payload}). Press Update in Settings.`, 8);

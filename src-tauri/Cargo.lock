@@ -2298,6 +2298,7 @@ dependencies = [
  "md-5",
  "pdfium-render",
  "png",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

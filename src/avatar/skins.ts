@@ -6,21 +6,22 @@
  * To add a colour: add an id to `SkinId` and an entry to `SKINS` with the
  * body letters below. Anything left out keeps the green default.
  *
- * Premium skins (`premium`) are listed but not offered yet; `shimmer` is a
- * hint for the renderer to sweep a highlight over him (not drawn yet).
+ * Supporter skins (`need`: the supporter tier that unlocks them, see
+ * src-tauri/src/supporter.rs) shimmer: a light sweeps over him now and then.
  */
 import { PALETTE, useInk } from "./sprite";
 
 /** The letters that are Kiwi himself (see PALETTE in sprite.ts). */
 export type BodyLetter = "o" | "G" | "H" | "S" | "D" | "Y" | "N" | "T" | "U";
 
-export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "golden";
+export type SkinId = "green" | "blue" | "lutino" | "albino" | "turquoise" | "grey" | "violet" | "silver" | "golden";
 
 export type Skin = {
   id: SkinId;
   name: string;
   ink: Partial<Record<BodyLetter, string>>;
-  premium?: boolean;
+  /** Supporter tier that unlocks it (2 = $10+, 3 = $50+). */
+  need?: number;
   shimmer?: boolean;
 };
 
@@ -56,10 +57,17 @@ export const SKINS: Record<SkinId, Skin> = {
     name: "Violet",
     ink: { o: "#2a1d4a", G: "#9b7fd9", H: "#c9b6f2", S: "#7a5cc2", D: "#5a3f99", Y: "#bba8ea", N: "#a98be0", T: "#7f62c8", U: "#4e3a99" },
   },
+  silver: {
+    id: "silver",
+    name: "Silver",
+    need: 2,
+    shimmer: true,
+    ink: { o: "#2b3038", G: "#c9d1da", H: "#f4f8fc", S: "#a7b2be", D: "#7d8996", Y: "#e3e9ef", N: "#d5dde5", T: "#b1bcc7", U: "#6f7c8a" },
+  },
   golden: {
     id: "golden",
     name: "Golden",
-    premium: true,
+    need: 3,
     shimmer: true,
     ink: { o: "#4a3206", G: "#f2c230", H: "#fff0a0", S: "#d9a21a", D: "#a8760c", Y: "#ffe27a", N: "#ffd84a", T: "#e0ab1f", U: "#b8860b" },
   },
@@ -80,6 +88,16 @@ export function skinPalette(id: SkinId): Record<string, string> {
 }
 
 const KEY = "kiwi.skin";
+/** The supporter tier (0 none, 1 flower, 2 silver, 3 golden), mirrored from Rust for every window. */
+export const SUPPORTER_KEY = "kiwi.supporter";
+
+export function supporterTier(): number {
+  try {
+    return Number(localStorage.getItem(SUPPORTER_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 /** The chosen skin: `?skin=` (browser demo), else the saved one, else green. */
 export function savedSkin(): SkinId {
@@ -87,7 +105,7 @@ export function savedSkin(): SkinId {
     const q = new URLSearchParams(location.search).get("skin");
     if (isSkin(q)) return q;
     const s = localStorage.getItem(KEY);
-    if (isSkin(s) && !SKINS[s].premium) return s;
+    if (isSkin(s) && supporterTier() >= (SKINS[s].need ?? 0)) return s;
   } catch {}
   return "green";
 }
@@ -107,7 +125,7 @@ export function chooseSkin(id: SkinId) {
 export function wearSkin(redraw?: () => void) {
   useInk(skinPalette(savedSkin()));
   addEventListener("storage", (e) => {
-    if (e.key !== KEY) return;
+    if (e.key !== KEY && e.key !== SUPPORTER_KEY) return;
     useInk(skinPalette(savedSkin()));
     redraw?.();
   });

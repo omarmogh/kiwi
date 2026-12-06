@@ -41,6 +41,38 @@ static LAST: Mutex<String> = Mutex::new(String::new());
 static WHERE: Mutex<&'static str> = Mutex::new("laptop");
 /// When the last phone went away (ms), to call him home if it doesn't come back.
 static GONE_SINCE: AtomicU64 = AtomicU64::new(0);
+/// Phones connected through Kiwi Link right now (counted by the link host in the main window).
+static LINKED: AtomicU64 = AtomicU64::new(0);
+/// How he looks on the laptop (skin, flower), so the phone draws the same bird.
+static LOOK: Mutex<Value> = Mutex::new(Value::Null);
+/// Files dropped on Kiwiti for the phone, waiting until a phone opens (7 days, 20 at most).
+static POCKET: Mutex<Vec<Parcel>> = Mutex::new(Vec::new());
+/// Phones paired with Kiwi Link: one secret each, so one can be forgotten alone.
+static DEVICES: Mutex<Vec<Device>> = Mutex::new(Vec::new());
+
+const POCKET_DAYS: i64 = 7;
+const POCKET_MAX: usize = 20;
+
+#[derive(Serialize, Deserialize, Clone)]
+struct Parcel {
+    id: u64,
+    name: String,
+    size: u64,
+    at: i64,
+    path: String,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Device {
+    id: String,
+    secret: String,
+    #[serde(default)]
+    name: String,
+    added: i64,
+    /// Last time it connected (0: paired code made, never used yet).
+    #[serde(default)]
+    seen: i64,
+}
 
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -52,11 +84,10 @@ pub fn init(app: &AppHandle, enabled: bool) {
     let _ = APP.set(app.clone());
     if let Ok(dir) = app.path().app_config_dir() {
         let p = dir.join("phone.json");
-        let saved = std::fs::read_to_string(&p)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .and_then(|v| v["token"].as_str().map(str::to_string))
-            .filter(|t| t.len() >= 32);
+        let file = std::fs::read_to_string(&p).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
+        let saved = file["token"].as_str().map(str::to_string).filter(|t| t.len() >= 32);
+        *POCKET.lock().unwrap() = serde_json::from_value(file["pocket"].clone()).unwrap_or_default();
+        *DEVICES.lock().unwrap() = serde_json::from_value(file["devices"].clone()).unwrap_or_default();
         let _ = TOKEN_PATH.set(p);
         *TOKEN.lock().unwrap() = saved.unwrap_or_else(new_token);
         save_token();
@@ -107,7 +138,12 @@ fn save_token() {
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        let _ = std::fs::write(p, json!({ "token": *TOKEN.lock().unwrap() }).to_string());
+        let v = json!({
+            "token": *TOKEN.lock().unwrap(),
+            "pocket": *POCKET.lock().unwrap(),
+            "devices": *DEVICES.lock().unwrap(),
+        });
+        let _ = std::fs::write(p, v.to_string());
     }
 }
 
@@ -180,6 +216,8 @@ fn state() -> Value {
         "focus": crate::focus::focus_state(),
         "timers": timers,
         "soon": soon,
+        "look": *LOOK.lock().unwrap(),
+        "pocket": pocket_list(),
     })
 }
 
@@ -205,6 +243,12 @@ pub fn push() {
 }
 
 fn send_all(msg: &str) {
+    // Linked phones get the same messages through the link host.
+    if LINKED.load(Ordering::SeqCst) > 0 {
+        if let Some(app) = APP.get() {
+            let _ = app.emit_to("main", "link://out", msg);
+        }
+    }
     CLIENTS.lock().unwrap().retain(|(_, tx)| match tx.try_send(msg.to_string()) {
         Ok(()) => true,
         Err(std::sync::mpsc::TrySendError::Full(_)) => true, // slow phone: skip this one
@@ -212,11 +256,24 @@ fn send_all(msg: &str) {
     });
 }
 
-/// The file last dropped on Kiwiti with "Send to my phone": the phone downloads it once.
-static SENT: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
+/// The pocket as the phone sees it (no paths), newest first, expired ones dropped.
+fn pocket_list() -> Value {
+    let cut = now_ms() - POCKET_DAYS * 86_400_000;
+    let mut p = POCKET.lock().unwrap();
+    p.retain(|x| x.at > cut);
+    Value::Array(p.iter().rev().map(|x| json!({ "id": x.id, "name": x.name, "size": x.size, "at": x.at })).collect())
+}
 
-/// Drop a file on Kiwiti, "Send to my phone": the phone shows a download banner.
-/// Home Wi-Fi only, same pairing key as everything else.
+fn parcel(id: Option<u64>) -> Option<Parcel> {
+    let p = POCKET.lock().unwrap();
+    match id {
+        Some(id) => p.iter().find(|x| x.id == id).cloned(),
+        None => p.last().cloned(),
+    }
+}
+
+/// Drop a file on Kiwiti, "Send to my phone": it waits in the pocket and
+/// lands on the phone the next time it opens (right away if it's open).
 #[tauri::command]
 pub fn phone_send(path: String) -> Result<String, String> {
     let p = std::path::PathBuf::from(&path);
@@ -227,17 +284,29 @@ pub fn phone_send(path: String) -> Result<String, String> {
     if meta.len() > 500 * 1024 * 1024 {
         return Err("That one's too big (500 MB max).".into());
     }
-    if clients() == 0 {
-        return Err("Open Kiwiti on your phone first.".into());
+    if !RUNNING.load(Ordering::SeqCst) {
+        return Err("Turn on Kiwiti for your phone in Settings first.".into());
     }
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    *SENT.lock().unwrap() = Some(p);
-    send_all(&json!({ "t": "file", "name": name, "size": meta.len() }).to_string());
+    let item = Parcel { id: now_ms() as u64, name: name.clone(), size: meta.len(), at: now_ms(), path };
+    {
+        let mut pk = POCKET.lock().unwrap();
+        pk.retain(|x| x.path != item.path);
+        pk.push(item.clone());
+        let n = pk.len();
+        if n > POCKET_MAX {
+            pk.drain(..n - POCKET_MAX);
+        }
+    }
+    save_token();
+    send_all(&json!({ "t": "file", "id": item.id, "name": name, "size": item.size, "at": item.at }).to_string());
+    push();
     Ok(name)
 }
 
+/// How many phones are connected (home Wi-Fi page or Kiwi Link).
 fn clients() -> usize {
-    CLIENTS.lock().unwrap().len()
+    CLIENTS.lock().unwrap().len() + LINKED.load(Ordering::SeqCst) as usize
 }
 
 /// Moves Kiwiti. To the phone: the laptop flies him off first and calls
@@ -313,68 +382,104 @@ fn handle(mut s: TcpStream) -> std::io::Result<()> {
     let key = query.split('&').find_map(|p| p.strip_prefix("k=")).unwrap_or("");
     let authed = !key.is_empty() && key == *TOKEN.lock().unwrap();
 
-    match (method.as_str(), path) {
-        ("GET", "/api/events") if authed => events(s),
-        ("POST", "/api/cmd") if authed => {
-            let reply = serde_json::from_slice::<Cmd>(&body).map_err(|e| e.to_string()).and_then(run);
-            let (code, v) = match reply {
-                Ok(v) => ("200 OK", v),
-                Err(e) => ("400 Bad Request", json!({ "error": e })),
-            };
-            respond(&mut s, code, "application/json", v.to_string().as_bytes())
+    if !path.starts_with("/api/") {
+        return if method == "GET" { file(&mut s, path) } else { respond(&mut s, "405 Method Not Allowed", "text/plain", b"") };
+    }
+    if !authed {
+        return respond(&mut s, "401 Unauthorized", "application/json", b"{\"error\":\"pair\"}");
+    }
+    match route(&method, path, query, &body) {
+        Reply::Events => events(s),
+        Reply::Bytes { code, mime, body, name } => {
+            let disp = name.map(|n| format!("Content-Disposition: attachment; filename=\"{n}\"\r\n")).unwrap_or_default();
+            write!(
+                s,
+                "HTTP/1.1 {}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n{disp}Cache-Control: no-cache\r\nConnection: close\r\n\r\n",
+                status(code),
+                body.len()
+            )?;
+            s.write_all(&body)?;
+            s.flush()
         }
-        ("POST", "/api/photo") if authed => match photo(&body) {
-            Ok(()) => respond(&mut s, "200 OK", "application/json", b"{\"ok\":true}"),
-            Err(e) => respond(&mut s, "400 Bad Request", "application/json", json!({ "error": e }).to_string().as_bytes()),
+        Reply::File { path, name } => match std::fs::File::open(&path) {
+            Ok(mut f) => {
+                let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+                write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {len}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+                )?;
+                std::io::copy(&mut f, &mut s)?;
+                s.flush()
+            }
+            Err(_) => respond(&mut s, "404 Not Found", "text/plain", b""),
         },
-        ("POST", "/api/pdf") if authed => {
-            let name = query.split('&').find_map(|p| p.strip_prefix("name=")).map(unescape).unwrap_or_default();
-            match pdf(&body, &name) {
-                Ok(()) => respond(&mut s, "200 OK", "application/json", b"{\"ok\":true}"),
-                Err(e) => respond(&mut s, "400 Bad Request", "application/json", json!({ "error": e }).to_string().as_bytes()),
-            }
-        }
-        ("GET", "/api/vault/file") if authed => {
-            let id = query.split('&').find_map(|p| p.strip_prefix("id=")).unwrap_or("");
+    }
+}
+
+/// What an API call answers, whether it came over Wi-Fi (HTTP) or Kiwi Link.
+pub enum Reply {
+    Bytes { code: u16, mime: String, body: Vec<u8>, name: Option<String> },
+    File { path: PathBuf, name: String },
+    Events,
+}
+
+fn status(code: u16) -> &'static str {
+    match code {
+        200 => "200 OK",
+        400 => "400 Bad Request",
+        404 => "404 Not Found",
+        _ => "500 Internal Server Error",
+    }
+}
+
+fn reply_json(code: u16, v: Value) -> Reply {
+    Reply::Bytes { code, mime: "application/json".into(), body: v.to_string().into_bytes(), name: None }
+}
+
+/// A file name that's safe in a header.
+fn safe_name(n: &str) -> String {
+    n.chars().filter(|c| c.is_ascii() && *c != '"' && !c.is_control()).collect()
+}
+
+fn param<'a>(query: &'a str, k: &str) -> Option<&'a str> {
+    query.split('&').find_map(|p| p.strip_prefix(k).and_then(|r| r.strip_prefix('=')))
+}
+
+/// Every API call from a paired phone (already checked).
+fn route(method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
+    let done = |r: Result<(), String>| match r {
+        Ok(()) => reply_json(200, json!({ "ok": true })),
+        Err(e) => reply_json(400, json!({ "error": e })),
+    };
+    match (method, path) {
+        ("GET", "/api/events") => Reply::Events,
+        ("GET", "/api/state") => reply_json(200, state()),
+        ("POST", "/api/cmd") => match serde_json::from_slice::<Cmd>(body).map_err(|e| e.to_string()).and_then(run) {
+            Ok(v) => reply_json(200, v),
+            Err(e) => reply_json(400, json!({ "error": e })),
+        },
+        ("POST", "/api/photo") => done(photo(body)),
+        ("POST", "/api/pdf") => done(pdf(body, &param(query, "name").map(unescape).unwrap_or_default())),
+        ("GET", "/api/vault/file") => {
+            let id = param(query, "id").unwrap_or("");
             match APP.get().ok_or("not ready".to_string()).and_then(|a| crate::vault::file(a, id)) {
-                Ok((b, mime, name)) => {
-                    let name: String = name.chars().filter(|c| c.is_ascii() && *c != '"' && !c.is_control()).collect();
-                    write!(
-                        s,
-                        "HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
-                        b.len()
-                    )?;
-                    s.write_all(&b)?;
-                    s.flush()
-                }
-                Err(_) => respond(&mut s, "404 Not Found", "text/plain", b""),
+                Ok((b, mime, name)) => Reply::Bytes { code: 200, mime: mime.to_string(), body: b, name: Some(safe_name(&name)) },
+                Err(_) => reply_json(404, json!({ "error": "gone" })),
             }
         }
-        ("GET", "/api/sent") if authed => {
-            let path = SENT.lock().unwrap().clone();
-            match path.and_then(|p| std::fs::File::open(&p).ok().map(|f| (p, f))) {
-                Some((p, mut f)) => {
-                    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
-                    let name: String = p
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default()
-                        .chars()
-                        .filter(|c| c.is_ascii() && *c != '"' && !c.is_control())
-                        .collect();
-                    write!(
-                        s,
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {len}\r\nContent-Disposition: attachment; filename=\"{name}\"\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
-                    )?;
-                    std::io::copy(&mut f, &mut s)?;
-                    s.flush()
-                }
-                None => respond(&mut s, "404 Not Found", "text/plain", b""),
-            }
+        // The pocket: one file (the newest, for older phone pages, or by id), or remove one.
+        ("GET", "/api/sent") | ("GET", "/api/pocket/file") => match parcel(param(query, "id").and_then(|i| i.parse().ok())) {
+            Some(p) => Reply::File { path: PathBuf::from(&p.path), name: safe_name(&p.name) },
+            None => reply_json(404, json!({ "error": "gone" })),
+        },
+        ("POST", "/api/pocket/done") => {
+            let id: u64 = param(query, "id").and_then(|i| i.parse().ok()).unwrap_or(0);
+            POCKET.lock().unwrap().retain(|x| x.id != id);
+            save_token();
+            push();
+            reply_json(200, json!({ "ok": true }))
         }
-        (_, p) if p.starts_with("/api/") => respond(&mut s, "401 Unauthorized", "application/json", b"{\"error\":\"pair\"}"),
-        ("GET", p) => file(&mut s, p),
-        _ => respond(&mut s, "405 Method Not Allowed", "text/plain", b""),
+        _ => reply_json(404, json!({ "error": "unknown" })),
     }
 }
 
@@ -418,7 +523,7 @@ fn file(s: &mut TcpStream, path: &str) -> std::io::Result<()> {
     let path = if path == "/" { "/phone.html" } else { path };
     let allowed = path == "/phone.html"
         || path == "/phone-icon.png"
-        || ["/assets/", "/src/phone/", "/src/avatar/sprite.ts", "/src/tools/fsrs.ts", "/src/shared/pxicons.ts", "/@vite/", "/@id/", "/node_modules/", "/@react-refresh"]
+        || ["/assets/", "/src/phone/", "/src/avatar/sprite.ts", "/src/avatar/skins.ts", "/src/tools/fsrs.ts", "/src/shared/", "/src/link/", "/@vite/", "/@id/", "/node_modules/", "/@react-refresh"]
             .iter()
             .any(|p| path.starts_with(p));
     if !allowed || path.contains("..") {
@@ -688,4 +793,147 @@ pub fn phone_arrived() {
     if clients() == 0 {
         hop("laptop");
     }
+}
+
+// ---------------------------------------------------------------- Kiwi Link
+//
+// The link host (src/link/host.ts, in the main window) meets paired phones
+// through an encrypted relay or a direct WebRTC connection, and hands their
+// API calls to the same `route` the Wi-Fi page uses.
+
+/// One API call from a linked phone. Headers x-method and x-path, the body raw.
+/// Answers [u32 meta length][meta JSON {code, mime, name}][body].
+#[tauri::command]
+pub async fn phone_api(req: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    if !RUNNING.load(Ordering::SeqCst) {
+        return Err("off".into());
+    }
+    let h = |k: &str| req.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (method, target) = (h("x-method"), h("x-path"));
+    let body = match req.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        tauri::ipc::InvokeBody::Json(v) if !v.is_null() => v.to_string().into_bytes(),
+        _ => Vec::new(),
+    };
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let (path, query) = target.split_once('?').unwrap_or((&target, ""));
+        route(&method, path, query, &body)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let (code, mime, body, name) = match r {
+        Reply::Bytes { code, mime, body, name } => (code, mime, body, name),
+        Reply::File { path, name } => {
+            let b = std::fs::read(&path).map_err(|_| "gone".to_string())?;
+            (200, "application/octet-stream".into(), b, Some(name))
+        }
+        Reply::Events => return Err("events come through link://out".into()),
+    };
+    let meta = json!({ "code": code, "mime": mime, "name": name }).to_string().into_bytes();
+    let mut out = Vec::with_capacity(4 + meta.len() + body.len());
+    out.extend_from_slice(&(meta.len() as u32).to_le_bytes());
+    out.extend_from_slice(&meta);
+    out.extend_from_slice(&body);
+    Ok(tauri::ipc::Response::new(out))
+}
+
+/// A piece of a pocket file, for streaming it to a linked phone.
+#[tauri::command]
+pub async fn phone_pocket_read(id: u64, off: u64, len: u64) -> Result<tauri::ipc::Response, String> {
+    let p = parcel(Some(id)).ok_or("gone")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::{Seek, SeekFrom};
+        let mut f = std::fs::File::open(&p.path).map_err(|_| "gone".to_string())?;
+        f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+        let mut b = Vec::with_capacity(len.min(4 << 20) as usize);
+        f.take(len.min(4 << 20)).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        Ok(tauri::ipc::Response::new(b))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The link host says how many phones are linked now.
+#[tauri::command]
+pub fn phone_link_peers(n: u64) {
+    let was = LINKED.swap(n, Ordering::SeqCst);
+    if n == 0 && was > 0 && CLIENTS.lock().unwrap().is_empty() {
+        GONE_SINCE.store(now_ms() as u64, Ordering::SeqCst);
+    } else if n > 0 {
+        GONE_SINCE.store(0, Ordering::SeqCst);
+    }
+    if n > was {
+        // A phone just came: let it have everything fresh.
+        LAST.lock().unwrap().clear();
+        push();
+    }
+}
+
+/// How he looks on the laptop, for the phone (from the windows' shared storage).
+#[tauri::command]
+pub fn phone_look(look: Value) {
+    if *LOOK.lock().unwrap() == look {
+        return;
+    }
+    *LOOK.lock().unwrap() = look;
+    push();
+}
+
+/// Paired phones, secrets included (only the main window asks).
+#[tauri::command]
+pub fn link_devices() -> Vec<Device> {
+    DEVICES.lock().unwrap().clone()
+}
+
+/// The pairing code to show: reuses one that no phone has used yet.
+#[tauri::command]
+pub fn link_pair() -> Device {
+    let mut d = DEVICES.lock().unwrap();
+    if let Some(x) = d.iter().find(|x| x.seen == 0) {
+        return x.clone();
+    }
+    let dev = Device { id: new_token()[..8].to_string(), secret: new_token() + &new_token()[..14], name: String::new(), added: now_ms(), seen: 0 };
+    d.push(dev.clone());
+    drop(d);
+    save_token();
+    if let Some(app) = APP.get() {
+        let _ = app.emit_to("main", "link://devices", ());
+    }
+    dev
+}
+
+/// A phone connected (and maybe told its name).
+#[tauri::command]
+pub fn link_seen(id: String, name: Option<String>) {
+    let mut d = DEVICES.lock().unwrap();
+    let Some(x) = d.iter_mut().find(|x| x.id == id) else { return };
+    let first = x.seen == 0;
+    x.seen = now_ms();
+    if let Some(n) = name.filter(|n| !n.trim().is_empty() && x.name.is_empty()) {
+        x.name = n.chars().take(40).collect();
+    }
+    drop(d);
+    if first {
+        if let Some(app) = APP.get() {
+            let _ = app.emit("link://paired", &id);
+        }
+    }
+    save_token();
+}
+
+#[tauri::command]
+pub fn link_forget(id: String) {
+    DEVICES.lock().unwrap().retain(|x| x.id != id);
+    save_token();
+    if let Some(app) = APP.get() {
+        let _ = app.emit_to("main", "link://devices", ());
+    }
+}
+
+#[tauri::command]
+pub fn link_rename(id: String, name: String) {
+    if let Some(x) = DEVICES.lock().unwrap().iter_mut().find(|x| x.id == id) {
+        x.name = name.trim().chars().take(40).collect();
+    }
+    save_token();
 }

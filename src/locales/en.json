@@ -21,7 +21,7 @@
   "drop.read": "Read it here",
   "drop.phone": "Send to my phone",
   "drop.folder": "Show in folder",
-  "drop.sent": "Sent {name} to your phone!",
+  "drop.sent": "{name} is waiting on your phone!",
   "tray.unpin": "Close pinned snips",
   "tray.toggle": "Show / hide Kiwiti",
   "tray.reset": "Reset his spot",

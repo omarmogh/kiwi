@@ -4460,3 +4460,6 @@ if (import.meta.env.DEV) {
 
 if (inTauri) connectTauri();
 else browserDemo();
+
+// Kiwi Link: paired phones reach this laptop from anywhere (see src/link).
+void import("../link/host").then((m) => m.startLinkHost()).catch(() => {});

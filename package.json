@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "app": "vite build -c vite.app.config.ts",
+    "app:dev": "vite -c vite.app.config.ts",
     "tauri": "tauri",
     "site": "esbuild scripts/site/play.ts --bundle --minify --format=iife --target=es2020 --outfile=docs/play.js",
     "promo": "esbuild scripts/promo/teasers.ts --bundle --format=iife --target=es2022 --outfile=promo/web/teasers.js"

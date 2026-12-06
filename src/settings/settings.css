@@ -360,3 +360,12 @@
 .tb .cfg .looks button.shimmer::after { content: ""; position: absolute; inset: -40% auto -40% -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-15deg); animation: kiwi-shine 3.2s ease-in-out infinite; pointer-events: none; }
 @keyframes kiwi-shine { 0%, 55% { left: -60%; } 100% { left: 130%; } }
 .tb .cfg .hint.warn { color: var(--danger); }
+
+/* Kiwi Link pairing */
+.tb .cfg .phonelink .paired { margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #7cc242 18%, transparent); font-weight: 600; animation: paired-in .5s cubic-bezier(.2,1.4,.4,1); }
+@keyframes paired-in { from { transform: scale(.92); opacity: 0; } }
+.tb .cfg .phonelink .devs { display: grid; gap: 6px; margin: 2px 0 10px; }
+.tb .cfg .phonelink .dev { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.tb .cfg .phonelink .dev .dot { width: 8px; height: 8px; border-radius: 50%; background: #7cc242; box-shadow: 0 0 0 3px color-mix(in srgb, #7cc242 25%, transparent); }
+.tb .cfg .phonelink .dev .nm { font-weight: 600; }
+.tb .cfg .phonelink .dev .when { opacity: .6; margin-right: auto; }

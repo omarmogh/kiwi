@@ -532,3 +532,4 @@ export async function kit(only?: string) {
   return names;
 }
 Object.assign(window, { kit });
+export { bg, type, pill, card as kcard, icon as kicon, label, pointer as kpointer, eyesInTheDark, FEATS, kitReady, SKIN_INK, LIME, onBg, type G };

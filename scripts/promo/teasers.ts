@@ -8,6 +8,7 @@ import { meet, MEET_SOUND, meetReady } from "./meet";
 import { launch, LAUNCH_LEN, LAUNCH_SOUND } from "./launch";
 import { intro, INTRO_LEN, INTRO_SOUND, introMusic, introReady } from "./intro";
 import "./kit";
+import "./feed";
 
 export let W = 1080, H = 1920;
 export const FPS = 30;

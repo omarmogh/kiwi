@@ -2,7 +2,7 @@
    soft depth, everything moves on springs. Phones: 2 columns; tablets: 4. */
 
 :root {
-  --bg: #050605;
+  --bg: #000;
   --ink: #f2f5ef;
   --dim: rgba(242, 245, 239, 0.62);
   --faint: rgba(242, 245, 239, 0.36);
@@ -108,7 +108,7 @@ body.dim #tabs { opacity: 0; pointer-events: none; }
 
 /* ------------------------------------------------ widgets */
 
-.grid { display: grid; grid-auto-flow: row dense; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(160px, auto); gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: minmax(160px, auto); gap: 12px; }
 @media (min-width: 700px) { .grid { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
 .w {
   position: relative; display: flex; flex-direction: column; text-align: left; padding: 14px; border-radius: var(--r); overflow: hidden; min-width: 0;
@@ -176,6 +176,33 @@ body.dim #tabs { opacity: 0; pointer-events: none; }
 .wplay { width: 46px; height: 46px; flex: none; border-radius: 50%; background: var(--ink); color: #000; display: grid; place-items: center; transition: transform 0.3s var(--spring); }
 .wplay:active { transform: scale(0.88); }
 .wplay svg { width: 20px; height: 20px; }
+.wctl { display: flex; align-items: center; gap: 2px; flex: none; }
+.wsk { width: 34px; height: 46px; display: grid; place-items: center; color: var(--ink); border-radius: 14px; transition: transform 0.3s var(--spring), background 0.2s; }
+.wsk:active { transform: scale(0.85); background: rgba(255, 255, 255, 0.08); }
+.wsk svg { width: 18px; height: 18px; }
+@media (max-width: 420px) { .w-music { gap: 10px; } .wart { width: 78px; height: 78px; border-radius: 14px; } .wsk { width: 28px; } }
+
+/* weather */
+.w-weather::before { content: ""; position: absolute; inset: 0; opacity: 0.55; transition: background 1s; pointer-events: none; }
+.w-weather[data-sky="sun"]::before { background: radial-gradient(120% 90% at 85% 10%, rgba(255, 196, 70, 0.35), transparent 60%); }
+.w-weather[data-sky="night"]::before { background: radial-gradient(120% 90% at 85% 10%, rgba(120, 140, 255, 0.28), transparent 60%); }
+.w-weather[data-sky="cloud"]::before { background: radial-gradient(120% 90% at 85% 10%, rgba(200, 210, 225, 0.2), transparent 60%); }
+.w-weather[data-sky="wet"]::before { background: radial-gradient(120% 90% at 85% 10%, rgba(90, 160, 255, 0.28), transparent 60%); }
+.w-weather > * { position: relative; }
+.wxi { flex: 1; display: grid; place-items: center; color: #ffd36a; }
+.wxi svg { width: 46px; height: 46px; animation: bob 5s ease-in-out infinite; }
+.wxi.empty { color: var(--dim); opacity: 0.6; }
+.w-weather .wtemp { font-size: 30px; font-weight: 300; }
+.w-weather.m { flex-direction: column; }
+@keyframes bob { 50% { transform: translateY(-3px); } }
+.wxbig { color: #ffd36a; margin-top: 8px; } .wxbig svg { width: 72px; height: 72px; }
+.wxt { color: var(--ink); }
+.hours { display: flex; gap: 8px; overflow-x: auto; padding: 18px 2px 8px; scrollbar-width: none; }
+.hours::-webkit-scrollbar { display: none; }
+.hours span { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 54px; padding: 10px 0; border-radius: 18px; background: var(--card); border: 1px solid var(--line); animation: rise 0.5s var(--ease) both; }
+.hours small { font-size: 11px; color: var(--dim); font-weight: 600; }
+.hours svg { width: 22px; height: 22px; color: #ffd36a; }
+.hours b { font-size: 15px; }
 
 /* pocket / files */
 .wfile { flex: 1; display: grid; place-items: center; color: var(--kiwi); }
@@ -225,7 +252,7 @@ body.dim #tabs { opacity: 0; pointer-events: none; }
 .ri svg { width: 18px; height: 18px; }
 
 /* tools */
-..grid { display: grid; grid-auto-flow: row dense; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.tgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 @media (min-width: 700px) { .tgrid { grid-template-columns: repeat(4, 1fr); } }
 .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 16px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); text-align: left; min-width: 0; transition: transform 0.3s var(--spring); animation: rise 0.5s var(--ease) both; }
 .tile b { font-size: 16px; margin-top: 8px; }
@@ -440,8 +467,10 @@ body.dim #tabs { opacity: 0; pointer-events: none; }
 #stand { margin-top: 2vh; text-align: center; transition: transform 0.6s var(--ease); }
 #stand .time { text-shadow: 0 4px 30px rgba(0, 0, 0, 0.6); }
 #nest { flex: 1; width: 100%; min-height: 120px; }
-#away { display: none; flex-direction: column; align-items: center; gap: 10px; position: absolute; left: 0; right: 0; bottom: calc(var(--bot) + 190px); color: var(--dim); }
+#away { display: none; flex-direction: column; align-items: center; gap: 10px; margin-top: 5vh; color: var(--dim); order: 1; }
+#nest { order: 2; }
 body.away #away { display: flex; }
+body.nolink #away .btn { display: none; }
 .awaybird { position: relative; }
 .awaybird canvas { animation: breathe 4s ease-in-out infinite; }
 #toys { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bot) + 92px); display: flex; gap: 10px; transition: opacity 0.6s; }
@@ -450,13 +479,17 @@ body.away #toys { opacity: 0; pointer-events: none; }
 #toys button:active { transform: scale(0.88); }
 #toys button.on { background: rgba(123, 214, 95, 0.2); color: var(--kiwi); }
 
-/* dimmed stand (only on the Kiwiti tab) */
-body.dim #app { opacity: 0.6; }
-body.deep #app { opacity: 0.32; filter: saturate(0.5); }
-body.dim #scene { opacity: 0.7; transition: opacity 1.2s; }
+/* stand mode (only on the Kiwiti tab): true black, nothing moving, nothing repainting */
+body.dim { background: #000; }
+body.dim #app { transition: transform 2s var(--ease); }
+body.dim #stand .time { color: #e9efe6; text-shadow: none; }
+body.dim #stand .date, body.dim #stand .next { opacity: 0.55; }
+body.deep #stand { opacity: 0.45; }
+body.dim #scene { opacity: 0.75; transition: opacity 1.2s; }
 body.deep #scene { opacity: 0.4; }
-body.dim #toys, body.dim #top, body.dim #away .btn { opacity: 0; pointer-events: none; }
+body.dim #toys, body.dim #top, body.dim #away .btn, body.dim #toast { opacity: 0; pointer-events: none; }
 body.dim #stand { transform: scale(1.08) translateY(4vh); }
+body.dim *, body.dim *::before, body.dim *::after { animation-play-state: paused !important; }
 
 /* ------------------------------------------------ toast */
 

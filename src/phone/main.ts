@@ -45,7 +45,7 @@ type Parcel = { id: number; name: string; size: number; at: number };
 type Look = { skin?: string; tier?: number; flower?: string };
 type State = {
   now: number; where: "laptop" | "phone"; np: Now | null; focus: Focus; timers: Item[]; soon: Item[]; tasks?: Item[];
-  look?: Look | null; pocket?: Parcel[];
+  look?: Look | null; pocket?: Parcel[]; place?: { city: string; lat: number; lon: number } | null;
 };
 
 const store = {
@@ -83,6 +83,7 @@ const when = (ms: number) => {
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
   return new Date(ms).toLocaleDateString([], { month: "short", day: "numeric" });
 };
+const liveTimers = () => (st ? st.timers.filter((t) => t.paused != null || timerLeft(t) > 0) : []);
 const timerLeft = (t: Item) => (t.paused != null ? t.paused : (t.due ?? now()) - now());
 const timerFrac = (t: Item) => Math.min(1, Math.max(0, timerLeft(t) / (t.length || Math.max(timerLeft(t), 1))));
 const pomoLeft = (p: Pomo) => (p.paused != null ? p.paused : p.ends - now());
@@ -123,7 +124,22 @@ const ICON = {
   image: svg('<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9.5" cy="9.5" r="1.5"/><path d="M20 16l-5-5-8 9"/>'),
   doc: svg('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>'),
   file: svg('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>'),
+  pin: svg('<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>'),
 };
+/** Weather, drawn like the rest of the icons (WMO weather codes). */
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>';
+const MOON = '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+const CLOUD = '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z"/>';
+function wxIcon(code: number, day = true) {
+  if (code <= 1) return svg(day ? SUN : MOON);
+  if (code <= 3) return svg(`${day ? '<path d="M8 4.5V3M3.5 8.5H2M4.6 5.1l-1-1M12.4 5.1l1-1"/><path d="M5.2 10.4A4 4 0 0 1 12 6.5"/>' : ""}${CLOUD}`);
+  if (code <= 48) return svg('<path d="M4 9h16M2 13h20M5 17h14M8 21h8"/>');
+  if (code >= 95) return svg(`${CLOUD.replace("18h10", "16h10").replace("7 18z", "7 16z")}<path d="M13 16l-3 4h4l-3 4"/>`);
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return svg(`${CLOUD.replace("18h10", "15h10").replace("7 18z", "7 15z")}<path d="M8 19h.01M12 21h.01M16 19h.01M10 22.5h.01M14 23h.01"/>`);
+  return svg(`${CLOUD.replace("18h10", "15h10").replace("7 18z", "7 15z")}<path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3"/>`);
+}
+const wxName = (c: number) =>
+  c === 0 ? "Clear" : c <= 2 ? "Mostly clear" : c === 3 ? "Cloudy" : c <= 48 ? "Foggy" : c <= 57 ? "Drizzle" : c <= 67 ? "Rain" : c <= 77 ? "Snow" : c <= 82 ? "Showers" : c <= 86 ? "Snow showers" : "Thunderstorm";
 
 function dial(frac: number, cls: string, time: string, sub: string, id: string) {
   const r = 58, c = 2 * Math.PI * r;
@@ -149,6 +165,7 @@ const hapticEl = (() => {
   return l;
 })();
 function haptic(ms = 8) {
+  if ((navigator as { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive === false) return;
   if ("vibrate" in navigator) navigator.vibrate(ms);
   else hapticEl.click();
 }
@@ -160,6 +177,7 @@ function applyLook(l?: Look | null) {
   if (!l || JSON.stringify(l) === JSON.stringify(look)) return;
   look = l;
   if (isSkin(l.skin)) useInk(skinPalette(l.skin));
+  scene.setSkin(isSkin(l.skin) ? l.skin : "");
   store.set("kiwi.phone.look", JSON.stringify(l));
   drawMinis();
   scene.resize();
@@ -177,14 +195,28 @@ function drawMinis(root: ParentNode = document) {
   });
 }
 
+/** The little Kiwitis on the widgets blink now and then, so they feel alive. */
+setInterval(() => {
+  if (document.hidden || document.body.classList.contains("dim")) return;
+  const open = [...document.querySelectorAll<HTMLCanvasElement>('canvas.mini[data-eyes="open"]')].filter((c) => c.offsetParent);
+  if (!open.length) return;
+  const c = open[Math.floor(Math.random() * open.length)];
+  c.dataset.eyes = "closed";
+  drawMinis(c.parentElement!);
+  setTimeout(() => {
+    c.dataset.eyes = "open";
+    drawMinis(c.parentElement!);
+  }, 160);
+}, 3_200);
+
 // ---------------------------------------------------------------- the frame
 
 type Tab = "home" | "pocket" | "kiwi" | "tools";
-type Tool = "clock" | "music" | "focus" | "timer" | "watch" | "cards" | "tasks" | "exams" | "vault";
+type Tool = "weather" | "clock" | "music" | "focus" | "timer" | "watch" | "cards" | "tasks" | "exams" | "vault";
 const TOOLS: [Tool, string, string][] = [
   ["focus", "Pomodoro", "focus"], ["timer", "Timer", "timer"], ["watch", "Stopwatch", "countdown"], ["music", "Music", "sounds"],
   ["cards", "Flashcards", "cards"], ["tasks", "Tasks", "tasks"], ["exams", "Deadlines", "calendar"], ["vault", "Vault", "vault"],
-  ["clock", "Clock", "moon"],
+  ["weather", "Weather", "sun"], ["clock", "Clock", "moon"],
 ];
 
 document.body.innerHTML = `
@@ -282,6 +314,37 @@ function renderPill() {
   if (was.includes("wait") && cls === "live") haptic(12);
   document.body.classList.toggle("asleep", !s.live);
   renderKiwiWidget();
+  placeKiwi();
+}
+/**
+ * Where he is when there's no live link. Never paired: he lives on the phone.
+ * Paired but the laptop can't be reached for a few seconds: if he was on the
+ * phone he stays; otherwise his room says honestly where he is (asleep with
+ * the laptop, or being looked for) instead of showing an empty perch.
+ */
+let offT = 0;
+let sceneReady = false;
+function placeKiwi() {
+  if (!sceneReady) return;
+  const s = net.status;
+  clearTimeout(offT);
+  const say = (t: string) => ($("#away p").textContent = t);
+  if (s.live) {
+    document.body.classList.remove("nolink");
+    say("Kiwiti's on your laptop");
+    return;
+  }
+  if (!s.paired) {
+    document.body.classList.remove("away", "nolink");
+    scene.setHere(true);
+    return;
+  }
+  offT = window.setTimeout(() => {
+    if (net.status.live || st?.where === "phone") return;
+    document.body.classList.add("away", "nolink");
+    scene.setHere(false);
+    say(net.status.laptopAsleep ? "Kiwiti's asleep with your laptop" : navigator.onLine ? "Looking for your laptop…" : "You're offline. He'll be back when you are.");
+  }, 3000);
 }
 net.onStatus(() => {
   renderPill();
@@ -300,7 +363,7 @@ function greet() {
 
 // ---------------------------------------------------------------- widgets (Home)
 
-type WId = "kiwi" | "clock" | "music" | "focus" | "timer" | "tasks" | "cards" | "exams" | "pocket";
+type WId = "kiwi" | "weather" | "clock" | "music" | "focus" | "timer" | "tasks" | "cards" | "exams" | "pocket";
 const WIDGETS: Record<WId, { name: string; size: "s" | "m"; tool?: Tool | "pocket" | "kiwi" }> = {
   kiwi: { name: "Kiwiti", size: "s", tool: "kiwi" },
   clock: { name: "Clock", size: "s", tool: "clock" },
@@ -311,6 +374,7 @@ const WIDGETS: Record<WId, { name: string; size: "s" | "m"; tool?: Tool | "pocke
   tasks: { name: "Tasks", size: "m", tool: "tasks" },
   cards: { name: "Flashcards", size: "s", tool: "cards" },
   exams: { name: "Next deadline", size: "s", tool: "exams" },
+  weather: { name: "Weather", size: "s", tool: "weather" },
 };
 let widgets: WId[] = (() => {
   try {
@@ -318,14 +382,36 @@ let widgets: WId[] = (() => {
     const ok = v?.filter((x) => x in WIDGETS);
     if (ok?.length) return ok;
   } catch {}
-  return ["kiwi", "clock", "music", "focus", "timer", "pocket", "tasks", "cards", "exams"];
+  return ["kiwi", "clock", "music", "focus", "timer", "pocket", "tasks", "cards", "exams", "weather"];
 })();
 
+/**
+ * Rows are always full: widgets pack into the first row with room for them, and
+ * the last one in a row that still has room grows to fill it (so a small one
+ * never sits alone next to an empty half).
+ */
+let gridCols = 0;
 function layoutGrid() {
   const g = $("#grid");
-  g.innerHTML = widgets.map((id) => `<button class="w ${WIDGETS[id].size} w-${id}" data-w="${id}"></button>`).join("");
+  gridCols = innerWidth >= 700 ? 4 : 2;
+  const rows: { id: WId; span: number }[][] = [];
+  const room = (r: { span: number }[]) => gridCols - r.reduce((a, x) => a + x.span, 0);
+  for (const id of widgets) {
+    const span = Math.min(gridCols, WIDGETS[id].size === "m" ? 2 : 1);
+    let row = rows.find((r) => room(r) >= span);
+    if (!row) rows.push((row = []));
+    row.push({ id, span });
+  }
+  for (const r of rows) r[r.length - 1].span += room(r);
+  g.innerHTML = rows.flat().map(({ id, span }) => {
+    const grown = span > (WIDGETS[id].size === "m" ? 2 : 1);
+    return `<button class="w ${span > 1 ? "m" : "s"} ${grown ? "grown" : ""} w-${id}" style="grid-column:span ${span}" data-w="${id}"></button>`;
+  }).join("");
   renderWidgets();
 }
+addEventListener("resize", () => {
+  if ((innerWidth >= 700 ? 4 : 2) !== gridCols) layoutGrid();
+});
 
 function wHead(icon: string, title: string, color = "") {
   return `<div class="wh" ${color ? `style="color:${color}"` : ""}>${pxHtml(icon, 14)}<span>${title}</span></div>`;
@@ -356,7 +442,8 @@ function renderWidgets() {
   renderKiwiWidget();
   put("clock", `<div class="wclock"><b class="num" data-t="clock"></b><span data-t="dayname"></span></div><div class="wfoot"><span data-t="dateshort"></span></div>`);
 
-  const n = st?.np;
+  // Last known song: only "playing" while the laptop can actually say so.
+  const n = st?.np && !net.status.live ? { ...st.np, playing: false } : st?.np;
   const m = W("music");
   if (m) {
     m.classList.toggle("playing", !!n?.playing);
@@ -366,7 +453,7 @@ function renderWidgets() {
     ? `<div class="wart" style="${n.art ? `background-image:url('${n.art}')` : ""}">${n.art ? "" : pxHtml("sounds", 22)}</div>
       <div class="wmeta"><small>${n.playing ? "Now playing" : "Paused"} · ${esc(n.app)}</small><b>${esc(n.title)}</b><span>${esc(n.artist || n.album)}</span>
       ${n.duration ? `<div class="wbar"><i data-t="prog"></i></div>` : ""}</div>
-      <span class="wplay" data-m="play_pause">${n.playing ? ICON.pause : ICON.play}</span>`
+      <span class="wctl"><span class="wsk" data-m="prev">${ICON.prev}</span><span class="wplay" data-m="toggle">${n.playing ? ICON.pause : ICON.play}</span><span class="wsk" data-m="next">${ICON.next}</span></span>`
     : `<div class="wart">${pxHtml("sounds", 22)}</div><div class="wmeta"><small>Music</small><b>Nothing playing</b><span>Play something on your laptop</span></div>`);
 
   const p = st?.focus.pomo;
@@ -376,7 +463,7 @@ function renderWidgets() {
     : `${wHead("focus", "Pomodoro")}<div class="wbig num">${st?.focus.prefs.focus_min ?? 25}<small>min</small></div>
        <div class="wfoot"><span>${Math.round(st?.focus.today.minutes ?? 0)} min today</span><span class="wgo" data-p="start">${ICON.play}</span></div>`);
 
-  const ts = st ? [...st.timers].sort((a, b) => timerLeft(a) - timerLeft(b)) : [];
+  const ts = liveTimers().sort((a, b) => timerLeft(a) - timerLeft(b));
   const t = ts[0];
   put("timer", t
     ? `${wHead("timer", esc(timerName(t)), "var(--gold)")}<div class="wring">${ringSm(timerFrac(t), `timer-${t.id}`, "gold")}</div>
@@ -396,12 +483,19 @@ function renderWidgets() {
       : `<small>All done. Nice.</small>`
   }</div>`);
 
-  put("cards", `${wHead("cards", "Flashcards", "var(--kiwi)")}<div class="wbig num">${cards.loaded ? Math.max(0, cards.total - cards.done) : "·"}<small>due</small></div><div class="wfoot"><span>${cards.loaded ? (cards.total - cards.done > 0 ? "Tap to review" : "All caught up") : "Tap to load"}</span></div>`);
+  put("cards", `${wHead("cards", "Flashcards", "var(--kiwi)")}${cards.loaded ? `<div class="wbig num">${Math.max(0, cards.total - cards.done)}<small>due</small></div>` : `<div class="wfile empty">${pxHtml("cards", 28)}</div>`}<div class="wfoot"><span>${cards.loaded ? (cards.total - cards.done > 0 ? "Tap to review" : "All caught up") : "Tap to load"}</span></div>`);
 
   const up = upcoming(exams);
   put("exams", up.length
     ? `${wHead("calendar", "Next deadline", "var(--tomato)")}<div class="wbig num">${esc(examLeft(up[0]).big)}<small>${esc(examLeft(up[0]).unit)}</small></div><div class="wfoot"><b>${esc(up[0].name)}</b></div>`
     : `${wHead("calendar", "Deadlines")}<div class="wfile empty">${pxHtml("calendar", 28)}</div><div class="wfoot"><span>Nothing coming up</span></div>`);
+
+  put("weather", wx
+    ? `<div class="wh">${ICON.pin}<span>${esc(wx.city || "Here")}</span></div><div class="wxi">${wxIcon(wx.code, wx.day)}</div>
+       <div class="wfoot"><b class="num wtemp">${Math.round(wx.temp)}°</b><span>${wxName(wx.code)} · ${Math.round(wx.hi)}° / ${Math.round(wx.lo)}°</span></div>`
+    : `<div class="wh">${ICON.pin}<span>Weather</span></div><div class="wxi empty">${wxIcon(1)}</div><div class="wfoot"><span>${wxBusy ? "Looking outside…" : "Tap to see your weather"}</span></div>`);
+  const we = W("weather");
+  if (we) we.dataset.sky = wx ? (wx.code <= 1 ? (wx.day ? "sun" : "night") : wx.code <= 3 ? "cloud" : "wet") : "";
 }
 
 $("#grid").addEventListener("click", (e) => {
@@ -411,6 +505,7 @@ $("#grid").addEventListener("click", (e) => {
   if (!w) return;
   const tool = WIDGETS[w.dataset.w as WId].tool!;
   haptic();
+  if (tool === "weather" && !wx) return void loadWeather(true, true);
   if (tool === "kiwi") go("kiwi");
   else if (tool === "pocket") go("pocket");
   else openSheet(tool, w);
@@ -449,6 +544,7 @@ function openSheet(what: Tool | "link" | "widgets" | "file", from?: HTMLElement 
     if (what === "vault" && !vault.loaded) loadVault();
     if (what === "cards" && !cards.loaded) loadCards();
     if (what === "exams") loadExams();
+    if (what === "weather") void loadWeather(true);
   } else if (what === "link") renderLinkSheet();
   else if (what === "widgets") renderWidgetEditor();
   sheet.classList.add("on");
@@ -527,7 +623,7 @@ sheet.addEventListener("click", (e) => {
 })();
 
 function renderTool(id: Tool) {
-  ({ clock: renderClock, music: renderMusic, focus: renderFocus, timer: renderTimer, watch: renderWatch, cards: renderCards, tasks: renderTasks, exams: renderExams, vault: renderVault })[id]();
+  ({ weather: renderWeather, clock: renderClock, music: renderMusic, focus: renderFocus, timer: renderTimer, watch: renderWatch, cards: renderCards, tasks: renderTasks, exams: renderExams, vault: renderVault })[id]();
 }
 
 // ---------------------------------------------------------------- Kiwi Link sheet
@@ -598,14 +694,86 @@ function renderTools() {
 function toolSub(id: Tool) {
   if (!st) return "";
   if (id === "focus") return st.focus.pomo ? `${phaseName(st.focus.pomo)} · <span class="num" data-t="pomo">${fmt(pomoLeft(st.focus.pomo))}</span>` : `${Math.round(st.focus.today.minutes)} min today`;
-  if (id === "timer") return st.timers.length ? `${st.timers.length} running` : "Quick timers";
+  if (id === "timer") return liveTimers().length ? `${liveTimers().length} running` : "Quick timers";
   if (id === "watch") return st.focus.watch ? (st.focus.watch.paused != null ? "Paused" : "Running") : "Laps";
   if (id === "music") return st.np ? esc(st.np.title) : "Nothing playing";
   if (id === "cards") return cards.loaded ? `${Math.max(0, cards.total - cards.done)} due` : "Review";
   if (id === "tasks") return `${st.tasks?.filter((t) => !t.done).length ?? 0} to do`;
   if (id === "exams") return upcoming(exams).length ? esc(upcoming(exams)[0].name) : "Countdowns";
   if (id === "vault") return "Snips and photos";
+  if (id === "weather") return wx ? `${Math.round(wx.temp)}° · ${wxName(wx.code)}` : "Here and now";
   return "";
+}
+
+// ---------------------------------------------------------------- weather (free, no account: Open-Meteo)
+
+type Wx = { temp: number; code: number; day: boolean; hi: number; lo: number; city: string; at: number; lat: number; lon: number; hours: { t: number; temp: number; code: number }[] };
+let wx: Wx | null = (() => {
+  try {
+    return JSON.parse(store.get("kiwi.phone.wx") || "null");
+  } catch {
+    return null;
+  }
+})();
+let wxBusy = false;
+/** The laptop's city if it has one set, else where this phone is (asked once, only after a tap). */
+function wxWhere(): { lat: number; lon: number; city: string } | null {
+  if (st?.place) return { lat: st.place.lat, lon: st.place.lon, city: st.place.city };
+  try {
+    return JSON.parse(store.get("kiwi.phone.geo") || "null");
+  } catch {
+    return null;
+  }
+}
+async function loadWeather(force = false, ask = false) {
+  let at = wxWhere();
+  if (!at && ask && "geolocation" in navigator) {
+    wxBusy = true;
+    renderWidgets();
+    at = await new Promise((ok) =>
+      navigator.geolocation.getCurrentPosition(
+        (p) => ok({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2), city: "" }),
+        () => ok(null),
+        { maximumAge: 3_600_000, timeout: 15_000 },
+      ),
+    );
+    if (at) store.set("kiwi.phone.geo", JSON.stringify(at));
+  }
+  if (!at) {
+    wxBusy = false;
+    renderWidgets();
+    return;
+  }
+  const same = wx && Math.abs(wx.lat - at.lat) < 0.05 && Math.abs(wx.lon - at.lon) < 0.05;
+  if (same && !force && Date.now() - wx!.at < 30 * 60_000) return;
+  if (same && Date.now() - wx!.at < 5 * 60_000) return;
+  wxBusy = true;
+  try {
+    const f = /^en-(US|LR|MM)|^(my|lr)\b/i.test(navigator.language) ? "&temperature_unit=fahrenheit" : "";
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${at.lat}&longitude=${at.lon}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_hours=12&forecast_days=1&timezone=auto&timeformat=unixtime${f}`);
+    const j = await r.json();
+    wx = {
+      temp: j.current.temperature_2m, code: j.current.weather_code, day: !!j.current.is_day,
+      hi: j.daily.temperature_2m_max[0], lo: j.daily.temperature_2m_min[0], city: at.city, at: Date.now(), lat: at.lat, lon: at.lon,
+      hours: (j.hourly.time as number[]).map((t, i) => ({ t: t * 1000, temp: j.hourly.temperature_2m[i], code: j.hourly.weather_code[i] })),
+    };
+    store.set("kiwi.phone.wx", JSON.stringify(wx));
+  } catch {}
+  wxBusy = false;
+  renderWidgets();
+  if (sheetFor === "weather") renderWeather();
+}
+setInterval(() => document.visibilityState === "visible" && void loadWeather(), 10 * 60_000);
+
+function renderWeather() {
+  if (!wx) {
+    P.weather.innerHTML = `<div class="empty">${wxIcon(1)}<b>${wxBusy ? "Looking outside…" : "Your weather"}</b><span>Uses the city set in Kiwiti on your laptop, or this phone's location if you allow it. Nothing else is shared.</span>${wxBusy ? "" : `<button class="btn go" data-wx>Show my weather</button>`}</div>`;
+    return;
+  }
+  P.weather.innerHTML = `<div class="k">${esc(wx.city || "Where you are")}</div><div class="wxbig">${wxIcon(wx.code, wx.day)}</div>
+    <div class="ex-big num wxt">${Math.round(wx.temp)}°</div><div class="ex-unit">${wxName(wx.code)} · high ${Math.round(wx.hi)}° · low ${Math.round(wx.lo)}°</div>
+    <div class="hours">${wx.hours.map((h, i) => `<span style="animation-delay:${i * 0.03}s"><small>${i ? new Date(h.t).toLocaleTimeString([], { hour: "numeric" }) : "Now"}</small>${wxIcon(h.code, new Date(h.t).getHours() >= 6 && new Date(h.t).getHours() < 19)}<b class="num">${Math.round(h.temp)}°</b></span>`).join("")}</div>
+    <p class="muted small center">Updated ${when(wx.at)} · Open-Meteo</p>`;
 }
 
 // ---------------------------------------------------------------- the tools themselves
@@ -620,16 +788,16 @@ function renderNext() {
   if (!st) return;
   const out: string[] = [];
   const p = st.focus.pomo;
-  if (p) out.push(`<span class="chip"><i style="background:var(--${p.phase === "focus" ? "tomato" : "break"})"></i>${phaseName(p)} <b class="num" data-t="pomo">${fmt(pomoLeft(p))}</b></span>`);
+  if (p && (p.paused != null || pomoLeft(p) > 0)) out.push(`<span class="chip"><i style="background:var(--${p.phase === "focus" ? "tomato" : "break"})"></i>${phaseName(p)} <b class="num" data-t="pomo">${fmt(pomoLeft(p))}</b></span>`);
   const t = soonest();
   if (t) out.push(`<span class="chip"><i style="background:var(--gold)"></i>${esc(timerName(t))} <b class="num" data-t="timer-${t.id}">${fmt(timerLeft(t))}</b></span>`);
-  if (st.np?.playing) out.push(`<span class="chip"><i style="background:rgb(var(--tint))"></i>${esc(st.np.title)}</span>`);
+  if (st.np?.playing && net.status.live) out.push(`<span class="chip"><i style="background:rgb(var(--tint))"></i>${esc(st.np.title)}</span>`);
   for (const r of st.soon.slice(0, out.length ? 1 : 2))
     out.push(`<span class="chip muted">${new Date(r.due! - skew).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · ${esc(r.text)}</span>`);
   const html = out.join("");
   document.querySelectorAll<HTMLElement>(".next").forEach((b) => b.innerHTML !== html && (b.innerHTML = html));
 }
-const soonest = () => (st ? [...st.timers].sort((a, b) => timerLeft(a) - timerLeft(b))[0] : undefined);
+const soonest = () => liveTimers().sort((a, b) => timerLeft(a) - timerLeft(b))[0];
 
 function renderMusic() {
   const n = st?.np;
@@ -644,7 +812,7 @@ function renderMusic() {
       <div class="t">${esc(n.title)}</div><div class="a">${esc(n.artist || n.album)}</div>
       ${n.duration ? `<div class="bar" data-seek><div><i data-t="prog"></i></div></div><div class="times num"><span data-t="pos"></span><span>${fmt(n.duration)}</span></div>` : ""}
       <div class="ctl"><button class="btn" data-m="prev" ${n.can_prev ? "" : "disabled"}>${ICON.prev}</button>
-        <button class="btn big" data-m="play_pause">${n.playing ? ICON.pause : ICON.play}</button>
+        <button class="btn big" data-m="toggle">${n.playing ? ICON.pause : ICON.play}</button>
         <button class="btn" data-m="next" ${n.can_next ? "" : "disabled"}>${ICON.next}</button></div></div></div>`;
 }
 
@@ -669,7 +837,7 @@ function renderFocus() {
 }
 
 function renderTimer() {
-  const ts = st ? [...st.timers].sort((a, b) => timerLeft(a) - timerLeft(b)) : [];
+  const ts = liveTimers().sort((a, b) => timerLeft(a) - timerLeft(b));
   const t = ts.find((x) => x.id === selTimer) ?? ts[0];
   const quick = `<div class="chips">${[1, 3, 5, 10, 15, 25, 45, 60].map((m) => `<button data-start="${m}">${m}m</button>`).join("")}</div>`;
   if (!t) {
@@ -1270,7 +1438,7 @@ function setTint(url: string, k: string) {
 let seeking = false;
 document.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>(
-    "[data-m],[data-p],[data-w-act],[data-t-act],[data-start],[data-sel],[data-toy],[data-call],[data-c],[data-task],[data-v],[data-tool],[data-sheet],[data-goto],[data-pk],[data-pksave],[data-pkdel],[data-unpair],[data-install],[data-wch]",
+    "[data-wx],[data-m],[data-p],[data-w-act],[data-t-act],[data-start],[data-sel],[data-toy],[data-call],[data-c],[data-task],[data-v],[data-tool],[data-sheet],[data-goto],[data-pk],[data-pksave],[data-pkdel],[data-unpair],[data-install],[data-wch]",
   );
   if (!el) return;
   const d = el.dataset;
@@ -1292,7 +1460,7 @@ document.addEventListener("click", (e) => {
   else if (d.m) {
     haptic();
     cmd("music", { action: d.m });
-    if (d.m === "play_pause" && st?.np) {
+    if (d.m === "toggle" && st?.np) {
       st.np.position = musicPos(st.np);
       st.np.sampled = now();
       st.np.playing = !st.np.playing;
@@ -1322,6 +1490,7 @@ document.addEventListener("click", (e) => {
   else if (d.unpair !== undefined) confirm("Unpair this phone from your laptop?") && net.unpair();
   else if (d.install !== undefined) installEvt?.prompt();
   else if (d.wch) toggleWidget(d.wch as WId, el);
+  else if (d.wx !== undefined) void loadWeather(true, true);
 });
 // The stopwatch uses data-w-act (data-w names widgets).
 const fixWatch = new MutationObserver(() => P.watch.querySelectorAll<HTMLElement>("[data-w]").forEach((b) => ((b.dataset.wAct = b.dataset.w), delete b.dataset.w)));
@@ -1429,16 +1598,33 @@ document.addEventListener("click", (e) => {
     e.preventDefault();
   }
 }, true);
+/**
+ * Twelve seconds without a touch on his tab and the phone becomes a bedside
+ * stand: true black (OLED pixels off), everything but the time and Kiwiti
+ * fades away, animations stop and he draws about once a second, so screens
+ * with a variable refresh rate drop to their lowest. A touch wakes it (and
+ * that touch does nothing else). Every minute the picture shifts a few pixels
+ * so nothing burns in.
+ */
+let shiftAt = 0;
 setInterval(() => {
-  if (tab !== "kiwi" || sheetFor) return;
+  const b = document.body.classList;
+  if (tab !== "kiwi" || sheetFor || document.visibilityState !== "visible") {
+    if (b.contains("dim")) touch();
+    return;
+  }
   const idle = Date.now() - idleAt;
   const h = new Date().getHours();
   const night = h >= 23 || h < 7;
-  const b = document.body.classList;
-  if (idle > 40_000 && !b.contains("dim")) b.add("dim");
+  if (idle > 12_000 && !b.contains("dim")) b.add("dim");
   if ((idle > 5 * 60_000 || (night && idle > 60_000)) && !b.contains("deep")) b.add("deep");
-  if (b.contains("dim")) $("#app").style.transform = `translate(${Math.round(Math.random() * 8 - 4)}px, ${Math.round(Math.random() * 8 - 4)}px)`;
-}, 20_000);
+  if (b.contains("dim") && Date.now() - shiftAt > 60_000) {
+    shiftAt = Date.now();
+    $("#app").style.transform = `translate(${Math.round(Math.random() * 10 - 5)}px, ${Math.round(Math.random() * 10 - 5)}px)`;
+  }
+}, 2_000);
+addEventListener("keydown", touch);
+addEventListener("wheel", touch, { passive: true });
 
 const wake = (() => {
   const ns = new NoSleep();
@@ -1575,6 +1761,7 @@ try {
 } catch {}
 layoutGrid();
 go(tab, true);
+sceneReady = true;
 renderPill();
 second();
 void loadGot().then(() => {

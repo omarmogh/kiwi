@@ -82,7 +82,7 @@ pub struct Settings {
     pub launch_at_startup: bool,
     /// Last physical position of the parrot window.
     pub position: Option<(i32, i32)>,
-    /// Snip part of the screen (copy text, Google Lens, vault, pin).
+    /// Snip part of the screen (copy text, vault, pin, edit).
     pub snip_hotkey: String,
     /// A little dance when a new song starts.
     pub music_dance: bool,

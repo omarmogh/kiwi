@@ -1,4 +1,9 @@
-import { bird, paint, perch, restPose, CREST, PHOENIX, PROPS, SIZE, TAILFIRE, type Pose } from "../avatar/sprite";
+import { bird, inkNow, paint, perch, restPose, CREST, PHOENIX, PROPS, SIZE, TAILFIRE, type Pose } from "../avatar/sprite";
+import { diamondPerch, goldPerch, CROWN, CROWN_AT, DIAMOND_WOOD, GEM, GOLD_WOOD, PRISM } from "../avatar/regal";
+
+const rgba = (hex: string, a: number) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
+/** The phone is a bedside stand right now (see main.ts): draw about once a second. */
+const standing = () => document.body.classList.contains("dim");
 
 /** Poke him a dozen times in 15 s and he becomes a phoenix for half an hour (like on the laptop). */
 const PHOENIX_MS = 30 * 60000;
@@ -84,6 +89,9 @@ export class Scene {
   private bits: Bit[] = [];
 
   private timer = 0;
+  /** His look from the laptop: golden and diamond bring their perch, glow, crown and gem. */
+  private skin = "";
+  private gemTurn = 0;
   private last = performance.now();
 
   constructor(private canvas: HTMLCanvasElement, private o: Opts) {
@@ -661,6 +669,15 @@ export class Scene {
   // ---------------------------------------------------------------- frame
 
   /** Run a frame now (something changed) and restart the clock. */
+  setSkin(skin: string) {
+    if (skin === this.skin) return;
+    this.skin = skin;
+    this.kick();
+  }
+  private get regal() {
+    return this.skin === "golden" || this.skin === "diamond";
+  }
+
   kick() {
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.frame(), 0);
@@ -730,6 +747,7 @@ export class Scene {
       t.life -= dt;
     }
     this.bits = this.bits.filter((t) => t.life > 0);
+    this.gemTurn = (this.gemTurn + dt * 2.2) % (Math.PI * 2);
 
     this.draw();
 
@@ -739,7 +757,31 @@ export class Scene {
     else if (this.moving || this.plan.length || this.bits.some((t) => t.p !== "z" && t.p !== "Z")) wait = 83;
     else if (this.asleep || !this.here) wait = this.here ? 700 : 5000;
     else wait = 250;
+    // The supporter looks shimmer, so they get a few more frames while he's awake.
+    if (this.regal && this.here && !this.asleep && this.skin === "diamond") wait = Math.min(wait, 120);
+    else if (this.regal && this.here && !this.asleep) wait = Math.min(wait, 160);
+    if (standing() && !busy) wait = Math.max(wait, 1000);
     this.timer = window.setTimeout(() => this.frame(), wait);
+  }
+
+  /** Behind him a soft glow (gold, or slowly cycling prism); the diamond's gem orbits him, far half behind, near half in front. */
+  private aura(bx: number, top: number, front: boolean) {
+    if (!this.regal) return;
+    const c = this.ctx;
+    const cx = bx + SIZE / 2, cy = top + 12;
+    if (!front) {
+      const pulse = 0.5 + 0.5 * Math.sin(Date.now() / 700);
+      const col = this.skin === "diamond" ? PRISM[Math.floor(Date.now() / 1500) % PRISM.length] : "#ffd84a";
+      const g = c.createRadialGradient(cx, cy, 3, cx, cy, 17);
+      g.addColorStop(0, rgba(col, 0.2 + 0.12 * pulse));
+      g.addColorStop(1, rgba(col, 0));
+      c.fillStyle = g;
+      c.fillRect(cx - 17, cy - 17, 34, 34);
+    }
+    if (this.skin === "diamond" && !this.asleep) {
+      const s = Math.sin(this.gemTurn);
+      if (s >= 0 === front) paint(c, GEM, Math.round(cx + Math.cos(this.gemTurn) * 15) - 1, Math.round(cy - 3 + s * 4) - 1);
+    }
   }
 
   private draw() {
@@ -748,7 +790,9 @@ export class Scene {
     // The floor and his perch.
     c.fillStyle = "#16220f";
     c.fillRect(Math.floor(this.n.l), this.floor, Math.ceil(this.n.r - this.n.l), 1);
-    paint(c, perch(PERCH_H), this.perchX, this.perchTop);
+    if (this.skin === "diamond") paint(c, diamondPerch(PERCH_H), this.perchX, this.perchTop, false, { ...inkNow(), ...DIAMOND_WOOD });
+    else if (this.skin === "golden") paint(c, goldPerch(PERCH_H), this.perchX, this.perchTop, false, { ...inkNow(), ...GOLD_WOOD });
+    else paint(c, perch(PERCH_H), this.perchX, this.perchTop);
 
     const a = this.apple;
     if (a) {
@@ -771,9 +815,16 @@ export class Scene {
           paint(c, g, bx, top, flip, PHOENIX);
           const p = this.pose;
           paint(c, CREST[f % 3], flip ? bx + SIZE - (p.hx + 5) - 8 : bx + p.hx + 5, top + p.hy - 4, flip, PHOENIX);
-        } else paint(c, g, bx, top, flip);
+        } else {
+          this.aura(bx, top, false);
+          paint(c, g, bx, top, flip);
+          this.aura(bx, top, true);
+        }
         // A nightcap late at night, like on the laptop.
         const h = new Date().getHours();
+        const p = this.pose;
+        if (this.skin === "diamond" && !this.phoenix && !(h >= 23 || h < 5) && !this.asleep)
+          paint(c, CROWN, flip ? bx + SIZE - (CROWN_AT.x + p.hx) - CROWN[0].length : bx + CROWN_AT.x + p.hx, top + CROWN_AT.y + p.hy, flip);
         if (!this.phoenix && (h >= 23 || h < 5)) {
           const hx = this.x + this.pose.hx * this.face + (this.face > 0 ? 11 : 12);
           paint(c, PROPS.cap, Math.round(hx - 3.5 - this.face * 1.5), top + this.pose.hy - 3, this.face < 0);

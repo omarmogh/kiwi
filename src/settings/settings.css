@@ -369,3 +369,9 @@
 .tb .cfg .phonelink .dev .dot { width: 8px; height: 8px; border-radius: 50%; background: #7cc242; box-shadow: 0 0 0 3px color-mix(in srgb, #7cc242 25%, transparent); }
 .tb .cfg .phonelink .dev .nm { font-weight: 600; }
 .tb .cfg .phonelink .dev .when { opacity: .6; margin-right: auto; }
+
+.tb .cfg .perks { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; gap: 8px; }
+.tb .cfg .perks li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 11px; border-radius: 10px; background: color-mix(in srgb, currentColor 5%, transparent); }
+.tb .cfg .perks li .px { flex: none; margin-top: 1px; }
+.tb .cfg .perks b { display: block; font-size: 13px; }
+.tb .cfg .perks small { display: block; opacity: 0.7; font-size: 12px; line-height: 1.35; }

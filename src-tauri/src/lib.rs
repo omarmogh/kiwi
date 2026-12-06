@@ -109,6 +109,9 @@ pub struct Settings {
     pub island: bool,
     /// A 2px glowing progress line along the top edge of the screen.
     pub progress_thread: bool,
+    /// Step out of sight (him and the island) during a fullscreen video,
+    /// a game, slides or a call; back by himself after.
+    pub hide_for_video: bool,
     /// The phone holder: serve Kiwiti's phone app on the home Wi-Fi.
     pub phone: bool,
     /// Minutes of work without a break before a stand-up nudge; 0 = off.
@@ -194,6 +197,7 @@ impl Default for Settings {
             web_engine: "kiwi".into(),
             island: true,
             progress_thread: false,
+            hide_for_video: true,
             phone: false,
             break_minutes: 90,
             weather_city: String::new(),

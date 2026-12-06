@@ -218,6 +218,8 @@ fn state() -> Value {
         "soon": soon,
         "look": *LOOK.lock().unwrap(),
         "pocket": pocket_list(),
+        // Where the laptop is (the city picked in Settings), for the weather widget.
+        "place": APP.get().and_then(|a| a.try_state::<crate::AppState>()).and_then(|s| s.settings.lock().unwrap().place.clone()),
     })
 }
 
@@ -612,7 +614,7 @@ fn run(cmd: Cmd) -> Result<Value, String> {
     match cmd.c.as_str() {
         "music" => {
             let app = APP.get().ok_or("not ready")?.clone();
-            tauri::async_runtime::block_on(crate::music::music_control(app, s("action"), a["value"].as_f64()))?;
+            tauri::async_runtime::block_on(crate::music::music_control(app, if s("action") == "play_pause" { "toggle".into() } else { s("action") }, a["value"].as_f64()))?;
         }
         "pomo" => {
             crate::focus::focus_pomo(s("action"), None);

@@ -117,6 +117,9 @@ function KiwiPage({ st, set }: P) {
         <Row title="Progress thread" desc="A thin line at the top of the screen.">
           <Switch on={st.progressThread} set={(v) => set("progressThread", v)} />
         </Row>
+        <Row title="Hide during videos" desc="Fullscreen videos, games, slides and calls: he and the island step aside, then come back.">
+          <Switch on={st.hideForVideo} set={(v) => set("hideForVideo", v)} />
+        </Row>
       </Card>
       <Card title="Sounds">
         <Row title="Alarms and reminders">
@@ -441,12 +444,33 @@ function LibraryPage() {
   );
 }
 
+/** Why it's worth 10 seconds: what the phone app does, one line each. */
+const PERKS: [string, string, string][] = [
+  ["folder", "Drop a file on Kiwiti, it's on your phone", "Photos, PDFs, notes: they wait in your phone's Pocket, even if it was off."],
+  ["phone", "Phone photos, straight to the laptop", "Share from your gallery to Kiwiti. No cables, no emailing yourself."],
+  ["sounds", "A remote for your music", "Play, pause and skip from across the room."],
+  ["timer", "Timers and focus that follow you", "Start a Pomodoro here, watch it there. Flashcards, tasks and deadlines too."],
+  ["moon", "A bedside clock with him in it", "Leave it on his page: the screen fades to black, just the time and Kiwiti."],
+];
+
 function PhonePage({ st, set }: P) {
   return (
     <Card>
-      <Row title="Phone holder" desc="Control this laptop from your phone, on the same Wi-Fi.">
+      <Row title="Kiwiti on your phone" desc="Your laptop's music, timers, flashcards and files, in your pocket. Free, private, ready in 10 seconds.">
         <Switch on={st.phone} set={(v) => set("phone", v)} />
       </Row>
+      <ul className="perks">
+        {PERKS.map(([icon, t, d]) => (
+          <li key={t}>
+            <Px id={icon} size={22} />
+            <div>
+              <b>{t}</b>
+              <small>{d}</small>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!st.phone && <p className="note">Turn it on to get your code.</p>}
       <PhonePairing enabled={st.phone} />
     </Card>
   );

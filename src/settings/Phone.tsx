@@ -104,7 +104,7 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
 
   return (
     <div className="phonelink">
-      {just && <div className="paired">Linked with {just}! It stays linked: no more scanning.</div>}
+      {just && <div className="paired">Linked with {just}! That was the only time: from now on it just works.</div>}
       <div className="phone">
         <div className="qr" dangerouslySetInnerHTML={{ __html: svgQr(wifi && wifiUrl ? wifiUrl : pairUrl) }} />
         {wifi ? (
@@ -122,13 +122,14 @@ export function PhonePairing({ enabled }: { enabled: boolean }) {
           </div>
         ) : (
           <div>
-            <p className="note"><b>Scan once with your phone's camera.</b> That's it: your phone stays linked at home, at school, anywhere, and things you drop on Kiwiti wait for you on it.</p>
+            <p className="note"><b>Point your phone's camera here. Once, ever.</b></p>
             <ol className="note">
-              <li>Open the link, then add it to your home screen (iPhone: Share → Add to Home Screen. Android: Install).</li>
-              <li>Open Kiwiti from the home screen. It reconnects by itself, every time.</li>
+              <li>Open the link it shows.</li>
+              <li>Add it to your home screen: on iPhone, Share → <i>Add to Home Screen</i>. On Android, <i>Install app</i>.</li>
+              <li>Done. It finds this laptop by itself every time, at home, at school, anywhere.</li>
             </ol>
             <p className="note">
-              End-to-end encrypted. Same Wi-Fi goes direct, at full speed.{" "}
+              Private: end-to-end encrypted, so nobody else can read it, not even us. On the same Wi-Fi it goes straight across, at full speed. No account.{" "}
               <button className="link" onClick={() => setWifi(true)}>No internet? Use the home Wi-Fi page</button>
             </p>
           </div>

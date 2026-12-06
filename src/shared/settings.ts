@@ -25,6 +25,7 @@ export interface Settings {
   island: boolean;
   /** A 2px glowing progress line along the top edge of the screen. */
   progressThread: boolean;
+  hideForVideo: boolean;
   /** Serves the phone holder page on this Wi-Fi. */
   phone: boolean;
   /** A little dance when a new song starts. */
@@ -81,6 +82,7 @@ export const DEFAULT_SETTINGS: Settings = {
   webEngine: "kiwi",
   island: true,
   progressThread: false,
+  hideForVideo: true,
   phone: false,
   musicDance: true,
   clickModifier: "ctrl",

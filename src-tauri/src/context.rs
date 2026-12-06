@@ -68,7 +68,8 @@ fn screens_of(app: &AppHandle) -> Vec<(i32, i32, u32, u32)> {
 fn fullscreen(app: &AppHandle) {
     // Fullscreen alone isn't enough (a maximised editor, a fullscreen browser):
     // only a game, a slideshow, a video playing fullscreen, or a call.
-    let busy = win::mic_in_use() || win::game_or_slides() || (win::fullscreen_busy() && crate::music::video_playing());
+    let wanted = app.try_state::<crate::AppState>().is_none_or(|s| s.settings.lock().unwrap().hide_for_video);
+    let busy = wanted && (win::mic_in_use() || win::game_or_slides() || (win::fullscreen_busy() && crate::music::video_playing()));
     let Some(main) = crate::main_window(app) else { return };
     if busy && !QUIET.load(Ordering::Relaxed) {
         if !main.is_visible().unwrap_or(false) {

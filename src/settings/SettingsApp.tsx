@@ -254,7 +254,7 @@ function KeysPage({ st, set }: P) {
     ["showHotkey", "Show / hide Kiwiti", ""],
     ["spotlightHotkey", "Spotlight", "Apps, files, books, definitions, the web"],
     ["toolsHotkey", "Kiwiti window", "Your tools and these settings"],
-    ["snipHotkey", "Snip the screen", "Copy text, Google Lens, vault, pin or edit"],
+    ["snipHotkey", "Snip the screen", "Copy text, save to the vault, pin or edit"],
     ["nightHotkey", "Night light", "Warm tint over bright pages"],
     ["cardHotkey", "Selection to Cards", "Copies the text you selected into your Inbox deck"],
   ];
@@ -481,7 +481,7 @@ function AboutPage() {
     <>
       <Updates />
       <Card title="Privacy">
-        <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, Google Lens when you ask, the dictionary download, and a supporter code check.</p>
+        <p className="hint">No account, no AI, no tracking. Everything stays on this computer. Online only: Google suggestions (if on), weather, the dictionary download, and a supporter code check.</p>
       </Card>
       <Card title="Legal">
         <p className="hint">© 2025–2026 Kiwiti. All rights reserved. Kiwiti, Kiwiti the bird and his artwork are protected by copyright and may not be copied or resold. The medical tools are for learning only, not medical advice.</p>

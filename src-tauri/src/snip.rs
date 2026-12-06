@@ -1,7 +1,7 @@
 //! Screen snip: opens the Windows snipping overlay (drag a box, or switch to
 //! freeform), waits for the picture to land on the clipboard, then shows a
-//! small action bar by it: copy the text (Windows OCR, offline), search it
-//! with Google Lens, keep it in the Snip Vault, or pin it on top.
+//! small action bar by it: copy the text (Windows OCR, offline), keep it in
+//! the Snip Vault, pin it on top, or edit it in Studio.
 //! Nothing is captured until you snip.
 
 use serde::Serialize;
@@ -142,7 +142,7 @@ fn show_bar(app: &AppHandle) {
 }
 
 /// Something pasted onto Kiwiti (Ctrl+V right after clicking him). A picture
-/// opens the snip bar (copy its text, Lens, vault, pin) and gives back "";
+/// opens the snip bar (copy its text, vault, pin, edit) and gives back "";
 /// copied files give back the first one's path; text is saved as a small
 /// file (a link as a .url) and its path given back. None: nothing to paste.
 #[tauri::command]
@@ -192,7 +192,7 @@ fn file_path(t: &str) -> Option<String> {
     (p.is_absolute() && p.is_file()).then(|| first.to_string())
 }
 
-/// A picture file dropped or pasted on Kiwiti, into the snip bar (copy its text, Lens, vault, pin).
+/// A picture file dropped or pasted on Kiwiti, into the snip bar (copy its text, vault, pin, edit).
 #[tauri::command]
 pub fn snip_file(app: AppHandle, path: String) -> Result<(), String> {
     let img = image::open(&path).map_err(|_| "Couldn't open that picture.".to_string())?.to_rgb8();
@@ -226,7 +226,7 @@ pub fn snip_dismiss(app: AppHandle) {
     }
 }
 
-/// "text" (copies what it reads), "lens", "vault" or "pin". Returns a short
+/// "text" (copies what it reads), "vault", "pin" or "edit". Returns a short
 /// line for the bar to show.
 #[tauri::command]
 pub async fn snip_act(app: AppHandle, action: String, tags: Option<Vec<String>>) -> Result<String, String> {
@@ -249,20 +249,6 @@ pub async fn snip_act(app: AppHandle, action: String, tags: Option<Vec<String>>)
                 let words = text.split_whitespace().count();
                 Ok(format!("Copied {words} word{}", if words == 1 { "" } else { "s" }))
             }
-            "lens" => {
-                let png = png_bytes(w, h, &rgb).ok_or("Couldn't encode the snip.")?;
-                match lens_upload(&png) {
-                    Some(url) => {
-                        crate::sys::shell_open(&url);
-                        Ok("Opened in Google Lens".into())
-                    }
-                    None => {
-                        // The snip is still on the clipboard: paste it there.
-                        crate::sys::shell_open("https://lens.google.com/");
-                        Ok("Lens is open: press Ctrl+V".into())
-                    }
-                }
-            }
             "vault" => {
                 let png = png_bytes(w, h, &rgb).ok_or("Couldn't encode the snip.")?;
                 let tags: Vec<String> = tags.unwrap_or_else(|| vec![from]).into_iter().filter(|t| !t.trim().is_empty()).collect();
@@ -284,43 +270,6 @@ pub async fn snip_act(app: AppHandle, action: String, tags: Option<Vec<String>>)
     })
     .await
     .map_err(|e| e.to_string())?
-}
-
-// ---------------------------------------------------------------- Google Lens
-
-/// Uploads the picture the way lens.google.com's own page does and returns
-/// the results page it redirects to.
-fn lens_upload(png: &[u8]) -> Option<String> {
-    const B: &str = "----KiwiSnipBoundary7f3a9c";
-    let mut body = format!(
-        "--{B}\r\nContent-Disposition: form-data; name=\"encoded_image\"; filename=\"snip.png\"\r\nContent-Type: image/png\r\n\r\n"
-    )
-    .into_bytes();
-    body.extend_from_slice(png);
-    body.extend_from_slice(format!("\r\n--{B}--\r\n").as_bytes());
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(20)).build();
-    let url = format!("https://lens.google.com/v3/upload?ep=ccm&re=dcsp&s=4&st={}", crate::sys::now_ms());
-    let r = agent
-        .post(&url)
-        .set("Content-Type", &format!("multipart/form-data; boundary={B}"))
-        .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-        .send_bytes(&body);
-    let r = match r {
-        Ok(r) => r,
-        Err(ureq::Error::Status(_, r)) => r,
-        Err(e) => {
-            eprintln!("snip: Lens upload failed ({e})");
-            return None;
-        }
-    };
-    let abs = |l: &str| if l.starts_with('/') { format!("https://lens.google.com{l}") } else { l.to_string() };
-    if let Some(l) = r.header("location") {
-        return Some(abs(l));
-    }
-    let text = r.into_string().ok()?;
-    let i = text.find("https://lens.google.com/search?")?;
-    let end = text[i..].find(['"', '\'', '<', ' ']).map(|e| i + e)?;
-    Some(text[i..end].replace("&amp;", "&"))
 }
 
 // ---------------------------------------------------------------- OCR

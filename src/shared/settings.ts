@@ -11,7 +11,7 @@ export interface Settings {
   spotFree: boolean;
   launchAtStartup: boolean;
   position: [number, number] | null;
-  /** Snip part of the screen: copy text, Google Lens, vault, pin ("" = off). */
+  /** Snip part of the screen: copy text, vault, pin, edit ("" = off). */
   snipHotkey: string;
   /** Opens the toolbox (Pomodoro, flashcards, calculators...). */
   toolsHotkey: string;
